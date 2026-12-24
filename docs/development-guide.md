@@ -4,7 +4,7 @@ App desktop chạy offline: đọc văn bản tiếng Việt, nhân bản giọn
 
 ## Cần có
 
-- Windows 10/11 x64, Node.js 24, Rust stable, Visual Studio Build Tools (C++)
+- Windows 10/11 x64, Node.js 24, Rust stable từ 1.94, Visual Studio Build Tools (C++)
 - Git Bash để chạy script tải mô hình
 
 ## Chạy lần đầu
@@ -24,7 +24,7 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `npm run tauri dev` | Chạy app khi phát triển |
 | `npm run build` | Kiểm tra kiểu và build giao diện |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Test phần Rust |
-| `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored` | Thêm test cần mô hình đã tải |
+| `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_documents` | Thêm test cần mô hình đã tải |
 | `SPEECH_BEE_DOCUMENTS=<thư mục> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_documents` | In ra chữ lấy được từ các tệp Word có thật |
 | `npm run package` | Tạo bộ cài Windows trong `release/` |
 
