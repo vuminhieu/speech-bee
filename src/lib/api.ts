@@ -95,3 +95,38 @@ export function transcribe(path: string, model: SttModel, onProgress: (done: num
   channel.onmessage = onProgress;
   return invoke<Transcript>("transcribe", { path, model, onProgress: channel });
 }
+
+/** The speech engine or one model, as this version of the app needs it. */
+export interface AiComponent {
+  id: string;
+  name: string;
+  version: string;
+  state: "ready" | "outdated" | "missing";
+  downloadBytes: number;
+}
+
+export interface AppUpdate {
+  version: string;
+  notes: string;
+}
+
+export type InstallProgress = { stage: "download"; share: number } | { stage: "apply" };
+
+/** Rust commands in `src-tauri/src/updates.rs`. Downloads resolve to false when `cancelDownload` was called. */
+export const aiComponentStatus = () => invoke<AiComponent[]>("ai_component_status");
+export const checkAppUpdate = () => invoke<AppUpdate | null>("check_app_update");
+export const cancelDownload = () => invoke<void>("cancel_download");
+/** Closes the app and opens the new version. */
+export const installAppUpdate = () => invoke<void>("install_app_update");
+
+export function installAiComponents(onProgress: (progress: InstallProgress) => void) {
+  const channel = new Channel<InstallProgress>();
+  channel.onmessage = onProgress;
+  return invoke<boolean>("install_ai_components", { onProgress: channel });
+}
+
+export function downloadAppUpdate(onProgress: (share: number) => void) {
+  const channel = new Channel<number>();
+  channel.onmessage = onProgress;
+  return invoke<boolean>("download_app_update", { onProgress: channel });
+}

@@ -1,11 +1,15 @@
+mod activity;
+mod ai_components;
 mod audio;
 mod commands;
 mod document;
+mod http;
 mod paths;
 mod speech;
 mod stt;
 mod text_chunks;
 mod tts;
+mod updates;
 mod vietnote_text;
 
 use std::fs;
@@ -14,6 +18,7 @@ use tauri::{Manager, RunEvent, WebviewWindowBuilder};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle();
             // Clips are temporary: users export what they want to keep.
@@ -24,6 +29,10 @@ pub fn run() {
             fs::create_dir_all(&logs)?;
 
             let root = paths::DataRoot::locate(handle)?;
+            // Before the engine starts: undo a replacement that was cut off, by a power failure for example.
+            ai_components::recover(&root);
+            app.manage(activity::Activity::default());
+            app.manage(updates::Updates::default());
             app.manage(tts::TtsEngine::new(root.clone(), logs.join("tts-engine.log")));
             app.manage(commands::SpeechCancels::default());
             app.manage(stt::SttEngine::default());
@@ -46,6 +55,12 @@ pub fn run() {
             commands::export_audio,
             commands::export_text,
             commands::read_document,
+            updates::ai_component_status,
+            updates::install_ai_components,
+            updates::check_app_update,
+            updates::download_app_update,
+            updates::install_app_update,
+            updates::cancel_download,
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Speech Bee")

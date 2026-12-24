@@ -9,6 +9,11 @@ export function duration(seconds: number): string {
   return `${seconds.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giây`;
 }
 
+/** 12921389 -> "13 MB" */
+export function fileSize(bytes: number): string {
+  return `${Math.max(1, Math.round(bytes / 1e6)).toLocaleString("vi-VN")} MB`;
+}
+
 /** Last path part without its extension, for Windows and macOS paths. */
 export function baseName(path: string): string {
   const file = path.split(/[\\/]/).pop() ?? path;

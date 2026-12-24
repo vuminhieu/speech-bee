@@ -65,6 +65,11 @@ struct Loaded {
 }
 
 impl SttEngine {
+    /// Lets go of the model files, so that they can be replaced.
+    pub fn unload(&self) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
     /// Blocking; `on_progress` receives the finished fraction, 0.0..=1.0.
     pub fn transcribe(&self, root: &DataRoot, model: SttModel, path: &Path, on_progress: impl Fn(f64)) -> Result<Transcript, String> {
         let audio = audio::decode(path)?;

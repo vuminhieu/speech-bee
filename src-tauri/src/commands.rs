@@ -1,6 +1,7 @@
 //! Commands the UI can call.
 
 use crate::{
+    activity::Activity,
     audio,
     document::{self, Document},
     paths::{audio_cache, DataRoot},
@@ -66,7 +67,8 @@ pub fn app_status(root: State<DataRoot>) -> AppStatus {
 }
 
 #[tauri::command]
-pub async fn list_voices(tts: State<'_, TtsEngine>) -> Result<VoiceList, String> {
+pub async fn list_voices(activity: State<'_, Activity>, tts: State<'_, TtsEngine>) -> Result<VoiceList, String> {
+    let _busy = activity.begin().await;
     tts.voices().await
 }
 
@@ -74,6 +76,7 @@ pub async fn list_voices(tts: State<'_, TtsEngine>) -> Result<VoiceList, String>
 #[tauri::command]
 pub async fn synthesize(
     app: AppHandle,
+    activity: State<'_, Activity>,
     tts: State<'_, TtsEngine>,
     cancels: State<'_, SpeechCancels>,
     text: String,
@@ -81,6 +84,7 @@ pub async fn synthesize(
     speed: f32,
     on_progress: Channel<SpeechProgress>,
 ) -> Result<Option<Speech>, String> {
+    let _busy = activity.begin().await;
     let started = Instant::now();
     let cancels_before = cancels.0.load(Ordering::Relaxed);
     if text.trim().chars().count() > MAX_SPEECH_CHARS {
@@ -130,7 +134,16 @@ pub async fn prepare_reference(app: AppHandle, path: PathBuf) -> Result<Clip, St
 }
 
 #[tauri::command]
-pub async fn clone_voice(app: AppHandle, tts: State<'_, TtsEngine>, name: String, clip: PathBuf, start: f64, end: f64) -> Result<Voice, String> {
+pub async fn clone_voice(
+    app: AppHandle,
+    activity: State<'_, Activity>,
+    tts: State<'_, TtsEngine>,
+    name: String,
+    clip: PathBuf,
+    start: f64,
+    end: f64,
+) -> Result<Voice, String> {
+    let _busy = activity.begin().await;
     let name = name.trim();
     if name.is_empty() {
         return Err("Hãy đặt tên cho giọng.".into());
@@ -153,7 +166,8 @@ pub async fn clone_voice(app: AppHandle, tts: State<'_, TtsEngine>, name: String
 }
 
 #[tauri::command]
-pub async fn delete_voice(tts: State<'_, TtsEngine>, id: String) -> Result<(), String> {
+pub async fn delete_voice(activity: State<'_, Activity>, tts: State<'_, TtsEngine>, id: String) -> Result<(), String> {
+    let _busy = activity.begin().await;
     // The id becomes part of a URL; cloned ids only use these characters.
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
         return Err("Mã giọng không hợp lệ.".into());
@@ -162,7 +176,14 @@ pub async fn delete_voice(tts: State<'_, TtsEngine>, id: String) -> Result<(), S
 }
 
 #[tauri::command]
-pub async fn transcribe(app: AppHandle, path: PathBuf, model: SttModel, on_progress: Channel<f64>) -> Result<Transcript, String> {
+pub async fn transcribe(
+    app: AppHandle,
+    activity: State<'_, Activity>,
+    path: PathBuf,
+    model: SttModel,
+    on_progress: Channel<f64>,
+) -> Result<Transcript, String> {
+    let _busy = activity.begin().await;
     blocking(move || {
         app.state::<SttEngine>().transcribe(&app.state::<DataRoot>(), model, &path, |done| {
             let _ = on_progress.send(done);
@@ -210,6 +231,6 @@ fn cached(app: &AppHandle, clip: &Path) -> Result<PathBuf, String> {
     path.is_file().then_some(path).ok_or_else(|| "Âm thanh này không còn nữa, hãy tạo lại.".into())
 }
 
-async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+pub async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     spawn_blocking(work).await.map_err(|e| format!("Tác vụ dừng đột ngột: {e}"))?
 }

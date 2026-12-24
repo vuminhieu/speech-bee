@@ -1,7 +1,7 @@
 //! Text-to-speech through the VieNeu engine, which runs as a separate local
 //! process so that a crash there cannot take the app down.
 
-use crate::paths::DataRoot;
+use crate::{http, paths::DataRoot};
 use reqwest::{multipart, Client, RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -78,7 +78,7 @@ pub struct TtsEngine {
 impl TtsEngine {
     pub fn new(root: DataRoot, log: PathBuf) -> Self {
         // Never send localhost traffic through a system proxy.
-        let http = Client::builder().no_proxy().build().expect("HTTP client");
+        let http = http::client().no_proxy().build().expect("HTTP client");
         Self { root, log, http, running: Mutex::new(None) }
     }
 
@@ -87,6 +87,18 @@ impl TtsEngine {
         if let Ok(mut running) = self.running.try_lock() {
             running.take();
         }
+    }
+
+    /// Stops the engine and waits for it, so that its files can be replaced.
+    pub async fn stop(&self) {
+        self.running.lock().await.take();
+    }
+
+    /// Reads a short sentence, to find out whether the engine and its models work.
+    pub async fn try_out(&self) -> Result<(), String> {
+        let list = self.voices().await?;
+        let voice = list.default_id.or_else(|| list.voices.into_iter().next().map(|v| v.id)).ok_or("Bộ đọc không có giọng nào.")?;
+        self.speak("Xin chào.", &voice, 1.0).await.map(drop)
     }
 
     pub async fn voices(&self) -> Result<VoiceList, String> {

@@ -1,12 +1,12 @@
-// Builds the offline Windows installer (app + engine + models) into release/.
+// Builds the Windows installers into release/: a complete one that needs no network, and, when the
+// signing key exists, a small one without engine and models that installed apps update themselves with.
 // Usage: npm run package
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { runTauri } from "./tauri.mjs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { components, engine, installedEngineVersion, isPinned, root } from "./ai-components.mjs";
+import { runTauri, signingKey } from "./tauri.mjs";
 
-const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const tauriDir = join(root, "src-tauri");
 
 function fail(message) {
@@ -15,14 +15,11 @@ function fail(message) {
 }
 
 if (process.platform !== "win32") fail("Chỉ đóng gói được trên Windows.");
-for (const needed of [
-  "engines/vieneu/vieneu.exe",
-  "engines/vieneu/models/vieneu-tts-v3-turbo/speaker_encoder.onnx",
-  "models/stt/vietnote-78m/punct/model.int8.onnx",
-  "models/stt/viet-asr-86m/encoder.int8.onnx",
-]) {
-  if (!existsSync(join(root, needed))) fail(`Thiếu ${needed}. Chạy: bash scripts/download-test-assets.sh`);
-}
+// Ship exactly what the app was tested with. The downloaded engine archive itself is not packaged.
+if (installedEngineVersion() !== engine.version) fail(`Engine không phải ${engine.version}. Chạy: npm run download-ai`);
+const models = components.filter((component) => component !== engine).flatMap((component) => component.files);
+const wrong = (await Promise.all(models.map(async (file) => ((await isPinned(file)) ? [] : [file.to])))).flat();
+if (wrong.length) fail(`Thiếu hoặc sai phiên bản: ${wrong.join(", ")}. Chạy: npm run download-ai`);
 
 // The engine and ONNX Runtime need the Visual C++ runtime, which a fresh Windows may lack.
 // Windows looks for it next to each .exe, so both folders get a copy.
@@ -41,14 +38,58 @@ for (const folder of ["app", "engine"]) {
   }
 }
 
-process.chdir(root);
-if (runTauri(["build", "--bundles", "nsis", "--config", "src-tauri/tauri.package.conf.json"]) !== 0) fail("Đóng gói thất bại, xem lỗi ở trên.");
+const { version, plugins } = JSON.parse(readFileSync(join(tauriDir, "tauri.conf.json"), "utf8"));
+const canSign = plugins.updater.pubkey !== "";
+const signing = { TAURI_SIGNING_PRIVATE_KEY: process.env.TAURI_SIGNING_PRIVATE_KEY ?? signingKey };
+if (canSign && !process.env.TAURI_SIGNING_PRIVATE_KEY && !existsSync(signingKey)) fail(`Thiếu khóa ký bản cập nhật tại ${signingKey}.`);
+const notes = releaseNotes();
+if (canSign && !notes) fail(`Thêm mục "## ${version}" vào docs/release-notes.md. Người dùng đọc phần này trước khi cập nhật.`);
 
-const { version } = JSON.parse(readFileSync(join(tauriDir, "tauri.conf.json"), "utf8"));
+/** What changed in this version, as the update screen shows it. */
+function releaseNotes() {
+  const sections = readFileSync(join(root, "docs", "release-notes.md"), "utf8").split(/^## /m).slice(1);
+  const section = sections.find((text) => text.split(/\r?\n/, 1)[0].trim() === version);
+  return section?.slice(section.indexOf("\n")).trim() ?? "";
+}
+
 const bundles = join(tauriDir, "target", "release", "bundle", "nsis");
-const installer = readdirSync(bundles).find((name) => name.includes(`_${version}_`) && name.endsWith("-setup.exe"));
-if (!installer) fail(`Không thấy bộ cài phiên bản ${version} trong ${bundles}.`);
-mkdirSync(join(root, "release"), { recursive: true });
-const output = join(root, "release", `SpeechBee-${version}-setup.exe`);
-copyFileSync(join(bundles, installer), output);
-console.log(`\nBộ cài: ${output} (${Math.round(statSync(output).size / 1e6)} MB)`);
+const releaseDir = join(root, "release");
+const sharedConfig = ["--config", "src-tauri/tauri.package.conf.json"];
+
+/** Makes an installer from the program built before and moves it to release/. */
+function bundle(name, config, env) {
+  rmSync(bundles, { recursive: true, force: true });
+  if (runTauri(["bundle", "--bundles", "nsis", ...sharedConfig, "--config", config], env) !== 0) fail("Đóng gói thất bại, xem lỗi ở trên.");
+  const installer = readdirSync(bundles).find((file) => file.endsWith("-setup.exe"));
+  if (!installer) fail(`Không thấy bộ cài trong ${bundles}.`);
+  const output = join(releaseDir, name);
+  copyFileSync(join(bundles, installer), output);
+  console.log(`\nBộ cài: ${output} (${Math.round(statSync(output).size / 1e6)} MB)`);
+  return join(bundles, installer);
+}
+
+process.chdir(root);
+mkdirSync(releaseDir, { recursive: true });
+if (runTauri(["build", "--no-bundle", ...sharedConfig]) !== 0) fail("Build thất bại, xem lỗi ở trên.");
+bundle(`SpeechBee-${version}-setup.exe`, "src-tauri/tauri.models.conf.json");
+
+if (!canSign) {
+  console.log("\nChưa có khóa ký nên không tạo bản cập nhật. Chạy một lần: npm run create-signing-key");
+} else {
+  // Installed apps fetch this one: it leaves the engine and models on the computer as they are.
+  const name = `SpeechBee-${version}-update.exe`;
+  const installer = bundle(name, '{"bundle":{"createUpdaterArtifacts":true}}', signing);
+  const latest = {
+    version,
+    notes,
+    pub_date: new Date().toISOString(),
+    platforms: {
+      "windows-x86_64": {
+        signature: readFileSync(`${installer}.sig`, "utf8"),
+        url: `${plugins.updater.endpoints[0].replace("/latest/download/latest.json", `/download/v${version}`)}/${name}`,
+      },
+    },
+  };
+  writeFileSync(join(releaseDir, "latest.json"), `${JSON.stringify(latest, null, 2)}\n`);
+  console.log(`Đăng cả ba tệp lên GitHub Releases với thẻ v${version}: hai bộ cài và latest.json.`);
+}

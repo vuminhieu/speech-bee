@@ -1,0 +1,250 @@
+[
+  {
+    "id": "vieneu-engine",
+    "name": "Bộ đọc VieNeu-TTS-Rust",
+    "source": "github-release",
+    "repo": "vuisme/VieNeu-TTS-Rust",
+    "version": "v0.2.7",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "vieneu-windows-x86_64.zip",
+        "to": "engines/downloads/vieneu-windows-x86_64-v0.2.7.zip",
+        "sha256": "a0e6c3179d08d92e97c4b44885c4313355757d45443dd9b4f1ba0ad4403b27e1",
+        "size": 12921389
+      }
+    ]
+  },
+  {
+    "id": "sea-g2p",
+    "name": "Từ điển phát âm sea-g2p",
+    "source": "github-release",
+    "repo": "pnnbao97/sea-g2p",
+    "version": "v0.13.0",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "sea_g2p.bin",
+        "to": "engines/vieneu/models/sea_g2p.bin",
+        "sha256": "4346e690d0711ebc5231e7a42c5c88aaf6e40377e894b4617c018fd81c6f4096",
+        "size": 62829820
+      }
+    ]
+  },
+  {
+    "id": "vieneu-model",
+    "name": "Mô hình đọc VieNeu-TTS v3 Turbo",
+    "source": "huggingface",
+    "repo": "pnnbao-ump/VieNeu-TTS-v3-Turbo",
+    "version": "b5daee790bf7f94da74232259b4d8388dd2b80a7",
+    "license": "apache-2.0",
+    "authorModelsSeenUntil": "2026-12-24",
+    "files": [
+      {
+        "path": "update/config.json",
+        "to": "engines/vieneu/models/vieneu-tts-v3-turbo/update/config.json",
+        "sha256": "a9f8d9c4b4736448ab355d1a98cfe48f5e39aecf2916c37b0806c228612e9a2d",
+        "size": 2152
+      },
+      {
+        "path": "update/model.safetensors",
+        "to": "engines/vieneu/models/vieneu-tts-v3-turbo/update/model.safetensors",
+        "sha256": "119003a9e121760d1c3b9b50bd675bfde8d5f3de2b12641cf97a17d3883a5da7",
+        "size": 247974928
+      },
+      {
+        "path": "update/special_tokens_map.json",
+        "to": "engines/vieneu/models/vieneu-tts-v3-turbo/update/special_tokens_map.json",
+        "sha256": "e7ad7c838b1e3c669a85e7caf940c01267e4d2448c99a14228e6d1708d7e99e6",
+        "size": 1108
+      },
+      {
+        "path": "update/tokenizer.json",
+        "to": "engines/vieneu/models/vieneu-tts-v3-turbo/update/tokenizer.json",
+        "sha256": "6cc6bcbe380b8c37bd9f2514e37c5dfa3e00e122c6e3125dae5c4afe48e39158",
+        "size": 22320
+      },
+      {
+        "path": "update/tokenizer_config.json",
+        "to": "engines/vieneu/models/vieneu-tts-v3-turbo/update/tokenizer_config.json",
+        "sha256": "92275a9c86820184aef42a27439b1aab4605d96a694a1cc6e23970c6152c3fa6",
+        "size": 8617
+      },
+      {
+        "path": "speaker_encoder.onnx",
+        "to": "engines/vieneu/models/vieneu-tts-v3-turbo/speaker_encoder.onnx",
+        "sha256": "a6ac6a63997761ae2997373e2ee1c47040854b4b759ea41ec48e4e42df0f4d73",
+        "size": 28303423
+      },
+      {
+        "path": "denoiser.onnx",
+        "to": "engines/vieneu/models/vieneu-tts-v3-turbo/denoiser.onnx",
+        "sha256": "b7621953291cfe05e695a9c0ff4255aa2f93239fc17c26627e18b7b6b8f72f0b",
+        "size": 42661414
+      }
+    ]
+  },
+  {
+    "id": "moss-codec",
+    "name": "Bộ mã hóa âm thanh MOSS Nano",
+    "source": "huggingface",
+    "repo": "OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano",
+    "version": "6aa02b01e445cc585582cf0ba480bc3ea6c8dd68",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "path": "config.json",
+        "to": "engines/vieneu/models/moss-audio-tokenizer-nano/config.json",
+        "sha256": "b38892f8ba00efc18af2ad9eca999c7603f871548c2e7f99258cb1cefc70ee06",
+        "size": 7385
+      },
+      {
+        "path": "model-00001-of-00001.safetensors",
+        "to": "engines/vieneu/models/moss-audio-tokenizer-nano/model-00001-of-00001.safetensors",
+        "sha256": "34d9880d805eecb21bde975202b1c256dbd0eb98c8680b9d3aeffd2bc6ac2f67",
+        "size": 87922568
+      }
+    ]
+  },
+  {
+    "id": "vietnote",
+    "name": "Mô hình chép lời VietNote 78M",
+    "source": "huggingface",
+    "repo": "Kaisye/VietNote-Zipformer-78M-Streaming",
+    "version": "250d1d7194f0f19daf9897ee9229a6f0d83f4bad",
+    "license": "cc-by-nc-sa-4.0",
+    "authorModelsSeenUntil": "2026-12-24",
+    "files": [
+      {
+        "path": "LICENSE",
+        "to": "models/stt/vietnote-78m/LICENSE",
+        "sha256": "2a332d5ceab0ce5ebb2016f85977e1f167b1e3e569e342088be426a1aaf490e4",
+        "size": 21606
+      },
+      {
+        "path": "bpe.model",
+        "to": "models/stt/vietnote-78m/bpe.model",
+        "sha256": "0534a242b49e7d82e751f454645dc8211870955f9da0c57fe480f0eb345ab8af",
+        "size": 337431,
+        "packaged": false
+      },
+      {
+        "path": "offline/int8/encoder.int8.onnx",
+        "to": "models/stt/vietnote-78m/offline/encoder.int8.onnx",
+        "sha256": "bc440fb01c57a5ed74c8aab81bcdc6eb85b328c8a3eb275c231c7d103e809101",
+        "size": 76639756
+      },
+      {
+        "path": "offline/int8/decoder.int8.onnx",
+        "to": "models/stt/vietnote-78m/offline/decoder.int8.onnx",
+        "sha256": "0fd78fc6dc39f1df63431e25c4f0ac2bdedce816e6ea5de6009f369be399221a",
+        "size": 12869829
+      },
+      {
+        "path": "offline/int8/joiner.int8.onnx",
+        "to": "models/stt/vietnote-78m/offline/joiner.int8.onnx",
+        "sha256": "5ab3c31a61a5d12f2820f2b966a25cc90a1189e150992beaed2b89a09c7b99c5",
+        "size": 3202453
+      },
+      {
+        "path": "offline/int8/tokens.txt",
+        "to": "models/stt/vietnote-78m/offline/tokens.txt",
+        "sha256": "ddcb57e85bea2adaf7ffddaf3398ac3046eff16a44ca5b5f3d291f1558638e80",
+        "size": 77730
+      },
+      {
+        "path": "streaming/int8/encoder.int8.onnx",
+        "to": "models/stt/vietnote-78m/streaming/encoder.int8.onnx",
+        "sha256": "7fdfba7c964ee4d0c2acbe9bc83c0aafdcb7632ad7df41f51f0810b21b26c746",
+        "size": 71186627,
+        "packaged": false
+      },
+      {
+        "path": "streaming/int8/decoder.int8.onnx",
+        "to": "models/stt/vietnote-78m/streaming/decoder.int8.onnx",
+        "sha256": "0fd78fc6dc39f1df63431e25c4f0ac2bdedce816e6ea5de6009f369be399221a",
+        "size": 12869829,
+        "packaged": false
+      },
+      {
+        "path": "streaming/int8/joiner.int8.onnx",
+        "to": "models/stt/vietnote-78m/streaming/joiner.int8.onnx",
+        "sha256": "5ab3c31a61a5d12f2820f2b966a25cc90a1189e150992beaed2b89a09c7b99c5",
+        "size": 3202453,
+        "packaged": false
+      },
+      {
+        "path": "streaming/int8/tokens.txt",
+        "to": "models/stt/vietnote-78m/streaming/tokens.txt",
+        "sha256": "ddcb57e85bea2adaf7ffddaf3398ac3046eff16a44ca5b5f3d291f1558638e80",
+        "size": 77730,
+        "packaged": false
+      },
+      {
+        "path": "punct/model.int8.onnx",
+        "to": "models/stt/vietnote-78m/punct/model.int8.onnx",
+        "sha256": "e43e7d3f7c98081eef942159afac4fb00220fb11f5bee388b918912c26c94b6c",
+        "size": 206338814
+      },
+      {
+        "path": "punct/config.json",
+        "to": "models/stt/vietnote-78m/punct/config.json",
+        "sha256": "f44c2115ce56e262002614e40cd51c6acae51eac7b89757d491d6b32564af87f",
+        "size": 317
+      },
+      {
+        "path": "punct/mixed_case.json",
+        "to": "models/stt/vietnote-78m/punct/mixed_case.json",
+        "sha256": "bb6992b472a219d58c1449a235593ec5012da75d4e119f3b165692ae6f1c1e94",
+        "size": 14670
+      },
+      {
+        "path": "punct/tokenizer/tokenizer.json",
+        "to": "models/stt/vietnote-78m/punct/tokenizer/tokenizer.json",
+        "sha256": "b2d76d9a8119a217e0a6665c5945b73acc798ad9d2e66afcac2bc47f63e9ef8a",
+        "size": 17098339
+      },
+      {
+        "path": "punct/tokenizer/tokenizer_config.json",
+        "to": "models/stt/vietnote-78m/punct/tokenizer/tokenizer_config.json",
+        "sha256": "5d84c938d902dbd684af806ccc920e4c99812d897b0f271eebf856361a4337f6",
+        "size": 343
+      }
+    ]
+  },
+  {
+    "id": "viet-asr",
+    "name": "Mô hình chép lời viet-asr",
+    "source": "huggingface",
+    "repo": "coflar-ai/viet-asr",
+    "version": "49150f8afd7d27527420fd172ae84d965e1b55d4",
+    "license": "apache-2.0",
+    "authorModelsSeenUntil": "2026-12-24",
+    "files": [
+      {
+        "path": "int8/encoder.int8.onnx",
+        "to": "models/stt/viet-asr-86m/encoder.int8.onnx",
+        "sha256": "571b7801b887b1ec65630ef3adcf6c3fed610ccdaf4b8c4f8af9d2bbe558331d",
+        "size": 72828389
+      },
+      {
+        "path": "int8/decoder.int8.onnx",
+        "to": "models/stt/viet-asr-86m/decoder.int8.onnx",
+        "sha256": "7158b5a057fc56a03df5a95ebc5307d5a58bd67c3180b80c4068056104a9d41c",
+        "size": 4478997
+      },
+      {
+        "path": "int8/joiner.int8.onnx",
+        "to": "models/stt/viet-asr-86m/joiner.int8.onnx",
+        "sha256": "857ed7495ac0d7b109fe881a45ed56e0b54de279adc35c9364bfc721358f599a",
+        "size": 4228494
+      },
+      {
+        "path": "int8/tokens.txt",
+        "to": "models/stt/viet-asr-86m/tokens.txt",
+        "sha256": "bcf511255ff5a63c6572885accac84265203fba0be304b7243cb912c3975d1e4",
+        "size": 106912
+      }
+    ]
+  }
+]

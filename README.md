@@ -1,8 +1,8 @@
 # Speech Bee
 
-Ứng dụng desktop cho tiếng Việt: đọc văn bản thành giọng nói, tạo giọng riêng từ bản ghi âm và chép lời từ tệp âm thanh. Mọi xử lý diễn ra ngay trên máy của bạn.
+Ứng dụng desktop cho tiếng Việt: đọc văn bản thành giọng nói, tạo giọng riêng từ bản ghi âm và chép lời từ tệp âm thanh. Mọi xử lý diễn ra ngay trên máy của bạn; ứng dụng chỉ dùng mạng để kiểm tra và tải bản cập nhật.
 
-Phiên bản 0.1.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi thương mại.
+Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi thương mại.
 
 ## Mục lục
 
@@ -43,13 +43,22 @@ Phiên bản 0.1.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Tự thêm dấu câu, viết hoa và đổi số đọc thành chữ số ("hai không hai lăm" → "2025").
 - Sao chép hoặc lưu thành tệp TXT.
 
+### Cập nhật
+
+- Màn **Cập nhật** cho biết phiên bản của ứng dụng, bộ đọc và từng mô hình.
+- Tự kiểm tra bản mới mỗi ngày một lần, có thể tắt. Chỉ tải và cài khi bạn bấm đồng ý.
+- Chỉ tải phần thay đổi. Bộ đọc mới không chạy được thì bản cũ được trả lại.
+- Giọng đã tạo và văn bản đang nhập được giữ nguyên.
+
 ## Cài đặt để sử dụng
 
-1. Lấy tệp `SpeechBee-<phiên bản>-setup.exe` từ người phụ trách dự án, hoặc [tự đóng gói](#đóng-gói-và-ra-bản-mới). Bộ cài không nằm trong repo vì nặng khoảng 700 MB.
+1. Lấy tệp `SpeechBee-<phiên bản>-setup.exe`, khoảng 700 MB, từ [trang phát hành](https://github.com/vuminhieu/speech-bee/releases) hoặc người phụ trách dự án. Bạn cũng có thể [tự đóng gói](#đóng-gói-và-ra-bản-mới).
 2. Chạy bộ cài. Không cần quyền quản trị.
 3. Mở **Speech Bee**. Engine và mô hình đã có sẵn, không phải tải thêm.
 
 Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nên Windows SmartScreen có thể cảnh báo. Máy thiếu WebView2 cần có mạng khi cài.
+
+Đang dùng bản 0.1.0? Hãy tự cài bản mới một lần, vì bản đó chưa có màn **Cập nhật**.
 
 ## Bắt đầu phát triển
 
@@ -61,7 +70,6 @@ Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nê
 | Node.js 24 | Kèm npm |
 | Rust stable | Từ 1.94 |
 | Visual Studio Build Tools | Chọn phần phát triển C++ |
-| Git Bash | Để chạy script tải mô hình |
 
 ### Các bước
 
@@ -69,7 +77,7 @@ Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nê
 git clone https://github.com/vuminhieu/speech-bee.git
 cd speech-bee
 npm install
-bash scripts/download-test-assets.sh   # engine và mô hình, khoảng 1 GB
+npm run download-ai   # engine và mô hình, khoảng 1 GB
 npm run tauri dev
 ```
 
@@ -82,6 +90,9 @@ Lần biên dịch Rust đầu tiên mất vài phút. Script tải bỏ qua nh�
 | `npm run tauri dev` | Chạy ứng dụng khi phát triển |
 | `npm run typecheck` | Kiểm tra kiểu TypeScript |
 | `npm run build` | Kiểm tra kiểu và build giao diện |
+| `npm run download-ai` | Tải hoặc nâng engine và mô hình theo đúng phiên bản đã ghim |
+| `npm run check-updates` | Xem engine, mô hình có bản mới không |
+| `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
 | `npm run package` | Tạo bộ cài Windows trong `release/` |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Chạy test Rust |
 
@@ -104,7 +115,7 @@ flowchart LR
 | Khung ứng dụng | Tauri 2 |
 | Giao diện | React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui |
 | Sóng âm | wavesurfer.js |
-| Giọng nói | VieNeu-TTS v3 Turbo qua VieNeu-TTS-Rust 0.2.6 |
+| Giọng nói | VieNeu-TTS v3 Turbo qua VieNeu-TTS-Rust 0.2.7 |
 | Nhận dạng | sherpa-onnx 2.0.4 |
 | Dấu câu | ONNX Runtime |
 
@@ -114,13 +125,14 @@ Chi tiết nằm trong [hướng dẫn phát triển](docs/development-guide.md)
 
 ```text
 ├── src/                 Giao diện React
-│   ├── screens/         Ba màn hình: đọc, chép lời, giọng
+│   ├── screens/         Bốn màn hình: đọc, chép lời, giọng, cập nhật
 │   ├── components/      Thành phần giao diện
 │   ├── hooks/           Trạng thái và hành vi dùng chung
 │   ├── lib/api.ts       Mọi lời gọi sang Rust
 │   └── styles/theme.css Màu, font, nền sáng và tối
 ├── src-tauri/           Phần Rust, cấu hình Tauri và test
-├── scripts/             Tải mô hình, chạy Tauri, đóng gói
+├── ai-components.json   Phiên bản engine và mô hình đang dùng
+├── scripts/             Tải mô hình, kiểm tra bản mới, tạo khóa ký, đóng gói
 ├── samples/texts/       Văn bản mẫu
 ├── tools/stt-bench/     Công cụ so tốc độ và độ chính xác khi chép lời
 ├── docs/                Tài liệu phát triển
@@ -161,9 +173,11 @@ Giao diện chưa có test tự động. Khi sửa giao diện, chạy `npm run 
 
 ## Đóng gói và ra bản mới
 
-1. Tăng `version` trong `src-tauri/tauri.conf.json`.
+1. Tăng `version` trong `src-tauri/tauri.conf.json` và thêm mục cùng tên vào [nội dung phát hành](docs/release-notes.md).
 2. Chạy `npm run package`.
-3. Lấy bộ cài `release/SpeechBee-<phiên bản>-setup.exe`.
+3. Đăng các tệp trong `release/` lên GitHub Releases với thẻ `v<phiên bản>`.
+
+Lần đầu phải tạo khóa ký. Xem [hướng dẫn phát triển](docs/development-guide.md#phát-hành-và-khóa-ký).
 
 Cài đè lên bản cũ vẫn giữ các giọng đã tạo.
 
@@ -180,7 +194,7 @@ Cài đè lên bản cũ vẫn giữ các giọng đã tạo.
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Tauri báo chưa cài Rust dù đã cài | Dùng `npm run tauri dev` thay vì gọi Tauri trực tiếp. Nguyên nhân thường là một mục trong PATH thừa dấu `"` |
-| Khi đóng gói báo `Thiếu engines/...` hoặc `Thiếu models/...` | Chạy lại `bash scripts/download-test-assets.sh` |
+| Khi đóng gói báo `Engine không phải ...` hoặc `Thiếu hoặc sai phiên bản` | Chạy lại `npm run download-ai` |
 | Khi đóng gói báo thiếu thư viện Visual C++ | Cài Visual Studio Build Tools với phần C++ |
 | Màn chép lời báo "Chưa tải mô hình này" | Chạy lại script tải, hoặc kiểm tra `SPEECH_BEE_HOME` |
 

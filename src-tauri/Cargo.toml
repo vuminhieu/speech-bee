@@ -1,8 +1,8 @@
 [package]
 name = "speech-bee"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.90"
 publish = false
 
 [lib]
@@ -15,12 +15,16 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2.13", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["sync", "time"] }
+tokio = { version = "1", features = ["macros", "sync", "time"] }
 uuid = { version = "1", features = ["v4"] }
-# Only talks to the TTS engine on 127.0.0.1, so TLS is not needed.
-reqwest = { version = "0.13", default-features = false, features = ["json", "multipart"] }
+# Talks to the TTS engine on 127.0.0.1 and downloads the engine and models.
+reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls-no-provider", "system-proxy"] }
+# The same TLS provider as the updater plugin.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+sha2 = "0.11"
 # Pinned: ships a matching prebuilt native library, linked statically.
 sherpa-onnx = "=2.0.4"
 symphonia = { version = "0.5", features = ["mp3", "aac", "isomp4"] }
@@ -39,3 +43,7 @@ fancy-regex = "0.14"
 
 [target.'cfg(windows)'.dependencies]
 win32job = "2"
+
+# Checking hundreds of megabytes takes minutes without optimisation.
+[profile.dev.package.sha2]
+opt-level = 3

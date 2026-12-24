@@ -1,13 +1,16 @@
 {
   "name": "speech-bee",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "node scripts/tauri.mjs",
+    "download-ai": "node scripts/download-ai-components.mjs",
+    "check-updates": "node scripts/check-ai-updates.mjs",
+    "create-signing-key": "node scripts/create-signing-key.mjs",
     "package": "node scripts/package-windows.mjs"
   },
   "dependencies": {

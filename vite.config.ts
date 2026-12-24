@@ -11,6 +11,6 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
     // Rust output and multi-hundred-MB models must not trigger page reloads.
-    watch: { ignored: ["**/src-tauri/**", "**/engines/**", "**/models/**", "**/outputs/**", "**/tools/**"] },
+    watch: { ignored: ["**/src-tauri/**", "**/engines/**", "**/models/**", "**/outputs/**", "**/tools/**", "**/.update/**"] },
   },
 });

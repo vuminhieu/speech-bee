@@ -21,14 +21,15 @@ pub struct DataRoot(PathBuf);
 
 impl DataRoot {
     /// Looks, in order, at `SPEECH_BEE_HOME`, at every folder above the
-    /// executable (covers running from the source tree and a portable folder),
-    /// then falls back to the per-user data folder.
+    /// executable (covers the installed app and running from the source tree),
+    /// then falls back to the per-user data folder. The engine folder counts even
+    /// without the engine in it: that is an installation waiting for its downloads.
     pub fn locate(app: &AppHandle) -> tauri::Result<Self> {
         if let Some(home) = std::env::var_os("SPEECH_BEE_HOME") {
             return Ok(Self(home.into()));
         }
         let exe = tauri::process::current_binary(&app.env())?;
-        if let Some(found) = exe.ancestors().skip(1).find(|dir| engine_in(dir).is_file()) {
+        if let Some(found) = exe.ancestors().skip(1).find(|dir| engine_folder_in(dir).is_dir()) {
             return Ok(Self(found.to_path_buf()));
         }
         Ok(Self(app.path().app_local_data_dir()?))
@@ -57,8 +58,12 @@ impl DataRoot {
     }
 }
 
+fn engine_folder_in(root: &Path) -> PathBuf {
+    root.join("engines").join("vieneu")
+}
+
 fn engine_in(root: &Path) -> PathBuf {
-    root.join("engines").join("vieneu").join(ENGINE_FILE)
+    engine_folder_in(root).join(ENGINE_FILE)
 }
 
 pub fn onnx_runtime_in(root: &Path) -> PathBuf {

@@ -4,15 +4,6 @@
     "publisher": "Speech Bee",
     "shortDescription": "Đọc văn bản và chép lời tiếng Việt",
     "resources": {
-      "../engines/vieneu/vieneu.exe": "engines/vieneu/vieneu.exe",
-      "../engines/vieneu/LICENSE": "engines/vieneu/LICENSE",
-      "../engines/vieneu/assets/": "engines/vieneu/assets/",
-      "../engines/vieneu/runtime/": "engines/vieneu/runtime/",
-      "../engines/vieneu/models/": "engines/vieneu/models/",
-      "../models/stt/vietnote-78m/LICENSE": "models/stt/vietnote-78m/LICENSE",
-      "../models/stt/vietnote-78m/offline/": "models/stt/vietnote-78m/offline/",
-      "../models/stt/vietnote-78m/punct/": "models/stt/vietnote-78m/punct/",
-      "../models/stt/viet-asr-86m/": "models/stt/viet-asr-86m/",
       "vc-runtime/app/": "./",
       "vc-runtime/engine/": "engines/vieneu/"
     },
@@ -21,7 +12,8 @@
         "installMode": "currentUser",
         "languages": ["Vietnamese"],
         "compression": "zlib",
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "installer-hooks.nsh"
       }
     }
   }

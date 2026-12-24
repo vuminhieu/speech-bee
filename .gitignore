@@ -1,7 +1,8 @@
-# Large or private local files; rebuild with scripts/download-test-assets.sh
+# Large or private local files; rebuild with npm run download-ai
 engines/
 models/
 outputs/
+.update/
 samples/voices/
 samples/recordings/
 

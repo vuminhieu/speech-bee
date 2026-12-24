@@ -6,6 +6,8 @@ export interface NavItem<Id extends string> {
   id: Id;
   label: string;
   icon: Icon;
+  /** Something on this screen waits for the user. */
+  notice?: string;
 }
 
 interface Props<Id extends string> {
@@ -25,7 +27,7 @@ export function Sidebar<Id extends string>({ items, current, onNavigate, theme, 
         <span className="font-heading text-lg font-semibold tracking-tight">Speech Bee</span>
       </div>
       <nav className="flex flex-col gap-1">
-        {items.map(({ id, label, icon: ItemIcon }) => (
+        {items.map(({ id, label, icon: ItemIcon, notice }) => (
           <button
             key={id}
             type="button"
@@ -38,6 +40,7 @@ export function Sidebar<Id extends string>({ items, current, onNavigate, theme, 
           >
             <ItemIcon weight={current === id ? "fill" : "regular"} className={cn("size-5", current === id && "text-ring")} />
             {label}
+            {notice && <span role="img" aria-label={notice} className="hexagon bg-ring ml-auto h-3 w-2.5" />}
           </button>
         ))}
       </nav>
