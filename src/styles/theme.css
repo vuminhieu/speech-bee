@@ -1,0 +1,143 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource-variable/bricolage-grotesque";
+
+@custom-variant dark (&:is(.dark *));
+/* Low windows: give the space to lists. */
+@custom-variant short (@media (max-height: 700px));
+
+/*
+ * Every colour, font and corner radius of the app is defined here.
+ * Change these values to re-theme it; components only use the names.
+ */
+:root {
+  color-scheme: light;
+  --background: #eef2f0;
+  --foreground: #1d2624;
+  --card: #fbfdfc;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --primary: #f2b01e;
+  --primary-foreground: #2a1e02;
+  --secondary: #dfe6e3;
+  --secondary-foreground: var(--foreground);
+  --muted: #dfe6e3;
+  --muted-foreground: #56645f;
+  --accent: #fdeec4;
+  --accent-foreground: #4a3503;
+  --destructive: #b3372b;
+  --border: #d2dbd7;
+  --input: #82918b;
+  --ring: #a87406;
+  /* Waveform bars: at least 3:1 against each other and the surface behind. */
+  --wave: #7d8c86;
+  --wave-played: #4a3503;
+  --radius: 0.75rem;
+
+  /* Voice cells, tinted by region. */
+  --region-north: #cfe3ee;
+  --region-central: #e6d9ec;
+  --region-south: #cfe8d3;
+  --region-own: #fbdfca;
+
+  --font-body: "Be Vietnam Pro", sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "Be Vietnam Pro", sans-serif;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #141a19;
+  --foreground: #e6ecea;
+  --card: #1c2422;
+  --popover: #232d2a;
+  --primary: #f5ba34;
+  --primary-foreground: #2a1e02;
+  --secondary: #2a3532;
+  --muted: #2a3532;
+  --muted-foreground: #9aaaa4;
+  --accent: #43350f;
+  --accent-foreground: #fde7ab;
+  --destructive: #f08a7d;
+  --border: #2d3935;
+  --input: #6a7a74;
+  --ring: #f5ba34;
+  --wave: #62726c;
+  --wave-played: #ffcf5c;
+
+  --region-north: #26404f;
+  --region-central: #43324c;
+  --region-south: #274431;
+  --region-own: #553a26;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --font-sans: var(--font-body);
+  --font-heading: var(--font-display);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans text-[0.9375rem] antialiased;
+    overflow: hidden;
+    user-select: none;
+  }
+  h1,
+  h2 {
+    @apply font-heading font-semibold tracking-tight;
+  }
+  .selectable,
+  textarea,
+  input {
+    user-select: text;
+  }
+}
+
+@utility hexagon {
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

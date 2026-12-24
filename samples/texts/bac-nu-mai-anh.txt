@@ -1,0 +1,1 @@
+Ứng dụng này giúp chuyển văn bản thành giọng nói, và chuyển giọng nói thành văn bản ngay trên máy tính của bạn.

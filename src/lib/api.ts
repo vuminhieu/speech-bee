@@ -1,0 +1,97 @@
+/** Typed wrappers around the Rust commands in `src-tauri/src/commands.rs`. */
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
+
+export type Region = "Bắc" | "Trung" | "Nam";
+
+export interface Voice {
+  id: string;
+  name: string;
+  gender: "male" | "female" | null;
+  region: Region | null;
+  custom: boolean;
+}
+
+export interface VoiceList {
+  voices: Voice[];
+  defaultId: string | null;
+}
+
+/** An audio file in the app cache; play it through `clipUrl`. */
+export interface Clip {
+  path: string;
+  seconds: number;
+  /** Outline of the audio, 0 to 1, for drawing it without loading the file. */
+  peaks: number[];
+}
+
+export interface Speech {
+  clip: Clip;
+  elapsedSeconds: number;
+}
+
+/** Long text is read in parts. */
+export interface SpeechProgress {
+  done: number;
+  total: number;
+  /** Finished fraction of the text, 0 to 1. */
+  share: number;
+}
+
+/** Text taken from a Word or plain text file. */
+export interface TextDocument {
+  name: string;
+  text: string;
+  /** The letters as stored, when they were converted from a font older than Unicode. */
+  originalText: string | null;
+  /** Written with an old font that cannot be converted. */
+  legacyFont: boolean;
+}
+
+export type SttModel = "vietNote" | "vietAsr";
+
+export interface Segment {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface Transcript {
+  segments: Segment[];
+  audioSeconds: number;
+  elapsedSeconds: number;
+}
+
+export interface AppStatus {
+  dataFolder: string;
+  ttsInstalled: boolean;
+  sttInstalled: SttModel[];
+}
+
+export const clipUrl = (clip: Clip) => convertFileSrc(clip.path);
+
+export const appStatus = () => invoke<AppStatus>("app_status");
+export const listVoices = () => invoke<VoiceList>("list_voices");
+export const cancelSpeech = () => invoke<void>("cancel_speech");
+export const prepareReference = (path: string) => invoke<Clip>("prepare_reference", { path });
+export const cloneVoice = (name: string, clip: Clip, start: number, end: number) =>
+  invoke<Voice>("clone_voice", { name, clip: clip.path, start, end });
+export const readDocument = (path: string) => invoke<TextDocument>("read_document", { path });
+export const deleteVoice = (id: string) => invoke<void>("delete_voice", { id });
+/** Resolves to false when the user cancels the save dialog. */
+export const exportAudio = (clip: Clip, fileName: string) =>
+  invoke<boolean>("export_audio", { clip: clip.path, fileName });
+export const exportText = (text: string, fileName: string) =>
+  invoke<boolean>("export_text", { text, fileName });
+
+/** Resolves to null when `cancelSpeech` was called meanwhile. */
+export function synthesize(text: string, voice: string, speed: number, onProgress: (progress: SpeechProgress) => void = () => {}) {
+  const channel = new Channel<SpeechProgress>();
+  channel.onmessage = onProgress;
+  return invoke<Speech | null>("synthesize", { text, voice, speed, onProgress: channel });
+}
+
+export function transcribe(path: string, model: SttModel, onProgress: (done: number) => void) {
+  const channel = new Channel<number>();
+  channel.onmessage = onProgress;
+  return invoke<Transcript>("transcribe", { path, model, onProgress: channel });
+}

@@ -1,0 +1,9 @@
+[package]
+name = "stt-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+# Pinned: the default feature links sherpa-onnx statically, as the app would.
+sherpa-onnx = "=2.0.4"

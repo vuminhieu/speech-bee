@@ -1,0 +1,71 @@
+//! Locates the TTS engine and the STT models on disk.
+
+use std::path::{Path, PathBuf};
+use tauri::{AppHandle, Manager};
+
+#[cfg(windows)]
+const ENGINE_FILE: &str = "vieneu.exe";
+#[cfg(not(windows))]
+const ENGINE_FILE: &str = "vieneu";
+
+#[cfg(windows)]
+const ONNX_RUNTIME_FILE: &str = "onnxruntime.dll";
+#[cfg(target_os = "macos")]
+const ONNX_RUNTIME_FILE: &str = "libonnxruntime.dylib";
+#[cfg(not(any(windows, target_os = "macos")))]
+const ONNX_RUNTIME_FILE: &str = "libonnxruntime.so";
+
+/// Folder that holds `engines/` and `models/`.
+#[derive(Clone)]
+pub struct DataRoot(PathBuf);
+
+impl DataRoot {
+    /// Looks, in order, at `SPEECH_BEE_HOME`, at every folder above the
+    /// executable (covers running from the source tree and a portable folder),
+    /// then falls back to the per-user data folder.
+    pub fn locate(app: &AppHandle) -> tauri::Result<Self> {
+        if let Some(home) = std::env::var_os("SPEECH_BEE_HOME") {
+            return Ok(Self(home.into()));
+        }
+        let exe = tauri::process::current_binary(&app.env())?;
+        if let Some(found) = exe.ancestors().skip(1).find(|dir| engine_in(dir).is_file()) {
+            return Ok(Self(found.to_path_buf()));
+        }
+        Ok(Self(app.path().app_local_data_dir()?))
+    }
+
+    #[cfg(test)]
+    pub fn at(root: &Path) -> Self {
+        Self(root.to_path_buf())
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.0
+    }
+
+    pub fn engine(&self) -> PathBuf {
+        engine_in(&self.0)
+    }
+
+    /// ONNX Runtime library that ships with the TTS engine.
+    pub fn onnx_runtime(&self) -> PathBuf {
+        onnx_runtime_in(&self.0)
+    }
+
+    pub fn stt_model(&self, relative: &str) -> PathBuf {
+        self.0.join("models").join("stt").join(relative)
+    }
+}
+
+fn engine_in(root: &Path) -> PathBuf {
+    root.join("engines").join("vieneu").join(ENGINE_FILE)
+}
+
+pub fn onnx_runtime_in(root: &Path) -> PathBuf {
+    root.join("engines").join("vieneu").join("runtime").join(ONNX_RUNTIME_FILE)
+}
+
+/// Generated and prepared audio, the only folder the UI may read from.
+pub fn audio_cache(app: &AppHandle) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_cache_dir()?.join("audio"))
+}

@@ -1,0 +1,14 @@
+# Large or private local files; rebuild with scripts/download-test-assets.sh
+engines/
+models/
+outputs/
+samples/voices/
+samples/recordings/
+
+# Build output
+target/
+dist/
+release/
+node_modules/
+src-tauri/gen/
+src-tauri/vc-runtime/

@@ -1,0 +1,166 @@
+import { ArrowsClockwiseIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
+import { cn } from "cn";
+import { useState } from "react";
+import { toast } from "sonner";
+import { AudioFilePicker } from "@/components/audio-file-picker";
+import { TaskError } from "@/components/task-error";
+import { Button } from "@/components/ui/button";
+import { useStoredState } from "@/hooks/use-stored-state";
+import { type AppStatus, exportText, type SttModel, type Transcript, transcribe } from "@/lib/api";
+import { baseName, clock, duration, errorMessage } from "@/lib/format";
+
+const MODELS: { id: SttModel; name: string; hint: string }[] = [
+  { id: "vietNote", name: "VietNote", hint: "Chính xác hơn, nhất là khi lẫn tiếng Anh" },
+  { id: "vietAsr", name: "viet-asr", hint: "Nhẹ hơn, dùng để so kết quả khi cần" },
+];
+
+const isModel = (value: unknown): value is SttModel => MODELS.some(({ id }) => id === value);
+
+/** One transcription request; kept so it can be repeated. */
+interface Job {
+  path: string;
+  model: SttModel;
+}
+
+interface Props {
+  active: boolean;
+  status: AppStatus | null;
+}
+
+export function TranscribeScreen({ active, status }: Props) {
+  const [savedModel, setModel] = useStoredState<SttModel>("sttModel", "vietNote", isModel);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [result, setResult] = useState<(Transcript & Job) | null>(null);
+  const [job, setJob] = useState<Job | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  // The saved model may have been removed since.
+  const installed = status?.sttInstalled;
+  const model = !installed || installed.includes(savedModel) ? savedModel : (installed[0] ?? savedModel);
+  const modelName = (id: SttModel) => MODELS.find((m) => m.id === id)?.name;
+  const busy = progress !== null;
+  const fullText = result?.segments.map((s) => s.text).join("\n") ?? "";
+
+  const run = async (next: Job) => {
+    setJob(next);
+    setProgress(0);
+    setError(null);
+    try {
+      setResult({ ...(await transcribe(next.path, next.model, setProgress)), ...next });
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(fullText);
+      toast.success("Đã sao chép văn bản");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  const save = async (name: string) => {
+    try {
+      if (await exportText(fullText, `${name}.txt`)) toast.success("Đã lưu văn bản");
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  return (
+    <div className="flex h-full flex-col p-7">
+      <h1 className="mb-4 text-2xl">Chép lời từ tệp</h1>
+      <div className="grid grid-cols-2 gap-4">
+        <AudioFilePicker
+          active={active}
+          disabled={busy}
+          label="Chọn hoặc kéo tệp vào cửa sổ"
+          hint="WAV, MP3, M4A, MP4, FLAC, OGG"
+          onPick={(path) => void run({ path, model })}
+        />
+        <fieldset className="grid gap-1" disabled={busy}>
+          <legend className="sr-only">Bộ nhận dạng</legend>
+          {MODELS.map(({ id, name, hint }) => {
+            const missing = status !== null && !status.sttInstalled.includes(id);
+            return (
+              <label
+                key={id}
+                className={cn(
+                  "has-focus-visible:ring-ring/50 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 has-focus-visible:ring-3",
+                  model === id ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+                  missing && "cursor-not-allowed opacity-50",
+                )}
+              >
+                <input
+                  type="radio"
+                  name="model"
+                  className="accent-ring size-4"
+                  checked={model === id}
+                  disabled={missing}
+                  onChange={() => setModel(id)}
+                />
+                <span>
+                  <span className="block font-medium">{name}</span>
+                  <span className="block text-sm opacity-80">{missing ? "Chưa tải mô hình này" : hint}</span>
+                </span>
+              </label>
+            );
+          })}
+        </fieldset>
+      </div>
+
+      <div className="mt-6 flex min-h-0 flex-1 flex-col border-t pt-5">
+        {busy && job && (
+          <div className="mb-5">
+            <p className="mb-2">{progress === 0 ? `Đang mở “${baseName(job.path)}”…` : `Đang chép “${baseName(job.path)}”, ${Math.round(progress * 100)}%`}</p>
+            <progress
+              className="[&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary h-2 w-full overflow-hidden rounded-full"
+              value={progress === 0 ? undefined : progress}
+            />
+          </div>
+        )}
+        {error && job && (
+          <div className="mb-5">
+            <TaskError message={`${baseName(job.path)}: ${error}`} onRetry={() => void run({ path: job.path, model })} />
+          </div>
+        )}
+        {!busy && !error && !result && <p className="text-muted-foreground">Lời chép sẽ hiện ở đây, chia theo mốc thời gian.</p>}
+        {result && (
+          <>
+            <div className="mb-3 flex items-center gap-2">
+              <h2 className="truncate text-lg">{baseName(result.path)}</h2>
+              <span className="text-muted-foreground mr-auto shrink-0 text-sm">
+                dài {clock(result.audioSeconds)}, {modelName(result.model)} chép trong {duration(result.elapsedSeconds)}
+              </span>
+              {!busy && result.model !== model && (
+                <Button variant="outline" onClick={() => void run({ path: result.path, model })}>
+                  <ArrowsClockwiseIcon /> Chép lại bằng {modelName(model)}
+                </Button>
+              )}
+              <Button variant="ghost" disabled={!fullText} onClick={() => void copy()}>
+                <CopyIcon /> Sao chép
+              </Button>
+              <Button variant="ghost" disabled={!fullText} onClick={() => void save(baseName(result.path))}>
+                <DownloadSimpleIcon /> Lưu tệp TXT
+              </Button>
+            </div>
+            <ol className="selectable min-h-0 flex-1 overflow-y-auto">
+              {result.segments.map((segment) => (
+                <li key={segment.start} className="flex gap-5 py-2">
+                  <time className="text-muted-foreground w-12 shrink-0 pt-0.5 text-right text-sm tabular-nums">
+                    {clock(segment.start)}
+                  </time>
+                  <p className="max-w-[70ch] text-base leading-relaxed">{segment.text}</p>
+                </li>
+              ))}
+            </ol>
+            {result.segments.length === 0 && <p>Không nghe thấy lời nói trong tệp này.</p>}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
