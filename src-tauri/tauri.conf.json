@@ -33,7 +33,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDA2REU2QkZBNDA0NjQ0RTkKUldUcFJFWkErbXZlQm9Yc20rbnpjWGwvWVEyMUZtU3IvQUt0N1JFNXhMa25pYjgxbHBaYkFaNjAK",
       "endpoints": ["https://github.com/vuminhieu/speech-bee/releases/latest/download/latest.json"]
     }
   }
