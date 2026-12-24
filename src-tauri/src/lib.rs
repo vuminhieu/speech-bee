@@ -3,25 +3,43 @@ mod ai_components;
 mod audio;
 mod commands;
 mod document;
+mod downloads;
+mod dubbing;
+mod ffmpeg;
 mod http;
 mod paths;
+mod pinned_tools;
+mod saved;
+mod sidecar;
 mod speech;
+mod storage;
 mod stt;
 mod text_chunks;
 mod tts;
 mod updates;
 mod vietnote_text;
 
-use std::fs;
-use tauri::{Manager, RunEvent, WebviewWindowBuilder};
+use std::{fs, process::ExitCode};
+use tauri::{webview::PageLoadEvent, Manager, RunEvent, WebviewWindowBuilder};
 
-pub fn run() {
+pub fn run() -> ExitCode {
+    // The app also starts itself as a helper without a window.
+    if let Some(done) = dubbing::remove_voice::run_as_helper() {
+        return done;
+    }
     tauri::Builder::default()
+        // First, so that a second start ends before it touches any file: it would delete the audio of the running app.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle();
-            // Clips are temporary: users export what they want to keep.
+            // Clips are temporary. Readings move from here to the saved ones as soon as they are finished.
             let cache = paths::audio_cache(handle)?;
             let _ = fs::remove_dir_all(&cache);
             fs::create_dir_all(&cache)?;
@@ -31,17 +49,36 @@ pub fn run() {
             let root = paths::DataRoot::locate(handle)?;
             // Before the engine starts: undo a replacement that was cut off, by a power failure for example.
             ai_components::recover(&root);
+            app.manage(saved::Store::open(&app.path().app_local_data_dir()?));
             app.manage(activity::Activity::default());
             app.manage(updates::Updates::default());
             app.manage(tts::TtsEngine::new(root.clone(), logs.join("tts-engine.log")));
             app.manage(commands::SpeechCancels::default());
             app.manage(stt::SttEngine::default());
+            let projects = paths::dubbing_projects(handle)?;
+            let program = tauri::process::current_binary(&app.env())?;
+            app.manage(dubbing::studio::Studio::new(root.clone(), projects.clone(), &logs, program));
+            app.manage(dubbing::library::Library::new(projects));
+            app.manage(downloads::list::Downloads::load(app.path().app_local_data_dir()?.join("downloads.json"), paths::downloaded_videos(handle)?));
             app.manage(root);
 
             // Windows made from the configuration alone ask for permission on every paste button click.
             let window = app.config().app.windows.first().ok_or("no window configured")?.clone();
-            WebviewWindowBuilder::from_config(handle, &window)?.enable_clipboard_access().build()?;
+            WebviewWindowBuilder::from_config(handle, &window)?.enable_clipboard_access()
+                // F5 and the like would lose typed text and the sight of running work.
+                .browser_accelerator_keys(false)
+                .build()?;
             Ok(())
+        })
+        .on_page_load(|webview, page| {
+            // A page that starts anew knows nothing about running work, so it could neither show nor stop it.
+            // What is done stays saved.
+            if let (PageLoadEvent::Started, Some(library)) = (page.event(), webview.try_state::<dubbing::library::Library>()) {
+                library.cancel();
+            }
+            if let (PageLoadEvent::Started, Some(downloads)) = (page.event(), webview.try_state::<downloads::list::Downloads>()) {
+                downloads.stop_all();
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_status,
@@ -55,6 +92,46 @@ pub fn run() {
             commands::export_audio,
             commands::export_text,
             commands::read_document,
+            saved::commands::list_readings,
+            saved::commands::open_reading,
+            saved::commands::delete_readings,
+            saved::commands::restore_readings,
+            saved::commands::purge_readings,
+            saved::commands::list_transcripts,
+            saved::commands::open_transcript,
+            saved::commands::delete_transcripts,
+            saved::commands::restore_transcripts,
+            saved::commands::purge_transcripts,
+            dubbing::commands::missing_dubbing_tools,
+            dubbing::commands::list_dubbings,
+            dubbing::commands::look_at_video,
+            dubbing::commands::create_dubbing,
+            dubbing::commands::open_dubbing,
+            dubbing::commands::change_dubbing_lines,
+            dubbing::commands::change_dubbing_settings,
+            dubbing::commands::move_dubbing_video,
+            dubbing::commands::delete_dubbing,
+            dubbing::commands::finished_videos,
+            dubbing::commands::delete_dubbing_and_videos,
+            dubbing::commands::trim_dubbing,
+            dubbing::commands::run_dubbing,
+            dubbing::commands::export_dubbing,
+            dubbing::commands::cancel_dubbing,
+            dubbing::commands::preview_dubbing_line,
+            dubbing::commands::show_dubbed_video,
+            dubbing::commands::play_dubbed_video,
+            downloads::commands::download_tools,
+            downloads::commands::update_download_tools,
+            downloads::commands::list_downloads,
+            downloads::commands::choose_download_folder,
+            downloads::commands::add_downloads,
+            downloads::commands::run_download,
+            downloads::commands::stop_download,
+            downloads::commands::remove_download,
+            downloads::commands::show_download,
+            downloads::commands::play_download,
+            storage::storage_usage,
+            storage::show_data_folder,
             updates::ai_component_status,
             updates::install_ai_components,
             updates::check_app_update,
@@ -67,6 +144,8 @@ pub fn run() {
         .run(|app, event| {
             if let RunEvent::Exit = event {
                 app.state::<tts::TtsEngine>().shutdown();
+                app.state::<saved::Store>().close();
             }
         });
+    ExitCode::SUCCESS
 }

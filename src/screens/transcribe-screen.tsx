@@ -1,13 +1,16 @@
-import { ArrowsClockwiseIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowsClockwiseIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { AudioFilePicker } from "@/components/audio-file-picker";
 import { TaskError } from "@/components/task-error";
+import { TranscriptList } from "@/components/transcript-list";
 import { Button } from "@/components/ui/button";
 import { useStoredState } from "@/hooks/use-stored-state";
-import { type AppStatus, exportText, type SttModel, type Transcript, transcribe } from "@/lib/api";
+import type { Transcripts } from "@/hooks/use-transcripts";
+import { type AppStatus, exportText, type SttModel, transcribe } from "@/lib/api";
 import { baseName, clock, duration, errorMessage } from "@/lib/format";
+import type { SavedTranscript } from "@/lib/saved-api";
 
 const MODELS: { id: SttModel; name: string; hint: string }[] = [
   { id: "vietNote", name: "VietNote", hint: "Chính xác hơn, nhất là khi lẫn tiếng Anh" },
@@ -25,12 +28,13 @@ interface Job {
 interface Props {
   active: boolean;
   status: AppStatus | null;
+  transcripts: Transcripts;
 }
 
-export function TranscribeScreen({ active, status }: Props) {
+export function TranscribeScreen({ active, status, transcripts }: Props) {
   const [savedModel, setModel] = useStoredState<SttModel>("sttModel", "vietNote", isModel);
   const [progress, setProgress] = useState<number | null>(null);
-  const [result, setResult] = useState<(Transcript & Job) | null>(null);
+  const [result, setResult] = useState<SavedTranscript | null>(null);
   const [job, setJob] = useState<Job | null>(null);
   const [error, setError] = useState<string | null>(null);
   // The saved model may have been removed since.
@@ -40,16 +44,33 @@ export function TranscribeScreen({ active, status }: Props) {
   const busy = progress !== null;
   const fullText = result?.segments.map((s) => s.text).join("\n") ?? "";
 
+  /** The user went on to read another one while this one was made. */
+  const reading = useRef(false);
+
   const run = async (next: Job) => {
     setJob(next);
     setProgress(0);
+    reading.current = false;
     setError(null);
     try {
-      setResult({ ...(await transcribe(next.path, next.model, setProgress)), ...next });
+      const { notSaved, ...transcript } = await transcribe(next.path, next.model, setProgress);
+      if (reading.current) toast.success(`Đã chép xong “${baseName(next.path)}”, xem trong danh sách`);
+      else setResult(transcript);
+      transcripts.add(transcript, notSaved);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
       setProgress(null);
+    }
+  };
+
+  const open = async (id: string) => {
+    try {
+      setResult(await transcripts.open(id));
+      reading.current = true;
+      setError(null);
+    } catch (e) {
+      toast.error(errorMessage(e));
     }
   };
 
@@ -127,16 +148,23 @@ export function TranscribeScreen({ active, status }: Props) {
             <TaskError message={`${baseName(job.path)}: ${error}`} onRetry={() => void run({ path: job.path, model })} />
           </div>
         )}
-        {!busy && !error && !result && <p className="text-muted-foreground">Lời chép sẽ hiện ở đây, chia theo mốc thời gian.</p>}
+        {!result && <TranscriptList transcripts={transcripts} onOpen={(id) => void open(id)} />}
         {result && (
           <>
             <div className="mb-3 flex items-center gap-2">
-              <h2 className="truncate text-lg">{baseName(result.path)}</h2>
+              <Button variant="ghost" size="icon" aria-label="Về danh sách đã chép" title="Về danh sách đã chép" onClick={() => setResult(null)}>
+                <ArrowLeftIcon />
+              </Button>
+              <h2 className="truncate text-lg" title={result.path}>{baseName(result.path)}</h2>
               <span className="text-muted-foreground mr-auto shrink-0 text-sm">
                 dài {clock(result.audioSeconds)}, {modelName(result.model)} chép trong {duration(result.elapsedSeconds)}
               </span>
               {!busy && result.model !== model && (
-                <Button variant="outline" onClick={() => void run({ path: result.path, model })}>
+                <Button
+                  variant="outline"
+                  disabled={!result.sourceExists}
+                  onClick={() => void run({ path: result.path, model })}
+                >
                   <ArrowsClockwiseIcon /> Chép lại bằng {modelName(model)}
                 </Button>
               )}
@@ -147,6 +175,9 @@ export function TranscribeScreen({ active, status }: Props) {
                 <DownloadSimpleIcon /> Lưu tệp TXT
               </Button>
             </div>
+            {!result.sourceExists && (
+              <p className="text-muted-foreground mb-3 text-sm">Tệp gốc không còn ở chỗ cũ, nên không chép lại được. Lời đã chép vẫn dùng được.</p>
+            )}
             <ol className="selectable min-h-0 flex-1 overflow-y-auto">
               {result.segments.map((segment) => (
                 <li key={segment.start} className="flex gap-5 py-2">

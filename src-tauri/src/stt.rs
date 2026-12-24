@@ -23,6 +23,18 @@ pub enum SttModel {
 impl SttModel {
     pub const ALL: [Self; 2] = [Self::VietNote, Self::VietAsr];
 
+    /// The name in saved transcripts, the same as in the UI.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::VietNote => "vietNote",
+            Self::VietAsr => "vietAsr",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Self {
+        Self::ALL.into_iter().find(|model| model.id() == id).unwrap_or(Self::VietNote)
+    }
+
     fn folder(self) -> &'static str {
         match self {
             Self::VietNote => "vietnote-78m/offline",
@@ -38,19 +50,19 @@ impl SttModel {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Segment {
-    start: f64,
-    end: f64,
-    text: String,
+    pub start: f64,
+    pub end: f64,
+    pub text: String,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Transcript {
-    segments: Vec<Segment>,
-    audio_seconds: f64,
-    elapsed_seconds: f64,
+    pub segments: Vec<Segment>,
+    pub audio_seconds: f64,
+    pub elapsed_seconds: f64,
 }
 
 /// Keeps the last used model loaded, since loading takes one to two seconds.

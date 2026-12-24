@@ -4,6 +4,7 @@ use crate::{
     activity::Activity,
     ai_components::{self, ComponentStatus, InstallProgress},
     commands::blocking,
+    dubbing::library::Library,
     paths::DataRoot,
     stt::SttEngine,
     tts::TtsEngine,
@@ -44,8 +45,15 @@ pub async fn install_ai_components(
     tts: State<'_, TtsEngine>,
     stt: State<'_, SttEngine>,
     updates: State<'_, Updates>,
+    library: State<'_, Library>,
     on_progress: Channel<InstallProgress>,
 ) -> Result<bool, String> {
+    // It would wait for an hour or more, and everything else in the app behind it.
+    let refuse_while_dubbing = || match library.is_running() {
+        true => Err("Đang lồng tiếng video. Hãy cài khi việc đó xong hoặc đã dừng.".to_owned()),
+        false => Ok(()),
+    };
+    refuse_while_dubbing()?;
     let last_percent = AtomicI32::new(-1);
     let report = |progress: InstallProgress| {
         if let InstallProgress::Download { share } = progress {
@@ -62,6 +70,7 @@ pub async fn install_ai_components(
         () = updates.cancel.notified() => return Ok(false),
     };
     if let Some(prepared) = prepared {
+        refuse_while_dubbing()?;
         report(InstallProgress::Apply);
         let _paused = activity.pause().await;
         prepared.apply(&root, &tts, &stt).await?;

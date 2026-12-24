@@ -1,6 +1,6 @@
 # Speech Bee
 
-Ứng dụng desktop cho tiếng Việt: đọc văn bản thành giọng nói, tạo giọng riêng từ bản ghi âm và chép lời từ tệp âm thanh. Mọi xử lý diễn ra ngay trên máy của bạn; ứng dụng chỉ dùng mạng để kiểm tra và tải bản cập nhật.
+Ứng dụng desktop cho tiếng Việt: đọc văn bản thành giọng nói, tạo giọng riêng từ bản ghi âm và chép lời từ tệp âm thanh. Mọi xử lý diễn ra ngay trên máy của bạn; ứng dụng chỉ dùng mạng để tải video bạn yêu cầu và để kiểm tra, tải bản cập nhật.
 
 Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi thương mại.
 
@@ -27,7 +27,8 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Tự đổi phông cũ `.VnTime` (TCVN3) sang Unicode. Phông VNI chỉ được cảnh báo.
 - Đọc cả bài, đọc phần bôi đen, hoặc đọc từ con trỏ. Mỗi lần tối đa 200.000 ký tự.
 - Chỉnh tốc độ từ 0,5× đến 2×, theo dõi tiến độ và hủy giữa chừng.
-- Tự lưu bản nháp. Lưu bản đọc thành tệp WAV.
+- Tự lưu bản nháp và mọi bản đọc, mở lại ứng dụng vẫn còn. Xóa bản không cần, có **Hoàn tác**.
+- Lưu bản đọc thành tệp WAV.
 
 ### Giọng của tôi
 
@@ -41,7 +42,41 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Nhận cùng các định dạng âm thanh như trên và chia lời chép theo mốc thời gian.
 - Có hai bộ nhận dạng: **VietNote** chính xác hơn, nhất là khi lẫn tiếng Anh; **viet-asr** nhẹ hơn.
 - Tự thêm dấu câu, viết hoa và đổi số đọc thành chữ số ("hai không hai lăm" → "2025").
+- Tự lưu mọi bản chép để mở lại sau. Xóa bản chép không đụng tới tệp gốc.
 - Sao chép hoặc lưu thành tệp TXT.
+
+### Tải video
+
+- Dán link video YouTube hoặc bài viết X, nhận về tệp MP4. Dán nhiều link một lúc cũng được.
+- Lấy bản Full HD, hoặc bản nét nhất nếu video không có Full HD. Bỏ qua bản do AI của YouTube phóng to.
+- Giữ **tiếng gốc**, không lấy bản lồng tiếng tự động của YouTube.
+- Tải 3 video cùng lúc, các video khác tự chờ đến lượt. Xem được phần trăm, dung lượng, tốc độ và thời gian còn lại.
+- Dừng hoặc tắt ứng dụng rồi tải tiếp từ chỗ dở.
+- Mở thư mục có sẵn tệp, xem video, hoặc đưa thẳng sang màn **Lồng tiếng video**.
+
+> Cần khoảng 300 MB công cụ tải bằng `npm run download-video-tools`. Bộ cài không kèm phần này, nên hiện chỉ dùng khi chạy từ mã nguồn. Chỉ tải video của bạn hoặc video bạn được phép dùng.
+
+### Lồng tiếng video
+
+- Đưa vào video tiếng Anh (MP4, MOV, MKV, WebM), nhận lại chính video đó có giọng đọc và phụ đề tiếng Việt.
+- **Giữ nguyên hình gốc**, không nén lại, không cắt. Tiếng gốc còn trong tệp ở luồng thứ hai; phụ đề là lớp rời kèm tệp `.srt`. Có thể chọn in phụ đề vào hình, khi đó hình phải nén lại.
+- Thấy tiến độ theo phần trăm và thời gian còn lại; ở tab khác hay thu nhỏ ứng dụng vẫn thấy.
+- Xong là có tệp ngay cạnh video gốc, tên `… (tiếng Việt).mp4`, không ghi đè tệp có sẵn. Bấm để mở thư mục, xem video, hoặc lưu thêm bản ở nơi khác.
+- Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức, hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
+- Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
+- Sửa lời từng câu, nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
+- Lọc nhanh câu cần xem và câu đã rút gọn cho kịp hình.
+- Sửa lời xong thì xuất lại để tệp có thay đổi mới.
+- Dừng hoặc tắt ứng dụng lúc nào cũng được, lần sau làm tiếp.
+- **Dọn tệp nặng** của bản đã xuất, lấy lại khoảng 75 đến 80% dung lượng mà vẫn sửa và xuất lại được.
+- Xóa bản lồng tiếng, có ô chọn chuyển cả video đã xuất vào Thùng rác. Video gốc không bao giờ bị xóa.
+
+> Cần card NVIDIA 12 GB, 32 GB RAM và khoảng 14 GB công cụ, mô hình tải bằng `npm run download-dubbing`. Bộ cài không kèm phần này, nên hiện chỉ dùng khi chạy từ mã nguồn.
+
+### Dung lượng
+
+- Xem bản đọc, bản chép lời và bản lồng tiếng đang chiếm bao nhiêu, chọn nhiều mục để xóa hoặc dọn.
+- Không tự xóa gì. Video đã xuất và video đã tải không bị xóa từ đây.
 
 ### Cập nhật
 
@@ -91,6 +126,9 @@ Lần biên dịch Rust đầu tiên mất vài phút. Script tải bỏ qua nh�
 | `npm run typecheck` | Kiểm tra kiểu TypeScript |
 | `npm run build` | Kiểm tra kiểu và build giao diện |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo đúng phiên bản đã ghim |
+| `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng video, khoảng 14 GB |
+| `npm run download-video-tools` | Tải công cụ tải video và ffmpeg, khoảng 300 MB |
+| `npm test` | Test script tải và phần tính toán của giao diện |
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
 | `npm run package` | Tạo bộ cài Windows trong `release/` |
@@ -105,6 +143,10 @@ flowchart LR
   Core --> STT["sherpa-onnx<br/>VietNote hoặc viet-asr"]
   STT --> Text["Chữ số, dấu câu, viết hoa<br/>cho VietNote"]
   Core --> Doc["Lấy chữ từ<br/>.docx, .doc, .txt"]
+  Core --> Dub["Lồng tiếng video"]
+  Dub --> Tools["ffmpeg, llama-server<br/>tiến trình riêng"]
+  Core --> Down["Tải video"]
+  Down --> YtDlp["yt-dlp, Deno, ffmpeg<br/>tiến trình riêng"]
 ```
 
 - **Đọc văn bản** chạy trong tiến trình riêng, chỉ nghe trên `127.0.0.1` với cổng và khóa ngẫu nhiên. Văn bản dài được đọc từng phần rồi ghép thành một tệp WAV.
@@ -125,13 +167,15 @@ Chi tiết nằm trong [hướng dẫn phát triển](docs/development-guide.md)
 
 ```text
 ├── src/                 Giao diện React
-│   ├── screens/         Bốn màn hình: đọc, chép lời, giọng, cập nhật
+│   ├── screens/         Bảy màn hình: đọc, chép lời, tải video, lồng tiếng, giọng, dung lượng, cập nhật
 │   ├── components/      Thành phần giao diện
 │   ├── hooks/           Trạng thái và hành vi dùng chung
 │   ├── lib/api.ts       Mọi lời gọi sang Rust
 │   └── styles/theme.css Màu, font, nền sáng và tối
 ├── src-tauri/           Phần Rust, cấu hình Tauri và test
 ├── ai-components.json   Phiên bản engine và mô hình đang dùng
+├── dubbing-components.json  Công cụ và mô hình lồng tiếng
+├── download-components.json Công cụ tải video
 ├── scripts/             Tải mô hình, kiểm tra bản mới, tạo khóa ký, đóng gói
 ├── samples/texts/       Văn bản mẫu
 ├── tools/stt-bench/     Công cụ so tốc độ và độ chính xác khi chép lời
@@ -152,8 +196,15 @@ Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `mo
 | Dữ liệu | Nơi lưu |
 |---|---|
 | Giọng đã tạo | `engines/vieneu/voices/` |
+| Bản đọc | `%LOCALAPPDATA%\vn.speechbee.desktop\`: chữ trong `speech-bee.db`, âm thanh trong `readings\` |
+| Bản chép lời | `speech-bee.db` ở cùng thư mục |
+| Bản lồng tiếng | `%LOCALAPPDATA%\vn.speechbee.desktop\dubbing\`, khoảng 4 GB cho phim 100 phút. Xóa hoặc dọn trong màn **Lồng tiếng video** hay **Dung lượng** |
+| Video đã tải | `Videos\Speech Bee`, đổi được trong màn **Tải video**. Phần đang tải nằm trong `.dang-tai` ở cùng thư mục |
+| Danh sách video đã tải | `%LOCALAPPDATA%\vn.speechbee.desktop\downloads.json` |
 | Bản nháp đang nhập | Bộ nhớ cục bộ của ứng dụng |
-| Âm thanh vừa tạo | Thư mục cache, **bị xóa ở lần mở sau** nếu chưa lưu |
+| Âm thanh nghe thử | Thư mục cache, bị xóa ở lần mở sau |
+
+> Khi gỡ cài đặt, ô xóa dữ liệu ứng dụng sẽ xóa cả thư mục `vn.speechbee.desktop`, gồm bản đọc, bản chép lời và bản lồng tiếng. Đừng chọn ô đó nếu còn cần chúng.
 
 ## Kiểm thử
 
@@ -161,14 +212,14 @@ Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `mo
 # Test nhanh, không cần mô hình
 cargo test --manifest-path src-tauri/Cargo.toml
 
-# Thêm test dùng engine và mô hình đã tải
-cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_documents
+# Thêm test dùng engine, mô hình và công cụ đã tải bằng cả ba lệnh download
+cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_
 
 # In ra chữ lấy được từ các tệp Word thật
 SPEECH_BEE_DOCUMENTS=/duong/dan/thu-muc cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_documents
 ```
 
-Giao diện chưa có test tự động. Khi sửa giao diện, chạy `npm run typecheck` rồi thử trong ứng dụng.
+Giao diện chưa có test tự động, trừ phần tính toán trong `src/lib/` (`npm test`). Khi sửa giao diện, chạy `npm run typecheck` rồi thử trong ứng dụng.
 
 ## Đóng gói và ra bản mới
 
@@ -178,15 +229,19 @@ Giao diện chưa có test tự động. Khi sửa giao diện, chạy `npm run 
 
 Lần đầu phải tạo khóa ký. Xem [hướng dẫn phát triển](docs/development-guide.md#phát-hành-và-khóa-ký).
 
-Cài đè lên bản cũ vẫn giữ các giọng đã tạo.
+Cài đè lên bản cũ vẫn giữ các giọng đã tạo và dữ liệu đã lưu.
 
 ## Giới hạn
 
+- Mỗi lúc chỉ mở được một cửa sổ Speech Bee.
+- Bản lồng tiếng làm trước khi có tính năng xóa video chỉ hiện đường dẫn video, chưa có ô xóa, tới lần xuất kế tiếp.
 - Tệp Word: không đọc số thứ tự tự động, đầu trang, chân trang và chú thích. Không mở được tệp có mật khẩu hoặc từ Word 95 trở về trước.
 - Chữ đã xóa khi theo dõi thay đổi có thể còn sót lại khi đọc tệp `.doc`.
 - Chưa hủy được khi đang tạo giọng hoặc chép lời.
 - Chép lời nạp cả tệp âm thanh vào RAM, khoảng 700 MB cho mỗi giờ ở 48 kHz.
 - Dấu câu do VietNote thêm đôi khi sai, nhất là dấu phẩy.
+- Tải video: chỉ YouTube và X. Chưa tải được video phải đăng nhập mới xem, danh sách phát và video đang phát trực tiếp.
+- Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, hãy ghi chú nhân vật. Tên riêng có thể chép sai. Chỉ có một giọng cho cả video.
 
 ## Lỗi thường gặp
 
@@ -195,6 +250,8 @@ Cài đè lên bản cũ vẫn giữ các giọng đã tạo.
 | Tauri báo chưa cài Rust dù đã cài | Dùng `npm run tauri dev` thay vì gọi Tauri trực tiếp. Nguyên nhân thường là một mục trong PATH thừa dấu `"` |
 | Khi đóng gói báo `Engine không phải ...` hoặc `Thiếu hoặc sai phiên bản` | Chạy lại `npm run download-ai` |
 | Khi đóng gói báo thiếu thư viện Visual C++ | Cài Visual Studio Build Tools với phần C++ |
+| Tải video bị lỗi dù mở trên trình duyệt vẫn xem được | Bấm **Cập nhật bộ tải** ở góc trên màn Tải video rồi thử lại. YouTube và X hay thay đổi nên bộ tải cũ sẽ hỏng |
+| Báo "Trang web đang tạm chặn vì tải nhiều" | Đợi một lúc rồi bấm **Thử lại** |
 | Màn chép lời báo "Chưa tải mô hình này" | Chạy lại script tải, hoặc kiểm tra `SPEECH_BEE_HOME` |
 
 ## Giấy phép và nguồn
@@ -208,5 +265,12 @@ Mã nguồn của Speech Bee chưa có giấy phép phát hành. Các thành ph�
 | [vietnote-asr](https://github.com/kaisye/vietnote-asr), nguồn của `src-tauri/src/vietnote_text/` | Apache-2.0 |
 | [Mô hình VietNote 78M](https://huggingface.co/Kaisye/VietNote-Zipformer-78M-Streaming) | **CC BY-NC-SA 4.0, không dùng cho mục đích thương mại** |
 | [viet-asr](https://huggingface.co/coflar-ai/viet-asr) | Apache-2.0 |
+| [Hy-MT3-30B-A3B](https://huggingface.co/tencent/Hy-MT3-30B-A3B-GGUF), dịch lời | Apache-2.0 |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
+| [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) của NVIDIA, chép lời tiếng Anh | CC BY 4.0 |
+| [ffmpeg](https://ffmpeg.org), chạy ở tiến trình riêng | GPL-3.0 |
+| [yt-dlp](https://github.com/yt-dlp/yt-dlp), chạy ở tiến trình riêng | Unlicense; bản đóng gói sẵn theo GPL-3.0 |
+| [Deno](https://github.com/denoland/deno), chạy ở tiến trình riêng | MIT |
+| UVR-MDX-NET Inst HQ 3, tách lời | **Không rõ, chỉ dùng nội bộ** |
 
 Bộ cài có kèm mô hình VietNote, nên cũng chỉ được chia sẻ cho mục đích phi thương mại.

@@ -1,0 +1,369 @@
+//! All dubbing projects on this computer, and the one that is being worked on.
+
+use super::{
+    exports::{finished_videos, trash_videos, Deleted, FinishedVideos, Kept},
+    job::Job,
+    project::{Project, Step},
+    read_lines::VOICE_TRACK,
+    studio::{BACKGROUND, DUBBED, ORIGINAL, PICTURE},
+};
+use crate::pinned_tools;
+use serde::Serialize;
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex, MutexGuard},
+    time::SystemTime,
+};
+
+/// Large, and made again from the original video without reading anything anew. `VOICE_TRACK` is not among them: its
+/// parts can only be put together again as long as the same voice reads the same way.
+const TRIMMED_FILES: [&str; 3] = [ORIGINAL, BACKGROUND, DUBBED];
+
+pub struct Library {
+    pub projects: PathBuf,
+    /// The graphics card has room for one dubbing at a time.
+    running: Mutex<Option<Arc<Job>>>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub id: String,
+    pub video: PathBuf,
+    /// When it was started, in milliseconds.
+    pub created: u64,
+    /// Everything in its folder.
+    pub bytes: u64,
+    /// What `trim` would give back; 0 when it would refuse.
+    pub freeable: u64,
+    /// Its video was written, and nothing was changed since.
+    pub exported: bool,
+    pub trimmed: bool,
+    next_step: Option<Step>,
+    lines: usize,
+    translated: usize,
+    seconds: Option<f64>,
+    /// A frame of the video, when there is one.
+    pub picture: Option<PathBuf>,
+    /// Why it cannot be opened.
+    pub problem: Option<String>,
+}
+
+/// Keeps the place of the running job until it is dropped.
+pub struct Running<'a> {
+    library: &'a Library,
+    pub job: Arc<Job>,
+}
+
+impl Drop for Running<'_> {
+    fn drop(&mut self) {
+        *self.library.slot() = None;
+    }
+}
+
+impl Library {
+    pub fn new(projects: PathBuf) -> Self {
+        Self { projects, running: Mutex::new(None) }
+    }
+
+    fn slot(&self) -> MutexGuard<'_, Option<Arc<Job>>> {
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn begin(&self) -> Result<Running<'_>, String> {
+        let mut slot = self.slot();
+        refuse_while_running(&slot)?;
+        let job = Arc::new(Job::default());
+        *slot = Some(Arc::clone(&job));
+        Ok(Running { library: self, job })
+    }
+
+    pub fn is_running(&self) -> bool {
+        self.slot().is_some()
+    }
+
+    pub fn cancel(&self) {
+        if let Some(job) = self.slot().as_ref() {
+            job.cancel();
+        }
+    }
+
+    /// Changes a saved project. Not while one is running, because that one is saved again and again.
+    pub fn change(&self, id: &str, change: impl FnOnce(&mut Project) -> Result<(), String>) -> Result<Project, String> {
+        let slot = self.slot();
+        refuse_while_running(&slot)?;
+        let mut project = Project::open(&self.projects, id)?;
+        change(&mut project)?;
+        project.save(&self.projects)?;
+        Ok(project)
+    }
+
+    /// Removes the working files only, never the original or a finished video.
+    pub fn delete(&self, id: &str) -> Result<(), String> {
+        let slot = self.slot();
+        refuse_while_running(&slot)?;
+        remove_project(&Project::folder(&self.projects, id)?).map_err(|e| format!("Không xóa được bản lồng tiếng: {e}"))
+    }
+
+    /// The finished videos of a dubbing, and which of them can be deleted with it.
+    pub fn videos(&self, id: &str) -> Result<FinishedVideos, String> {
+        Ok(finished_videos(&self.projects, &Project::open(&self.projects, id)?))
+    }
+
+    /// Moves the finished videos away with `trash` first. The dubbing stays when one of them is refused.
+    pub fn delete_with_videos(&self, id: &str, trash: impl Fn(&Path) -> Result<(), String>) -> Result<Deleted, String> {
+        let slot = self.slot();
+        refuse_while_running(&slot)?;
+        let mut project = Project::open(&self.projects, id)?;
+        let mut result = trash_videos(&self.projects, &mut project, trash);
+        if result.kept.is_empty() {
+            let folder = Project::folder(&self.projects, id)?;
+            match remove_project(&folder) {
+                Ok(()) => result.deleted = true,
+                Err(e) => result.kept.push(Kept { path: folder, reason: format!("không xóa được: {e}") }),
+            }
+        }
+        if !result.deleted {
+            // Saving is not worth hiding what went to the recycle bin: videos that are gone are not offered anyway.
+            let _ = project.save(&self.projects);
+        }
+        Ok(result)
+    }
+
+    /// Removes the large files of an exported dubbing. It can still be changed and exported again. Returns the bytes.
+    pub fn trim(&self, id: &str) -> Result<u64, String> {
+        let slot = self.slot();
+        refuse_while_running(&slot)?;
+        let folder = Project::folder(&self.projects, id)?;
+        let mut project = Project::open(&self.projects, id)?;
+        trimmable(&folder, &project)?;
+        // Saved first: should this be cut off, the missing files are understood.
+        project.trimmed = true;
+        project.save(&self.projects)?;
+        let mut freed = 0;
+        let mut failed = None;
+        for file in TRIMMED_FILES.map(|name| folder.join(name)) {
+            let bytes = file_size(&file);
+            match fs::remove_file(&file) {
+                Ok(()) => freed += bytes,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => failed = Some(format!("Không xóa được {}: {e}", file.display())),
+            }
+        }
+        failed.map_or(Ok(freed), Err)
+    }
+
+    /// The one used last comes first.
+    pub fn list(&self) -> Vec<Summary> {
+        let mut found: Vec<(SystemTime, Summary)> = fs::read_dir(&self.projects)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|entry| entry.path().is_dir())
+            .filter_map(|entry| {
+                let id = entry.file_name().into_string().ok()?;
+                let changed = entry.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
+                let picture = Some(entry.path().join(PICTURE)).filter(|path| path.is_file());
+                let bytes = size_of_folder(&entry.path());
+                let created_at = entry.metadata().and_then(|m| m.created()).unwrap_or(changed);
+                let created = created_at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |time| time.as_millis() as u64);
+                let summary = match Project::open(&self.projects, &id) {
+                    Ok(p) => Summary {
+                        created,
+                        bytes,
+                        freeable: trimmable(&entry.path(), &p).unwrap_or(0),
+                        exported: p.is_finished(Step::Write),
+                        trimmed: p.trimmed,
+                        next_step: p.next_step(),
+                        lines: p.lines.len(),
+                        translated: p.lines.iter().filter(|line| !line.vi.is_empty()).count(),
+                        seconds: p.source.map(|source| source.seconds),
+                        video: p.video,
+                        id,
+                        picture,
+                        problem: None,
+                    },
+                    Err(e) => Summary {
+                        id,
+                        video: PathBuf::new(),
+                        created,
+                        bytes,
+                        freeable: 0,
+                        exported: false,
+                        trimmed: false,
+                        next_step: None,
+                        lines: 0,
+                        translated: 0,
+                        seconds: None,
+                        picture,
+                        problem: Some(e),
+                    },
+                };
+                Some((changed, summary))
+            })
+            .collect();
+        found.sort_by_key(|(changed, _)| std::cmp::Reverse(*changed));
+        found.into_iter().map(|(_, summary)| summary).collect()
+    }
+}
+
+/// The project file goes last. Should another file be in use, the dubbing is still listed and can be deleted later.
+fn remove_project(folder: &Path) -> std::io::Result<()> {
+    for entry in fs::read_dir(folder)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            fs::remove_dir_all(path)?;
+        } else if !Project::is_file_of_project(&path) {
+            fs::remove_file(path)?;
+        }
+    }
+    fs::remove_dir_all(folder)
+}
+
+fn file_size(file: &Path) -> u64 {
+    fs::metadata(file).map_or(0, |file| file.len())
+}
+
+/// Links are not followed, so it always comes to an end and counts nothing outside.
+pub fn size_of_folder(folder: &Path) -> u64 {
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    entries.filter_map(|entry| Some((entry.path(), entry.metadata().ok()?))).map(|(path, file)| if file.is_dir() { size_of_folder(&path) } else { file.len() }).sum()
+}
+
+/// How much trimming gives back. Fails when what it removes could not be made again.
+fn trimmable(folder: &Path, project: &Project) -> Result<u64, String> {
+    if project.next_step().is_some() {
+        return Err("Chỉ dọn được khi video đã xuất và không có thay đổi mới.".into());
+    }
+    let video = fs::metadata(&project.video).ok();
+    let is_same = video.zip(project.source.as_ref()).is_some_and(|(file, source)| file.len() == source.bytes && file.modified().is_ok_and(|time| time == source.modified));
+    if !is_same {
+        return Err("Không dọn được vì video gốc không còn ở chỗ cũ hoặc đã thay đổi. Không có nó thì không dựng lại được.".into());
+    }
+    if !folder.join(VOICE_TRACK).is_file() {
+        return Err("Không dọn được vì thiếu tệp giọng đã đọc.".into());
+    }
+    match TRIMMED_FILES.iter().map(|name| file_size(&folder.join(name))).sum() {
+        0 => Err("Bản này đã dọn rồi.".into()),
+        bytes => Ok(bytes),
+    }
+}
+
+fn refuse_while_running(slot: &Option<Arc<Job>>) -> Result<(), String> {
+    if slot.is_some() {
+        return Err("Đang lồng tiếng một video. Hãy đợi xong hoặc hủy trước.".into());
+    }
+    Ok(())
+}
+
+/// How far the whole of the steps from `first` to `last` is. Weights are the measured shares of the time.
+pub fn overall(first: Step, last: Step, now: Step, share: f64) -> f64 {
+    let weight = |step: Step| match step {
+        Step::Listen => 0.05,
+        Step::Translate => 0.27,
+        Step::Read => 0.61,
+        Step::RemoveVoice => 0.03,
+        Step::Mix => 0.02,
+        Step::Write => 0.02,
+    };
+    let sum = |until: &dyn Fn(Step) -> bool| Step::ALL.into_iter().filter(|&s| s >= first && until(s)).map(weight).sum::<f64>();
+    ((sum(&|s| s < now) + weight(now) * share) / sum(&|s| s <= last)).clamp(0.0, 1.0)
+}
+
+/// Names of tools and models that `npm run download-dubbing` has not installed yet.
+pub fn missing_components(root: &Path) -> Vec<String> {
+    pinned_tools::missing(include_str!("../../../dubbing-components.json"), root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dubbing::{edit::LineChange, project::{Kind, Line}};
+
+    struct TempLibrary(Library);
+
+    impl TempLibrary {
+        fn new() -> Self {
+            Self(Library::new(std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()))))
+        }
+
+        fn add(&self, video: PathBuf) -> String {
+            let mut project = Project::new(video, Kind::Film, "voice".into());
+            project.lines = vec![Line { vi: "một".into(), ..Line::new(0.0, 1.0, "One.".into()) }];
+            project.save(&self.0.projects).unwrap();
+            project.id
+        }
+    }
+
+    impl Drop for TempLibrary {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0.projects);
+        }
+    }
+
+    #[test]
+    fn a_second_dubbing_is_refused_while_one_runs() {
+        let temp = TempLibrary::new();
+        let id = temp.add("film.mp4".into());
+        let running = temp.0.begin().unwrap();
+        assert!(temp.0.begin().is_err());
+        assert!(temp.0.change(&id, |_| Ok(())).is_err() && temp.0.delete(&id).is_err());
+        temp.0.cancel();
+        assert!(running.job.is_cancelled());
+        drop(running);
+        // The next one does not inherit the cancelling.
+        assert!(!temp.0.begin().unwrap().job.is_cancelled());
+    }
+
+    #[test]
+    fn edits_survive_a_restart() {
+        let temp = TempLibrary::new();
+        let id = temp.add("film.mp4".into());
+        temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 0, vi: Some("sửa".into()), skip: None }])).unwrap();
+        let reopened = Project::open(&Library::new(temp.0.projects.clone()).projects, &id).unwrap();
+        assert_eq!((reopened.lines[0].vi.as_str(), reopened.lines[0].edited), ("sửa", true));
+    }
+
+    #[test]
+    fn deleting_a_dubbing_never_deletes_the_video() {
+        let temp = TempLibrary::new();
+        fs::create_dir_all(&temp.0.projects).unwrap();
+        let video = temp.0.projects.join("film.mp4");
+        fs::write(&video, "film").unwrap();
+        let (id, other) = (temp.add(video.clone()), temp.add(video.clone()));
+        temp.0.delete(&id).unwrap();
+        assert!(video.is_file() && Project::open(&temp.0.projects, &other).is_ok() && Project::open(&temp.0.projects, &id).is_err());
+        for bad in ["", "..", "a/b", r"..\x"] {
+            assert!(temp.0.delete(bad).is_err());
+        }
+        assert!(video.is_file());
+    }
+
+    #[test]
+    fn a_damaged_project_is_listed_with_its_problem() {
+        let temp = TempLibrary::new();
+        assert!(temp.0.list().is_empty());
+        let good = temp.add("film.mp4".into());
+        let bad = temp.add("film.mp4".into());
+        fs::write(temp.0.projects.join(&bad).join("project.json"), "{").unwrap();
+        let list = temp.0.list();
+        let find = |id: &str| list.iter().find(|s| s.id == id).unwrap();
+        assert!(find(&good).problem.is_none() && find(&bad).problem.is_some());
+    }
+
+    #[test]
+    fn progress_runs_from_start_to_end_whatever_is_left() {
+        for (first, last) in [(Step::Listen, Step::Mix), (Step::Read, Step::Write), (Step::Write, Step::Write)] {
+            let steps: Vec<_> = Step::ALL.into_iter().filter(|&s| s >= first && s <= last).collect();
+            let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(first, last, s, share))).collect();
+            assert!(seen[0] == 0.0 && (seen.last().unwrap() - 1.0).abs() < 1e-9 && seen.windows(2).all(|p| p[0] <= p[1] + 1e-9), "{seen:?}");
+        }
+    }
+
+    #[test]
+    fn missing_tools_are_named() {
+        let missing = missing_components(Path::new("nowhere"));
+        assert!(missing.len() == 6 && missing.iter().any(|name| name.contains("ffmpeg")), "{missing:?}");
+    }
+}

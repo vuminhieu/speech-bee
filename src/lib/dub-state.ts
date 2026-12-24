@@ -1,0 +1,27 @@
+import type { Dubbing, DubbingSummary } from "./dubbing-api.ts";
+
+/** What the list says about a dubbing. */
+export function stateOf(item: Pick<DubbingSummary, "problem" | "exported" | "trimmed" | "nextStep" | "translated" | "lines">): string {
+  if (item.problem) return item.problem;
+  // First: after trimming there are steps left, but nothing about the video changed.
+  if (item.exported) return item.trimmed ? "Đã xuất video, đã dọn tệp nặng" : "Đã xuất video";
+  if (item.nextStep === "listen") return "Chưa chép lời";
+  if (item.nextStep === "translate") return `Mới dịch ${Math.floor((100 * item.translated) / item.lines)}%`;
+  if (item.nextStep === "write") return "Sẵn sàng xuất";
+  return item.trimmed ? "Có thay đổi, cần dựng lại giọng" : "Chưa đọc xong";
+}
+
+export interface SoundNotice {
+  text: string;
+  button: string;
+  /** `run` also writes a new video next to the original; `makeSound` never does. */
+  action: "makeSound" | "run";
+}
+
+/** What is said under the player when the sound is missing or old. */
+export function soundNotice(project: Pick<Dubbing, "trimmed" | "nextStep" | "sound">): SoundNotice | null {
+  if (project.trimmed) return { text: "Đã dọn tệp nặng. Lời và giọng vẫn còn.", button: "Dựng lại giọng", action: "makeSound" };
+  if (project.nextStep === null || project.nextStep === "write") return null;
+  if (project.sound) return { text: "Giọng Việt đang phát chưa có thay đổi mới của bạn.", button: "Cập nhật giọng", action: "makeSound" };
+  return { text: "Video này chưa làm xong. Phần đã làm vẫn được giữ.", button: "Làm tiếp", action: "run" };
+}

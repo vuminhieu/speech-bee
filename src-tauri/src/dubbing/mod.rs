@@ -1,0 +1,24 @@
+//! Makes a Vietnamese version of an English video.
+
+pub mod commands;
+mod edit;
+mod exports;
+mod fit;
+pub mod job;
+pub mod library;
+pub mod llama_server;
+mod mix;
+mod names;
+pub mod project;
+mod pronunciation;
+mod read_lines;
+pub mod remove_voice;
+pub mod sentences;
+mod sound;
+mod stft;
+pub mod studio;
+mod subtitles;
+pub mod transcribe;
+pub mod translate;
+mod translate_prompt;
+mod write_video;

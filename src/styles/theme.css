@@ -37,6 +37,8 @@
   /* Waveform bars: at least 3:1 against each other and the surface behind. */
   --wave: #7d8c86;
   --wave-played: #4a3503;
+  /* Lines of a dubbed video that were worded shorter. */
+  --shortened: #2f7597;
   --radius: 0.75rem;
 
   /* Voice cells, tinted by region. */
@@ -68,6 +70,7 @@
   --ring: #f5ba34;
   --wave: #62726c;
   --wave-played: #ffcf5c;
+  --shortened: #6fb1d1;
 
   --region-north: #26404f;
   --region-central: #43324c;
@@ -94,6 +97,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-shortened: var(--shortened);
   --font-sans: var(--font-body);
   --font-heading: var(--font-display);
   --radius-sm: calc(var(--radius) - 4px);

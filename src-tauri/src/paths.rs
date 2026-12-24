@@ -70,7 +70,17 @@ pub fn onnx_runtime_in(root: &Path) -> PathBuf {
     root.join("engines").join("vieneu").join("runtime").join(ONNX_RUNTIME_FILE)
 }
 
-/// Generated and prepared audio, the only folder the UI may read from.
+/// One folder for each video being dubbed. Not in the cache, because the work on them goes on after a restart.
+pub fn dubbing_projects(app: &AppHandle) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_local_data_dir()?.join("dubbing"))
+}
+
+/// Generated and prepared audio, the only folder the UI may read from, apart from videos the user picks.
 pub fn audio_cache(app: &AppHandle) -> tauri::Result<PathBuf> {
     Ok(app.path().app_cache_dir()?.join("audio"))
+}
+
+/// Where downloaded videos go until the user chooses another folder.
+pub fn downloaded_videos(app: &AppHandle) -> tauri::Result<PathBuf> {
+    Ok(app.path().video_dir().or_else(|_| app.path().download_dir())?.join("Speech Bee"))
 }

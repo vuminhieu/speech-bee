@@ -1,0 +1,243 @@
+//! One video being dubbed, kept on disk so that the work can go on after the app was closed.
+
+use super::{exports::Export, fit::Placed, write_video::is_same_file};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{self, File},
+    io::Write,
+    path::{Path, PathBuf},
+};
+
+const PROJECT_FILE: &str = "project.json";
+/// Raise it when an older app could no longer understand the file.
+const VERSION: u32 = 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    Film,
+    Talk,
+}
+
+/// What happens to the original voices while a line is read in Vietnamese.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum OriginalVoice {
+    Clear,
+    Quiet,
+    Faint,
+    Removed,
+}
+
+impl OriginalVoice {
+    /// How much softer than the new voice it is, in LU. `None` when it is taken out.
+    pub fn below(self) -> Option<f32> {
+        match self {
+            Self::Clear => Some(12.0),
+            Self::Quiet => Some(15.0),
+            Self::Faint => Some(18.0),
+            Self::Removed => None,
+        }
+    }
+}
+
+/// In the order they are done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Step {
+    Listen,
+    Translate,
+    Read,
+    RemoveVoice,
+    /// Makes the finished sound, which can be heard before the video is written.
+    Mix,
+    Write,
+}
+
+impl Step {
+    pub const ALL: [Self; 6] = [Self::Listen, Self::Translate, Self::Read, Self::RemoveVoice, Self::Mix, Self::Write];
+}
+
+/// A name in the video.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Name {
+    /// How it is really written.
+    pub name: String,
+    /// What the recogniser makes of it, separated by commas.
+    #[serde(default)]
+    pub heard: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Line {
+    /// Seconds from the start of the video.
+    pub start: f64,
+    pub end: f64,
+    pub en: String,
+    /// What the recogniser made of it, when names in `en` were corrected.
+    #[serde(default)]
+    pub recognised: Option<String>,
+    /// The full translation; empty until there is one.
+    pub vi: String,
+    /// What is really read: `vi`, or a shorter wording that fits the time better.
+    pub spoken: Option<String>,
+    /// The user wrote the translation, so it is never reworded.
+    #[serde(default)]
+    pub edited: bool,
+    /// Leaves the original sound as it is here.
+    pub skip: bool,
+    /// Where the reading ended up; `None` until the line is read.
+    #[serde(default)]
+    pub placed: Option<Placed>,
+}
+
+impl Line {
+    pub fn new(start: f64, end: f64, en: String) -> Self {
+        Self { start, end, en, recognised: None, vi: String::new(), spoken: None, edited: false, skip: false, placed: None }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    version: u32,
+    pub id: String,
+    pub video: PathBuf,
+    pub kind: Kind,
+    /// What the user tells the translator: who is who, how names are written.
+    pub notes: String,
+    #[serde(default)]
+    pub names: Vec<Name>,
+    pub voice: String,
+    pub original_voice: OriginalVoice,
+    /// Where the dubbed video goes; `None` puts it next to the original.
+    #[serde(default)]
+    pub output: Option<PathBuf>,
+    /// Draws the subtitles into the picture, which then has to be encoded again.
+    #[serde(default)]
+    pub burn_subtitles: bool,
+    /// The videos that were really written, unlike `output`.
+    #[serde(default)]
+    pub exports: Vec<Export>,
+    /// The large working files were removed to free space.
+    #[serde(default)]
+    pub trimmed: bool,
+    pub lines: Vec<Line>,
+    /// The video everything was made from.
+    #[serde(default)]
+    pub source: Option<Source>,
+    finished: Vec<Step>,
+}
+
+/// Tells whether a video file is still the same one.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Source {
+    pub seconds: f64,
+    pub bytes: u64,
+    pub modified: std::time::SystemTime,
+}
+
+#[derive(Deserialize)]
+struct Version {
+    version: u32,
+}
+
+impl Project {
+    pub fn new(video: PathBuf, kind: Kind, voice: String) -> Self {
+        Self {
+            version: VERSION,
+            id: uuid::Uuid::new_v4().simple().to_string(),
+            video,
+            kind,
+            notes: String::new(),
+            names: Vec::new(),
+            voice,
+            original_voice: OriginalVoice::Clear,
+            output: None,
+            burn_subtitles: false,
+            exports: Vec::new(),
+            trimmed: false,
+            lines: Vec::new(),
+            source: None,
+            finished: Vec::new(),
+        }
+    }
+
+    /// Opens a project from the folder that holds all of them.
+    pub fn open(projects: &Path, id: &str) -> Result<Self, String> {
+        let path = Self::folder(projects, id)?.join(PROJECT_FILE);
+        let failed = |e: &dyn std::fmt::Display| format!("Không mở được bản lồng tiếng {}: {e}", path.display());
+        let saved = fs::read(&path).map_err(|e| failed(&e))?;
+        // The version first: nothing else in a file from another version has to make sense here.
+        let Version { version } = serde_json::from_slice(&saved).map_err(|e| failed(&e))?;
+        if version != VERSION {
+            return Err(failed(&"tệp do phiên bản Speech Bee khác tạo ra."));
+        }
+        let project: Self = serde_json::from_slice(&saved).map_err(|e| failed(&e))?;
+        // The folder may be a copy of another project; saving must not go to that one.
+        Ok(Self { id: id.to_owned(), ..project })
+    }
+
+    pub fn is_file_of_project(path: &Path) -> bool {
+        path.file_name().is_some_and(|name| name == PROJECT_FILE)
+    }
+
+    pub fn exists_in(folder: &Path) -> bool {
+        folder.join(PROJECT_FILE).exists()
+    }
+
+    /// Everything that belongs to a project. The original video and finished ones are elsewhere.
+    pub fn folder(projects: &Path, id: &str) -> Result<PathBuf, String> {
+        // The id becomes a folder name.
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Err("Mã bản lồng tiếng không hợp lệ.".into());
+        }
+        Ok(projects.join(id))
+    }
+
+    /// Either the whole project is saved or the one saved before stays as it was.
+    pub fn save(&self, projects: &Path) -> Result<(), String> {
+        let folder = projects.join(&self.id);
+        let (path, new) = (folder.join(PROJECT_FILE), folder.join(format!("{PROJECT_FILE}.new")));
+        let write = || -> std::io::Result<()> {
+            fs::create_dir_all(&folder)?;
+            let mut file = File::create(&new)?;
+            file.write_all(&serde_json::to_vec_pretty(self)?)?;
+            file.sync_all()?;
+            drop(file);
+            fs::rename(&new, &path)
+        };
+        write().map_err(|e| format!("Không lưu được bản lồng tiếng: {e}"))
+    }
+
+    /// Only a step that ran to its end counts; one that was cut off is done again.
+    pub fn finish(&mut self, step: Step) {
+        if !self.finished.contains(&step) {
+            self.finished.push(step);
+        }
+    }
+
+    /// These steps have to be done again.
+    pub fn undo(&mut self, steps: &[Step]) {
+        self.finished.retain(|step| !steps.contains(step));
+    }
+
+    pub fn is_finished(&self, step: Step) -> bool {
+        self.finished.contains(&step)
+    }
+
+    /// Call it only when the video was written to its end.
+    pub fn remember_export(&mut self, export: Export) {
+        self.exports.retain(|known| known.path != export.path && !is_same_file(&known.path, &export.path));
+        self.exports.push(export);
+    }
+
+    pub fn next_step(&self) -> Option<Step> {
+        Step::ALL.into_iter().find(|step| !self.finished.contains(step))
+    }
+}
+
+#[cfg(test)]
+#[path = "project_tests.rs"]
+mod tests;

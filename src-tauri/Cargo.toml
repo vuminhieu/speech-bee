@@ -15,10 +15,13 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2.13", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
+# Two running apps would change the same files under each other.
+tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2.14"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["macros", "sync", "time"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
 # Talks to the TTS engine on 127.0.0.1 and downloads the engine and models.
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls-no-provider", "system-proxy"] }
@@ -35,15 +38,23 @@ quick-xml = "0.42"
 cfb = "0.14"
 encoding_rs = "0.8"
 unicode-normalization = "0.1"
-# Runs VietNote's punctuation model with the ONNX Runtime library that ships with the TTS engine.
-ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-19"] }
+# Runs VietNote's punctuation model with the ONNX Runtime library that ships with the TTS engine,
+# and removes voices with another one, in a process of its own.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "load-dynamic", "api-19", "directml"] }
+realfft = "3.5"
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
 regex = "1"
 fancy-regex = "0.14"
+# Finished videos go to the recycle bin, so that a mistake can be undone. Only used in `dubbing/exports.rs`.
+trash = { version = "5.4", default-features = false, features = ["coinit_apartmentthreaded"] }
+fs4 = { version = "0.13", default-features = false, features = ["sync"] }
 
 [target.'cfg(windows)'.dependencies]
 win32job = "2"
 
 # Checking hundreds of megabytes takes minutes without optimisation.
 [profile.dev.package.sha2]
+opt-level = 3
+
+[profile.dev.package.rustfft]
 opt-level = 3

@@ -1,0 +1,164 @@
+/** Typed wrappers around the Rust commands in `src-tauri/src/dubbing/commands.rs`. */
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
+import type { Clip } from "@/lib/api";
+
+export type DubbingKind = "film" | "talk";
+/** How well the original voice is heard under the new one. The levels are in `src-tauri/src/dubbing/project.rs`. */
+export type OriginalVoice = "clear" | "quiet" | "faint" | "removed";
+export type DubbingStep = "listen" | "translate" | "read" | "removeVoice" | "mix" | "write";
+
+export interface VideoName {
+  /** How it is really written. */
+  name: string;
+  /** What the recogniser makes of it, separated by commas. */
+  heard: string;
+}
+
+export interface DubbingSettings {
+  kind: DubbingKind;
+  /** Tells the translator who is who and how names are written. */
+  notes: string;
+  names: VideoName[];
+  voice: string;
+  originalVoice: OriginalVoice;
+}
+
+export interface DubLine {
+  /** Seconds from the start of the video. */
+  start: number;
+  end: number;
+  en: string;
+  /** The full translation. */
+  vi: string;
+  /** What is really read, when it was worded shorter to fit; null until it is read. */
+  spoken: string | null;
+  edited: boolean;
+  /** Keeps the original sound. */
+  skip: boolean;
+  /** When it is read, and how much faster than normal. */
+  placed: { at: number; until: number; speed: number } | null;
+}
+
+export interface Dubbing extends DubbingSettings {
+  id: string;
+  video: string;
+  output: string | null;
+  burnSubtitles: boolean;
+  /** The large working files were removed to free space. */
+  trimmed: boolean;
+  /** The video was written, and nothing was changed since. */
+  exported: boolean;
+  lines: DubLine[];
+  /** Null once the video is written and nothing changed since. A trimmed dubbing can be exported and still have steps left. */
+  nextStep: DubbingStep | null;
+  videoFound: boolean;
+  /** The finished sound. It is older than the lines while `nextStep` is not `write` or null. */
+  sound: { path: string; version: number } | null;
+  /** Path of a frame of the video. */
+  picture: string | null;
+  /** Size of the exported video at `output`. Null before the export and when the file is gone. */
+  outputBytes: number | null;
+}
+
+/** What is known of a video before it is dubbed. */
+export interface VideoLook {
+  seconds: number;
+  bytes: number;
+  picture: string | null;
+}
+
+export interface DubbingSummary {
+  id: string;
+  video: string;
+  nextStep: DubbingStep | null;
+  exported: boolean;
+  trimmed: boolean;
+  /** Everything the app keeps for it, without the finished videos. */
+  bytes: number;
+  /** What trimming gives back; 0 when it is not possible. */
+  freeable: number;
+  lines: number;
+  translated: number;
+  /** Null before the work starts. */
+  seconds: number | null;
+  picture: string | null;
+  /** Why it cannot be opened. */
+  problem: string | null;
+}
+
+/** A finished video that is still there. */
+export interface FinishedVideo {
+  path: string;
+  bytes: number;
+  /** Goes together with the video. */
+  subtitles: string | null;
+  /** Why it cannot be deleted from here. */
+  keptBecause: string | null;
+}
+
+export interface FinishedVideos {
+  videos: FinishedVideo[];
+  /** The app cannot tell whether it wrote this one. */
+  unknown: string | null;
+}
+
+export interface DeletedDubbing {
+  /** False when a video was refused. The dubbing then stays. */
+  deleted: boolean;
+  trashed: string[];
+  kept: { path: string; reason: string }[];
+}
+
+export interface DubbingProgress {
+  step: DubbingStep;
+  /** Finished fraction of this step, 0 to 1. */
+  stepShare: number;
+  /** Lines that were just translated, the last one first. */
+  latest: { en: string; vi: string }[];
+  /** Finished fraction of everything being done, 0 to 1. */
+  share: number;
+}
+
+export interface LineChange {
+  index: number;
+  vi?: string;
+  skip?: boolean;
+}
+
+type OnProgress = (progress: DubbingProgress) => void;
+
+function progressChannel(onProgress: OnProgress) {
+  const channel = new Channel<DubbingProgress>();
+  channel.onmessage = onProgress;
+  return channel;
+}
+
+export const fileUrl = (path: string) => convertFileSrc(path);
+export const soundUrl = ({ path, version }: { path: string; version: number }) => `${convertFileSrc(path)}?v=${version}`;
+
+export const missingDubbingTools = () => invoke<string[]>("missing_dubbing_tools");
+export const listDubbings = () => invoke<DubbingSummary[]>("list_dubbings");
+/** Fails when the video cannot be dubbed, and says why. */
+export const lookAtVideo = (video: string) => invoke<VideoLook>("look_at_video", { video });
+export const createDubbing = (video: string, settings: DubbingSettings) => invoke<Dubbing>("create_dubbing", { video, settings });
+export const openDubbing = (id: string) => invoke<Dubbing>("open_dubbing", { id });
+export const changeDubbingLines = (id: string, changes: LineChange[]) => invoke<Dubbing>("change_dubbing_lines", { id, changes });
+export const changeDubbingSettings = (id: string, settings: DubbingSettings, translateAgain: boolean) =>
+  invoke<Dubbing>("change_dubbing_settings", { id, settings, translateAgain });
+export const moveDubbingVideo = (id: string, video: string) => invoke<Dubbing>("move_dubbing_video", { id, video });
+export const deleteDubbing = (id: string) => invoke<void>("delete_dubbing", { id });
+export const finishedVideos = (id: string) => invoke<FinishedVideos>("finished_videos", { id });
+export const deleteDubbingAndVideos = (id: string) => invoke<DeletedDubbing>("delete_dubbing_and_videos", { id });
+/** Resolves to the freed bytes. */
+export const trimDubbing = (id: string) => invoke<number>("trim_dubbing", { id });
+export const cancelDubbing = () => invoke<void>("cancel_dubbing");
+export const previewDubbingLine = (text: string, voice: string) => invoke<Clip>("preview_dubbing_line", { text, voice });
+export const showDubbedVideo = (id: string) => invoke<void>("show_dubbed_video", { id });
+export const playDubbedVideo = (id: string) => invoke<void>("play_dubbed_video", { id });
+
+/** Makes the sound, and with `write` also the video, next to the original. Resolves to null when cancelled. */
+export const runDubbing = (id: string, write: boolean, onProgress: OnProgress) =>
+  invoke<Dubbing | null>("run_dubbing", { id, write, onProgress: progressChannel(onProgress) });
+/** Asks where to save first. Resolves to null when that or the export is cancelled. */
+export const exportDubbing = (id: string, burnSubtitles: boolean, onProgress: OnProgress) =>
+  invoke<Dubbing | null>("export_dubbing", { id, burnSubtitles, onProgress: progressChannel(onProgress) });

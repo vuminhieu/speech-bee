@@ -1,0 +1,82 @@
+import { useId } from "react";
+import { DubNames } from "@/components/dub-names";
+import { SegmentedChoice } from "@/components/segmented-choice";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { VoicePreviewButton } from "@/components/voice-preview-button";
+import { useVoicePreview } from "@/hooks/use-voice-preview";
+import type { Voice } from "@/lib/api";
+import type { DubbingKind, DubbingSettings, OriginalVoice } from "@/lib/dubbing-api";
+
+const KINDS: { id: DubbingKind; name: string }[] = [
+  { id: "film", name: "Phim" },
+  { id: "talk", name: "Thuyết trình" },
+];
+
+const ORIGINAL_VOICES: { id: OriginalVoice; name: string }[] = [
+  { id: "clear", name: "Nghe rõ" },
+  { id: "quiet", name: "Vừa" },
+  { id: "faint", name: "Khẽ" },
+  { id: "removed", name: "Bỏ hẳn" },
+];
+
+const SELECT =
+  "border-input focus-visible:border-ring focus-visible:ring-ring/50 bg-popover h-9 w-full min-w-0 rounded-lg border px-2 outline-none focus-visible:ring-3";
+
+interface Props {
+  settings: DubbingSettings;
+  voices: Voice[];
+  /** Gets only what changed. */
+  onChange: (part: Partial<DubbingSettings>) => void;
+}
+
+/** Everything the user decides about a dubbing besides its lines. */
+export function DubSettings({ settings, voices, onChange }: Props) {
+  const id = useId();
+  const { preview, toggle } = useVoicePreview();
+  const voice = voices.find((voice) => voice.id === settings.voice);
+  return (
+    <div className="grid gap-5 short:gap-4">
+      <SegmentedChoice label="Loại video" options={KINDS} value={settings.kind} onChange={(kind) => onChange({ kind })} />
+      <div>
+        <Label htmlFor={`${id}-voice`} className="mb-1.5">
+          Giọng đọc
+        </Label>
+        <div className="flex items-center gap-2">
+          <select id={`${id}-voice`} className={SELECT} value={settings.voice} onChange={(e) => onChange({ voice: e.target.value })}>
+            {voices.map((voice) => (
+              <option key={voice.id} value={voice.id}>
+                {voice.name}
+                {voice.custom ? " (giọng của tôi)" : ""}
+              </option>
+            ))}
+          </select>
+          {voice && <VoicePreviewButton voice={voice} preview={preview} onToggle={(id, playing) => void toggle(id, playing)} />}
+        </div>
+      </div>
+      <div>
+        <SegmentedChoice
+          label="Lời gốc ở dưới giọng Việt"
+          options={ORIGINAL_VOICES}
+          value={settings.originalVoice}
+          onChange={(originalVoice) => onChange({ originalVoice })}
+        />
+        <p className="text-muted-foreground mt-1.5 text-sm">Lời gốc luôn nhỏ hơn giọng Việt. Nhạc và tiếng động không đổi.</p>
+      </div>
+      <DubNames names={settings.names} onChange={(names) => onChange({ names })} />
+      <div>
+        <Label htmlFor={`${id}-notes`} className="mb-1.5">
+          Ghi chú cho máy dịch
+        </Label>
+        <Textarea
+          id={`${id}-notes`}
+          className="max-h-40 min-h-16"
+          value={settings.notes}
+          placeholder="Ví dụ: Peter gọi Reggie là em, xưng anh."
+          onChange={(e) => onChange({ notes: e.target.value })}
+        />
+        <p className="text-muted-foreground mt-1.5 text-sm">Ghi ai là ai để xưng hô đúng, và cách dịch thuật ngữ.</p>
+      </div>
+    </div>
+  );
+}

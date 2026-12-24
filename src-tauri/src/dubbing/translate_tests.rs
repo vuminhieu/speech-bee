@@ -1,0 +1,182 @@
+use super::{
+    super::{project::{Kind, Line}, translate_prompt},
+    *,
+};
+use std::{cell::RefCell, path::PathBuf};
+use tauri::async_runtime::block_on;
+
+/// Answers with `reply` and remembers what it was asked.
+struct FakeTranslator<F> {
+    asked: RefCell<Vec<String>>,
+    reply: F,
+}
+
+impl<F: Fn(usize, &str) -> Result<String, String>> Translator for FakeTranslator<F> {
+    async fn ask(&self, prompt: &str, _max_tokens: u32) -> Result<String, String> {
+        self.asked.borrow_mut().push(prompt.to_owned());
+        (self.reply)(self.asked.borrow().len(), prompt)
+    }
+}
+
+fn fake<F: Fn(usize, &str) -> Result<String, String>>(reply: F) -> FakeTranslator<F> {
+    FakeTranslator { asked: RefCell::default(), reply }
+}
+
+/// "12| Hello" becomes "12| <Hello>"; a prompt for one line gives "<Hello>".
+fn translate_all(prompt: &str) -> String {
+    let source = prompt.rsplit("\n\n").next().unwrap().trim_start_matches("[Source Text]\n");
+    source.lines().map(|line| line.split_once("| ").map_or(format!("<{line}>"), |(n, text)| format!("{n}| <{text}>"))).collect::<Vec<_>>().join("\n")
+}
+
+fn project(lines: usize) -> Project {
+    let mut project = Project::new(PathBuf::from("film.mp4"), Kind::Film, "voice".into());
+    project.lines = (1..=lines).map(|i| Line::new(i as f64, i as f64 + 0.9, format!("line {i}"))).collect();
+    project
+}
+
+fn run(project: &mut Project, translator: &impl Translator, job: &Job) -> Result<(), String> {
+    block_on(translate(project, translator, job, |_| Ok(()), |_| {}))
+}
+
+#[test]
+fn the_answer_is_read_by_number() {
+    let sources = ["one", "two", "three"];
+    let want = Some(vec!["một".to_owned(), "hai".into(), "3.5 dặm".into()]);
+    assert_eq!(translate_prompt::read_answer("12| một\n\n 13. hai\n14) 3.5 dặm\n", 11..14, &sources), want);
+    assert_eq!(translate_prompt::read_answer("Đây là bản dịch:\n14: 3.5 dặm\n12| một\n13| hai", 11..14, &sources), want);
+}
+
+#[test]
+fn a_missing_or_doubled_number_is_refused() {
+    for answer in ["1| một", "1| một\n1| hai", "1| một\n2|", "một\nhai", ""] {
+        assert_eq!(translate_prompt::read_answer(answer, 0..2, &["one", "two"]), None, "{answer}");
+    }
+}
+
+#[test]
+fn a_runaway_answer_is_refused() {
+    let endless = "và ".repeat(60);
+    assert_eq!(translate_prompt::read_answer(&format!("1| {endless}"), 0..1, &["Yes, sir."]), None);
+    // A long line may have a long translation.
+    let source = "word ".repeat(30);
+    assert!(translate_prompt::read_answer(&format!("1| {endless}"), 0..1, &[&source]).is_some());
+}
+
+#[test]
+fn a_refused_group_is_done_line_by_line() {
+    let translator = fake(|call, prompt| match call {
+        1 => Ok("1| chỉ có một câu".into()),
+        _ => Ok(translate_all(prompt)),
+    });
+    let mut project = project(3);
+    run(&mut project, &translator, &Job::default()).unwrap();
+    assert_eq!(translator.asked.borrow().len(), 4);
+    assert_eq!(project.lines.iter().map(|l| l.vi.as_str()).collect::<Vec<_>>(), ["<line 1>", "<line 2>", "<line 3>"]);
+}
+
+#[test]
+fn a_line_that_cannot_be_translated_keeps_its_original_voice() {
+    let endless = "và ".repeat(100);
+    let translator = fake(|call, prompt| Ok(if call == 1 || prompt.ends_with("line 2") { endless.clone() } else { translate_all(prompt) }));
+    let mut project = project(3);
+    run(&mut project, &translator, &Job::default()).unwrap();
+    let got: Vec<_> = project.lines.iter().map(|l| (l.vi.as_str(), l.skip)).collect();
+    assert_eq!(got, [("<line 1>", false), ("", true), ("<line 3>", false)]);
+}
+
+#[test]
+fn earlier_translations_and_notes_are_in_the_prompt() {
+    let translator = fake(|_, prompt| Ok(translate_all(prompt)));
+    let mut project = project(25);
+    project.notes = "Peter gọi Reggie là em".into();
+    run(&mut project, &translator, &Job::default()).unwrap();
+    let asked = translator.asked.borrow();
+    assert_eq!(asked.len(), 3);
+    assert!(asked.iter().all(|prompt| prompt.contains("Peter gọi Reggie là em") && prompt.contains("Dialogue of a film")));
+    assert!(asked[1].contains("line 5 => <line 5>") && asked[1].contains("line 10 => <line 10>") && !asked[1].contains("line 4 =>"));
+    assert!(asked[1].contains("line 21 line 22 line 23 line 24") && !asked[1].contains("line 25"));
+}
+
+#[test]
+fn translation_goes_on_where_it_stopped() {
+    let job = Job::default();
+    let mut project = project(35);
+    let translator = fake(|call, prompt| {
+        if call == 3 {
+            job.cancel();
+        }
+        Ok(translate_all(prompt))
+    });
+    let mut saved = Vec::new();
+    let stopped = block_on(translate(&mut project, &translator, &job, |p| { saved.push(p.lines.iter().filter(|l| !l.vi.is_empty()).count()); Ok(()) }, |_| {}));
+    assert!(stopped.is_err());
+    assert_eq!(saved, [10, 20, 30]);
+
+    let translator = fake(|_, prompt| Ok(translate_all(prompt)));
+    run(&mut project, &translator, &Job::default()).unwrap();
+    let asked = translator.asked.borrow();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].contains("\n31| line 31\n") && asked[0].contains("\n35| line 35") && !asked[0].contains("\n30| "));
+    assert!(project.lines.iter().enumerate().all(|(i, l)| l.vi == format!("<line {}>", i + 1)));
+}
+
+#[test]
+fn an_edited_line_is_not_translated_again() {
+    let mut project = project(5);
+    project.lines[2].vi = "do người dùng viết".into();
+    let translator = fake(|_, prompt| Ok(translate_all(prompt)));
+    run(&mut project, &translator, &Job::default()).unwrap();
+    assert_eq!(project.lines[2].vi, "do người dùng viết");
+    let asked = translator.asked.borrow();
+    // The two parts around it, and it serves as context for the second one.
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1].contains("line 3 => do người dùng viết"));
+}
+
+#[test]
+fn a_translator_that_does_not_work_is_reported() {
+    let translator = fake(|_, _| Err("không mở được".into()));
+    let mut project = project(5);
+    assert_eq!(run(&mut project, &translator, &Job::default()), Err("không mở được".into()));
+    assert!(project.lines.iter().all(|l| l.vi.is_empty() && !l.skip));
+}
+
+#[test]
+fn a_cancelled_question_is_not_waited_for() {
+    struct Slow;
+    impl Translator for Slow {
+        async fn ask(&self, _: &str, _: u32) -> Result<String, String> {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            Ok(String::new())
+        }
+    }
+    let job = Job::default();
+    let started = std::time::Instant::now();
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(200));
+            job.cancel();
+        });
+        assert!(run(&mut project(5), &Slow, &job).is_err());
+    });
+    assert!(started.elapsed().as_secs() < 2, "{:?}", started.elapsed());
+}
+
+#[test]
+fn a_line_the_user_emptied_stays_empty() {
+    let mut project = project(3);
+    project.lines[1].edited = true;
+    run(&mut project, &fake(|_, prompt| Ok(translate_all(prompt))), &Job::default()).unwrap();
+    assert_eq!(project.lines.iter().map(|l| l.vi.as_str()).collect::<Vec<_>>(), ["<line 1>", "", "<line 3>"]);
+}
+
+#[test]
+fn names_are_corrected_before_they_are_translated() {
+    let mut project = project(2);
+    project.names = vec![super::super::project::Name { name: "Dyle".into(), heard: "Dial".into() }];
+    project.lines[1].en = "Mr. Dial?".into();
+    let translator = fake(|_, prompt| Ok(translate_all(prompt)));
+    run(&mut project, &translator, &Job::default()).unwrap();
+    assert_eq!((project.lines[1].en.as_str(), project.lines[1].vi.as_str()), ("Mr. Dyle?", "<Mr. Dyle?>"));
+    assert!(translator.asked.borrow()[0].contains("exactly like this: Dyle."));
+}

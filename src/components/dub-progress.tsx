@@ -1,0 +1,91 @@
+import { CheckIcon, FilmSlateIcon, SpinnerIcon, XIcon } from "@phosphor-icons/react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import type { RunningDubbing } from "@/hooks/use-dubbing";
+import { type DubbingStep, fileUrl } from "@/lib/dubbing-api";
+import { percent } from "@/lib/format";
+import { roughDuration } from "@/lib/speech-estimate";
+
+const STEPS: { id: DubbingStep; name: string }[] = [
+  { id: "listen", name: "Chép lời tiếng Anh" },
+  { id: "translate", name: "Dịch sang tiếng Việt" },
+  { id: "read", name: "Đọc và khớp thời gian" },
+  { id: "removeVoice", name: "Tách lời gốc khỏi nhạc nền" },
+  { id: "mix", name: "Trộn tiếng" },
+  { id: "write", name: "Ghi video" },
+];
+
+interface Props {
+  running: RunningDubbing;
+  /** Path of a frame of the video. */
+  picture: string | null;
+  onCancel: () => void;
+}
+
+export function DubProgress({ running, picture, onCancel }: Props) {
+  const { progress, secondsLeft, cancelling, writing } = running;
+  const now = STEPS.findIndex((step) => step.id === progress?.step);
+  const steps = STEPS.filter((step) => step.id !== "write" || writing);
+  const doing = cancelling ? "Đang dừng…" : now < 0 ? "Đang chuẩn bị…" : `Bước ${now + 1}/${steps.length}: ${STEPS[now].name}`;
+  return (
+    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)] gap-9 overflow-y-auto px-7 pt-1 pb-7">
+      <div>
+        <div className="relative mb-5 grid aspect-video max-h-[55vh] w-full place-items-center overflow-hidden rounded-xl bg-black text-white/60">
+          {picture ? <img src={fileUrl(picture)} alt="" className="absolute inset-0 size-full object-contain" /> : <FilmSlateIcon className="size-12" />}
+        </div>
+        <div className="mb-2 flex items-end gap-4">
+          <p className="font-heading text-5xl leading-none font-semibold tabular-nums">{percent(progress?.share ?? 0)}%</p>
+          <div className="min-w-0">
+            <p className="font-medium">{doing}</p>
+            <p className="text-muted-foreground text-sm tabular-nums">{secondsLeft === null ? "Đang tính thời gian còn lại…" : `Còn ${roughDuration(secondsLeft)}`}</p>
+          </div>
+        </div>
+        <progress
+          aria-label="Tiến độ lồng tiếng"
+          className="[&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary mb-3 block h-3 w-full overflow-hidden rounded-full"
+          value={progress?.share ?? 0}
+        />
+        <div className="flex items-start gap-4">
+          <p className="text-muted-foreground mr-auto text-sm">Có thể dừng hoặc đóng ứng dụng, lần sau làm tiếp từ chỗ này.</p>
+          <Button variant="outline" size="lg" disabled={cancelling} onClick={onCancel}>
+            {cancelling ? <SpinnerIcon className="animate-spin" /> : <XIcon />} Dừng
+          </Button>
+        </div>
+      </div>
+      <div>
+        <p className="sr-only" role="status">
+          {now >= 0 && STEPS[now].name}
+        </p>
+        <ol className="grid gap-3">
+          {steps.map((step, index) => (
+            <li key={step.id} aria-current={index === now ? "step" : undefined} className={cn("flex items-center gap-3.5", index !== now && "text-muted-foreground")}>
+              <span
+                className={cn(
+                  "hexagon grid h-8.5 w-7.5 shrink-0 place-items-center text-sm font-semibold",
+                  index === now ? "bg-primary text-primary-foreground" : index < now ? "bg-accent text-accent-foreground" : "bg-muted",
+                )}
+              >
+                {index < now ? <CheckIcon weight="bold" aria-label="Xong" /> : index + 1}
+              </span>
+              <span className={cn("mr-auto", index === now && "font-medium")}>{step.name}</span>
+              {index === now && progress && <span className="text-sm tabular-nums">{percent(progress.stepShare)}%</span>}
+            </li>
+          ))}
+        </ol>
+        {progress !== null && progress.latest.length > 0 && (
+          <section aria-label="Vừa dịch xong" className="mt-7">
+            <h2 className="mb-1 text-base">Vừa dịch xong</h2>
+            <ul>
+              {progress.latest.map(({ en, vi }, index) => (
+                <li key={index} className="border-t py-2">
+                  <span className="text-muted-foreground block text-sm">{en}</span>
+                  {vi}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,112 @@
+[
+  {
+    "id": "translation-model",
+    "name": "Mô hình dịch Hy-MT3 30B-A3B",
+    "source": "huggingface",
+    "repo": "tencent/Hy-MT3-30B-A3B-GGUF",
+    "version": "f42e8581c94e4d1b2259d6171fa199a7fae56edd",
+    "license": "apache-2.0",
+    "files": [
+      {
+        "path": "Hy-MT3-30B-A3B-IQ2.gguf",
+        "to": "models/translate/Hy-MT3-30B-A3B-IQ2.gguf",
+        "sha256": "a45671c85a31bfd42bed1c020e5468ab4f5137451a32fc0654d66ed356a92817",
+        "size": 13083836064
+      }
+    ]
+  },
+  {
+    "id": "llama-server",
+    "name": "Bộ chạy mô hình dịch llama.cpp",
+    "source": "github-release",
+    "repo": "ggml-org/llama.cpp",
+    "version": "b13683",
+    "license": "MIT",
+    "files": [
+      {
+        "path": "llama-b13683-bin-win-vulkan-x64.zip",
+        "to": "engines/downloads/llama-b13683-bin-win-vulkan-x64.zip",
+        "sha256": "1ead5466700663b7229ec90b5634e68352a88eb206726462352778610ce95f3a",
+        "size": 31161518,
+        "unpack": { "to": "engines/llama", "strip": 0, "needs": ["llama-server.exe", "ggml-vulkan.dll"] }
+      }
+    ]
+  },
+  {
+    "id": "ffmpeg",
+    "name": "Bộ xử lý video ffmpeg",
+    "source": "github-release",
+    "repo": "GyanD/codexffmpeg",
+    "version": "8.0.1",
+    "license": "GPL-3.0",
+    "files": [
+      {
+        "path": "ffmpeg-8.0.1-full_build.zip",
+        "to": "engines/downloads/ffmpeg-8.0.1-full_build.zip",
+        "sha256": "467cde100a47ed4b03a897988aeb4a296890c1e2b2d2864204657d002bc5fb90",
+        "size": 234481599,
+        "unpack": { "to": "engines/ffmpeg", "strip": 2, "only": ["*/bin/ffmpeg.exe", "*/bin/ffprobe.exe"], "needs": ["ffmpeg.exe", "ffprobe.exe"] }
+      }
+    ]
+  },
+  {
+    "id": "parakeet-en",
+    "name": "Mô hình chép lời tiếng Anh Parakeet TDT 0.6B v2",
+    "source": "github-release",
+    "repo": "k2-fsa/sherpa-onnx",
+    "version": "asr-models",
+    "license": "CC-BY-4.0",
+    "files": [
+      {
+        "path": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
+        "to": "engines/downloads/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
+        "sha256": "6fc4426b54aa549a0019b8a75b8dea59164e71790a37ac56a045ad57f915f714",
+        "size": 482440461,
+        "unpack": {
+          "to": "models/stt/parakeet-en",
+          "strip": 1,
+          "only": ["*.onnx", "*/tokens.txt", "*/README.md"],
+          "needs": ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"]
+        }
+      }
+    ]
+  },
+  {
+    "id": "voice-remover",
+    "name": "Mô hình tách lời UVR-MDX-NET Inst HQ 3",
+    "source": "github-release",
+    "repo": "k2-fsa/sherpa-onnx",
+    "version": "source-separation-models",
+    "license": "unknown",
+    "files": [
+      {
+        "path": "UVR-MDX-NET-Inst_HQ_3.onnx",
+        "to": "models/separate/UVR-MDX-NET-Inst_HQ_3.onnx",
+        "sha256": "c207b845d51dc1303c543503f6f5a8b596da5d7de97bead77b3e16ec38e8d5b3",
+        "size": 66759522
+      }
+    ]
+  },
+  {
+    "id": "onnxruntime-directml",
+    "name": "ONNX Runtime chạy bằng card đồ họa",
+    "source": "pypi",
+    "repo": "onnxruntime-directml",
+    "version": "1.24.4",
+    "license": "MIT",
+    "files": [
+      {
+        "path": "88/ea/33814eb0ec96775eda4c1d30b0d86e91d7d2cd0d84c66d3915aef0e06fa3/onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl",
+        "to": "engines/downloads/onnxruntime_directml-1.24.4-cp312-cp312-win_amd64.whl",
+        "sha256": "f2ecb68b7b7b259d2ef3112ae760149f9b5a1e7c0fbb73d539da6250a648a614",
+        "size": 25111930,
+        "unpack": {
+          "to": "engines/onnxruntime-directml",
+          "strip": 2,
+          "only": ["onnxruntime/capi/*.dll"],
+          "needs": ["onnxruntime.dll", "DirectML.dll", "onnxruntime_providers_shared.dll"]
+        }
+      }
+    ]
+  }
+]
