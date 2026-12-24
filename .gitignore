@@ -13,3 +13,6 @@ release/
 node_modules/
 src-tauri/gen/
 src-tauri/vc-runtime/
+
+# Local plans and research notes
+/plans/

@@ -135,8 +135,7 @@ Chi tiết nằm trong [hướng dẫn phát triển](docs/development-guide.md)
 ├── scripts/             Tải mô hình, kiểm tra bản mới, tạo khóa ký, đóng gói
 ├── samples/texts/       Văn bản mẫu
 ├── tools/stt-bench/     Công cụ so tốc độ và độ chính xác khi chép lời
-├── docs/                Tài liệu phát triển
-└── plans/               Kế hoạch và báo cáo nghiên cứu
+└── docs/                Tài liệu phát triển
 ```
 
 Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `models/`, `outputs/`, `release/`, `samples/voices/`, `samples/recordings/`.
