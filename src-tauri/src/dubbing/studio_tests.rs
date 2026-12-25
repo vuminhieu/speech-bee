@@ -306,6 +306,63 @@ fn every_step_can_be_cancelled_and_goes_on() {
     let _ = fs::remove_dir_all(&projects);
 }
 
+/// Reads a real video while it waits for the approval, and shows what is left to do afterwards:
+/// `SPEECH_BEE_VIDEO=<Chinese video> cargo test --lib -- --ignored --nocapture real_reading_ahead`
+#[test]
+#[ignore = "needs a video and the downloaded dubbing tools"]
+fn real_reading_ahead() {
+    let video = PathBuf::from(std::env::var("SPEECH_BEE_VIDEO").expect("SPEECH_BEE_VIDEO is not set"));
+    let home = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let projects = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&projects).unwrap();
+    let root = DataRoot::at(&home.canonicalize().unwrap());
+    let tts = TtsEngine::new(root.clone(), projects.join("tts-engine.log"));
+    let program = std::env::current_exe().unwrap().ancestors().map(|dir| dir.join("speech-bee.exe")).find(|exe| exe.is_file()).expect("run `cargo build` first");
+    let studio = Studio::new(root, projects.clone(), &projects, program);
+    let mut project = Project::new(video, Kind::Film, "mai_anh".into());
+    project.language = Language::Chinese;
+    project.approved = false;
+    project.output = Some(projects.join("out.mp4"));
+    let work = |project: &mut Project| {
+        let (step, started) = (Cell::new(Step::Listen), Cell::new(Instant::now()));
+        studio.work(project, Step::Write, &tts, &Words::default(), &Job::default(), |now, share| {
+            if step.replace(now) != now {
+                started.set(Instant::now());
+            }
+            if share >= 1.0 {
+                println!("  {now:?} took {:.1?}", started.get().elapsed());
+            }
+        }, |_| {}).unwrap();
+    };
+    work(&mut project);
+    assert!(project.waits_for_review());
+    project.save(&projects).unwrap();
+    let saved = || fs::read(projects.join(&project.id).join("project.json")).unwrap();
+    let before = saved();
+
+    let started = Instant::now();
+    let read = Cell::new(0);
+    studio.read_ahead(project.clone(), &tts, &Words::default(), &Job::default(), |done| read.set(done)).unwrap();
+    println!("{} lines read ahead in {:.1?}", read.get(), started.elapsed());
+    assert!(read.get() == project.lines.len() && saved() == before);
+    let again = Instant::now();
+    studio.read_ahead(project.clone(), &tts, &Words::default(), &Job::default(), |_| {}).unwrap();
+    println!("once more in {:.1?}", again.elapsed());
+
+    // As someone reads a translation: one line in ten gets other words.
+    for line in project.lines.iter_mut().step_by(10) {
+        line.vi = format!("{} nhé", line.vi.trim_end_matches(['.', '!', '?']));
+        line.edited = true;
+    }
+    project.approve().unwrap();
+    let started = Instant::now();
+    work(&mut project);
+    println!("everything after the approval took {:.1?}", started.elapsed());
+    assert!(project.next_step().is_none());
+    tts.shutdown();
+    let _ = fs::remove_dir_all(&projects);
+}
+
 /// Gigabytes.
 fn free_memory() -> f64 {
     let ask = "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB";

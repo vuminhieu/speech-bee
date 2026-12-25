@@ -5,6 +5,7 @@ use super::{
     job::Job,
     llama_server::LlamaServer,
     project::{Adds, Language, Project, Source, Step},
+    remembered_answers::Remembered,
     read_lines::{ReadLines, Reader, READINGS, VOICE_TRACK},
     remove_voice::remove_voice,
     sentences::sentences,
@@ -182,7 +183,8 @@ impl Studio {
                     let voice = project.voice.clone();
                     let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, voice: &voice, job };
                     let folder = self.projects.join(&project.id);
-                    let reading = ReadLines { reader: &reader, translator: &self.translator, words, folder: &folder, job };
+                    let translator = Remembered::new(&self.translator, &folder);
+                    let reading = ReadLines { reader: &reader, translator: &translator, words, folder: &folder, job };
                     block_on(reading.run(project, video.seconds, save, on_share))?;
                 }
                 Step::RemoveVoice => {
@@ -202,6 +204,37 @@ impl Studio {
             save(project)?;
         }
         Ok(())
+    }
+
+    /// Reads the translation while it waits for the approval, and takes the original voice out of the sound. All of it
+    /// is found again by its contents afterwards, so only lines the user changes are read again. `project` is a copy:
+    /// the saved one is not touched, and may be changed meanwhile. `on_lines` gets how many lines are done.
+    pub fn read_ahead(&self, mut project: Project, tts: &TtsEngine, words: &Words, job: &Job, on_lines: impl Fn(usize)) -> Result<(), String> {
+        // Files made from another video would be taken for those of this one.
+        if !project.waits_for_review() || !project.adds.voice() || !project.has_same_video() {
+            return Ok(());
+        }
+        self.check_space(&project, Step::Mix)?;
+        let video = self.video(&project)?;
+        let folder = self.projects.join(&project.id);
+        let voice = project.voice.clone();
+        let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, voice: &voice, job };
+        let translator = Remembered::new(&self.translator, &folder);
+        let reading = ReadLines { reader: &reader, translator: &translator, words, folder: &folder, job };
+        let lines = project.lines.len();
+        let read = block_on(reading.run_ahead(&mut project, video.seconds, |share| on_lines((share * lines as f64).round() as usize)));
+        if !job.is_cancelled() {
+            // It fills most of the graphics card. Whatever this is cancelled for may need it at once.
+            self.rest();
+        }
+        read?;
+        on_lines(lines);
+        self.background(&project, &video, job, |_| {}).map(drop)
+    }
+
+    /// Gives back the memory of the graphics card.
+    pub fn rest(&self) {
+        block_on(self.translator.stop());
     }
 
     /// The original sound for mixing.

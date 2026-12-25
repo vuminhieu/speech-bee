@@ -342,6 +342,12 @@ impl Project {
         self.output = self.output.take().filter(|path| !path.exists() && self.exports.iter().all(|export| export.path != *path));
     }
 
+    /// The video is still the file everything was made from.
+    pub fn has_same_video(&self) -> bool {
+        let video = fs::metadata(&self.video).ok();
+        video.zip(self.source.as_ref()).is_some_and(|(file, source)| file.len() == source.bytes && file.modified().is_ok_and(|time| time == source.modified))
+    }
+
     /// Call it only when the video was written to its end.
     pub fn remember_export(&mut self, export: Export) {
         self.exports.retain(|known| known.path != export.path && !is_same_file(&known.path, &export.path));

@@ -230,6 +230,17 @@ export const playDubbedVideo = (id: string) => invoke<void>("play_dubbed_video",
 /** Makes the sound if there is to be one, and with `write` also the video, next to the original. Stops after the translation when that is not approved. Resolves to null when cancelled. */
 export const runDubbing = (id: string, write: boolean, onProgress: OnProgress) =>
   invoke<Dubbing | null>("run_dubbing", { id, write, onProgress: progressChannel(onProgress) });
+/** How many lines were read before the approval. */
+export interface ReadAhead {
+  done: number;
+  total: number;
+}
+/** Reads the translation while it waits for the approval. It stops for everything else, and calling it again starts it anew. Resolves to whether it came to the end. */
+export function readDubbingAhead(id: string, onProgress: (progress: ReadAhead) => void) {
+  const channel = new Channel<ReadAhead>();
+  channel.onmessage = onProgress;
+  return invoke<boolean>("read_dubbing_ahead", { id, onProgress: channel });
+}
 /** Makes the video again with all changes: over the last one, or beside it under a new name. Resolves to null when cancelled. */
 export const remakeDubbing = (id: string, replace: boolean, onProgress: OnProgress) =>
   invoke<Dubbing | null>("remake_dubbing", { id, replace, onProgress: progressChannel(onProgress) });

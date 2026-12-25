@@ -12,7 +12,7 @@ use serde::Serialize;
 use std::{
     fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{Arc, Condvar, Mutex, MutexGuard},
     time::SystemTime,
 };
 
@@ -24,6 +24,8 @@ pub struct Library {
     pub projects: PathBuf,
     /// The graphics card has room for one dubbing at a time.
     running: Mutex<Option<Work>>,
+    /// Told whenever that place becomes free.
+    freed: Condvar,
 }
 
 #[derive(Debug, Serialize)]
@@ -56,6 +58,8 @@ pub struct Summary {
 struct Work {
     id: String,
     job: Arc<Job>,
+    /// Reads lines before the user approved them. It gives way to everything else and never changes the project.
+    ahead: bool,
 }
 
 /// Keeps the place of the running job until it is dropped.
@@ -67,12 +71,13 @@ pub struct Running<'a> {
 impl Drop for Running<'_> {
     fn drop(&mut self) {
         *self.library.slot() = None;
+        self.library.freed.notify_all();
     }
 }
 
 impl Library {
     pub fn new(projects: PathBuf) -> Self {
-        Self { projects, running: Mutex::new(None) }
+        Self { projects, running: Mutex::new(None), freed: Condvar::new() }
     }
 
     fn slot(&self) -> MutexGuard<'_, Option<Work>> {
@@ -80,18 +85,57 @@ impl Library {
     }
 
     /// Takes the place for work on this dubbing. Only one can have it, whichever dubbing it is for.
+    /// Reading ahead stops for it.
     pub fn begin(&self, id: &str) -> Result<Running<'_>, String> {
-        let mut slot = self.slot();
+        self.take_place(id, false)
+    }
+
+    /// Like `begin`, for reading ahead. It takes the place of an earlier one, which may read what was changed since.
+    pub fn begin_ahead(&self, id: &str) -> Result<Running<'_>, String> {
+        self.take_place(id, true)
+    }
+
+    fn take_place(&self, id: &str, ahead: bool) -> Result<Running<'_>, String> {
+        let mut slot = self.without_ahead(None);
         if slot.is_some() {
             return Err("Đang lồng tiếng một video. Hãy đợi xong hoặc hủy trước.".into());
         }
         let job = Arc::new(Job::default());
-        *slot = Some(Work { id: id.to_owned(), job: Arc::clone(&job) });
+        *slot = Some(Work { id: id.to_owned(), job: Arc::clone(&job), ahead });
         Ok(Running { library: self, job })
     }
 
+    /// Reading ahead does not count, because it can be stopped at any time.
     pub fn is_running(&self) -> bool {
-        self.slot().is_some()
+        self.slot().as_ref().is_some_and(|work| !work.ahead)
+    }
+
+    /// Returns when it has let go of all files and models.
+    pub fn stop_ahead(&self) {
+        drop(self.without_ahead(None));
+    }
+
+    /// Does this while nothing runs and nothing can start, or not at all.
+    pub fn while_idle(&self, act: impl FnOnce()) {
+        let mut slot = self.slot();
+        if slot.is_some() {
+            return;
+        }
+        let job = Arc::new(Job::default());
+        *slot = Some(Work { id: String::new(), job: Arc::clone(&job), ahead: true });
+        drop(slot);
+        let _place = Running { library: self, job };
+        act();
+    }
+
+    /// The place, after reading ahead was stopped: that of the dubbing `of`, or any. Usually takes less than a second.
+    fn without_ahead(&self, of: Option<&str>) -> MutexGuard<'_, Option<Work>> {
+        let mut slot = self.slot();
+        while let Some(work) = slot.as_ref().filter(|work| work.ahead && of.is_none_or(|id| id == work.id)) {
+            work.job.cancel();
+            slot = self.freed.wait(slot).unwrap_or_else(|e| e.into_inner());
+        }
+        slot
     }
 
     pub fn cancel(&self) {
@@ -102,7 +146,7 @@ impl Library {
 
     /// Starts from the beginning in another language. The sounds go, because they may come from another sound track.
     pub fn change_language(&self, id: &str, language: Language, settings: Option<Settings>) -> Result<Project, String> {
-        self.change(id, |project| {
+        self.change_files(id, |project| {
             // First, because a sound that stays would be mixed into the video later.
             for name in TRIMMED_FILES {
                 let path = self.projects.join(id).join(name);
@@ -121,8 +165,17 @@ impl Library {
 
     /// Changes a saved project. Not while work on it is running, because then it is saved again and again. The place stays
     /// taken meanwhile, so that no work can start on what is about to change.
+    /// Reading ahead may go on, because it never saves the project. `change` must not touch its files then.
     pub fn change(&self, id: &str, change: impl FnOnce(&mut Project) -> Result<(), String>) -> Result<Project, String> {
-        let slot = self.slot();
+        self.change_in(self.slot(), id, change)
+    }
+
+    /// Like `change`, for changes that also remove working files.
+    pub fn change_files(&self, id: &str, change: impl FnOnce(&mut Project) -> Result<(), String>) -> Result<Project, String> {
+        self.change_in(self.without_ahead(Some(id)), id, change)
+    }
+
+    fn change_in(&self, slot: MutexGuard<Option<Work>>, id: &str, change: impl FnOnce(&mut Project) -> Result<(), String>) -> Result<Project, String> {
         refuse_while_running(&slot, id)?;
         let mut project = Project::open(&self.projects, id)?;
         change(&mut project)?;
@@ -132,7 +185,7 @@ impl Library {
 
     /// Removes the working files only, never the original or a finished video.
     pub fn delete(&self, id: &str) -> Result<(), String> {
-        let slot = self.slot();
+        let slot = self.without_ahead(Some(id));
         refuse_while_running(&slot, id)?;
         remove_project(&Project::folder(&self.projects, id)?).map_err(|e| format!("Không xóa được bản lồng tiếng: {e}"))
     }
@@ -144,7 +197,7 @@ impl Library {
 
     /// Moves the finished videos away with `trash` first. The dubbing stays when one of them is refused.
     pub fn delete_with_videos(&self, id: &str, trash: impl Fn(&Path) -> Result<(), String>) -> Result<Deleted, String> {
-        let slot = self.slot();
+        let slot = self.without_ahead(Some(id));
         refuse_while_running(&slot, id)?;
         let mut project = Project::open(&self.projects, id)?;
         let mut result = trash_videos(&self.projects, &mut project, trash);
@@ -164,7 +217,7 @@ impl Library {
 
     /// Removes the large files of an exported dubbing. It can still be changed and exported again. Returns the bytes.
     pub fn trim(&self, id: &str) -> Result<u64, String> {
-        let slot = self.slot();
+        let slot = self.without_ahead(Some(id));
         refuse_while_running(&slot, id)?;
         let folder = Project::folder(&self.projects, id)?;
         let mut project = Project::open(&self.projects, id)?;
@@ -271,9 +324,7 @@ fn trimmable(folder: &Path, project: &Project) -> Result<u64, String> {
     if project.next_step().is_some() {
         return Err("Chỉ dọn được khi video đã xuất và không có thay đổi mới.".into());
     }
-    let video = fs::metadata(&project.video).ok();
-    let is_same = video.zip(project.source.as_ref()).is_some_and(|(file, source)| file.len() == source.bytes && file.modified().is_ok_and(|time| time == source.modified));
-    if !is_same {
+    if !project.has_same_video() {
         return Err("Không dọn được vì video gốc không còn ở chỗ cũ hoặc đã thay đổi. Không có nó thì không dựng lại được.".into());
     }
     if !folder.join(VOICE_TRACK).is_file() {
@@ -287,7 +338,7 @@ fn trimmable(folder: &Path, project: &Project) -> Result<u64, String> {
 
 /// Other dubbings than the one that is worked on can be changed and deleted.
 fn refuse_while_running(slot: &Option<Work>, id: &str) -> Result<(), String> {
-    if slot.as_ref().is_some_and(|work| work.id == id) {
+    if slot.as_ref().is_some_and(|work| work.id == id && !work.ahead) {
         return Err("Đang lồng tiếng video này. Hãy đợi xong hoặc hủy trước.".into());
     }
     Ok(())
@@ -370,6 +421,59 @@ mod tests {
         assert!(!running.job.is_cancelled() && temp.0.is_running());
         drop(running);
         temp.0.delete(&busy).unwrap();
+    }
+
+    /// Starts something that runs until it is cancelled, like reading ahead. Returns when it has its place.
+    fn read_ahead<'s>(scope: &'s std::thread::Scope<'s, '_>, library: &'s Library, id: &'s str, stopped: &'s std::sync::atomic::AtomicUsize) {
+        let (sender, started) = std::sync::mpsc::channel();
+        scope.spawn(move || {
+            let running = library.begin_ahead(id).unwrap();
+            sender.send(()).unwrap();
+            while !running.job.is_cancelled() {
+                std::thread::yield_now();
+            }
+            // Whoever waits may only go on after this.
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            stopped.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+        started.recv().unwrap();
+    }
+
+    #[test]
+    fn reading_ahead_gives_way_to_everything_that_needs_its_files_or_its_place() {
+        let temp = TempLibrary::new();
+        let [id, other] = ["a.mp4", "b.mp4"].map(|video| temp.add(video.into()));
+        let stopped = std::sync::atomic::AtomicUsize::new(0);
+        let count = || stopped.load(std::sync::atomic::Ordering::SeqCst);
+        std::thread::scope(|scope| {
+            read_ahead(scope, &temp.0, &id, &stopped);
+            assert!(!temp.0.is_running());
+            // The user types, and works with another dubbing.
+            temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None }])).unwrap();
+            temp.0.change_files(&other, |_| Ok(())).unwrap();
+            temp.0.while_idle(|| panic!("it is not idle"));
+            assert_eq!(count(), 0);
+            read_ahead(scope, &temp.0, &id, &stopped);
+            assert_eq!(count(), 1);
+            drop(temp.0.begin(&other).unwrap());
+            assert_eq!(count(), 2);
+            read_ahead(scope, &temp.0, &id, &stopped);
+            temp.0.stop_ahead();
+            assert_eq!(count(), 3);
+            read_ahead(scope, &temp.0, &id, &stopped);
+            temp.0.change_language(&id, Language::Chinese, None).unwrap();
+            assert_eq!(count(), 4);
+            read_ahead(scope, &temp.0, &id, &stopped);
+            temp.0.delete(&id).unwrap();
+            assert_eq!(count(), 5);
+        });
+        // It never takes the place of real work.
+        let running = temp.0.begin(&other).unwrap();
+        assert!(temp.0.begin_ahead(&other).is_err() && !running.job.is_cancelled());
+        drop(running);
+        let mut done = false;
+        temp.0.while_idle(|| done = true);
+        assert!(done && temp.0.begin(&other).is_ok());
     }
 
     #[test]

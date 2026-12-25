@@ -2,6 +2,7 @@ use super::*;
 use crate::dubbing::{
     fit::{Placed, FASTEST},
     project::{Kind, Line},
+    remembered_answers::Remembered,
 };
 use crate::pronunciation::{table, SavedWord, Word};
 use std::{cell::RefCell, path::PathBuf};
@@ -71,6 +72,20 @@ impl Setup {
 
     fn run(&mut self) -> Result<(), String> {
         let reading = ReadLines { reader: &self.reader, translator: &self.translator, words: &self.words, folder: &self.folder, job: &Job::default() };
+        block_on(reading.run(&mut self.project, 60.0, |_| Ok(()), |_| {}))
+    }
+
+    /// Reads a copy, as the app does while the translation waits for the approval.
+    fn run_ahead(&self) -> Result<(), String> {
+        let translator = Remembered::new(&self.translator, &self.folder);
+        let reading = ReadLines { reader: &self.reader, translator: &translator, words: &self.words, folder: &self.folder, job: &Job::default() };
+        block_on(reading.run_ahead(&mut self.project.clone(), 60.0, |_| {}))
+    }
+
+    /// Like `run`, with what was remembered.
+    fn run_remembering(&mut self) -> Result<(), String> {
+        let translator = Remembered::new(&self.translator, &self.folder);
+        let reading = ReadLines { reader: &self.reader, translator: &translator, words: &self.words, folder: &self.folder, job: &Job::default() };
         block_on(reading.run(&mut self.project, 60.0, |_| Ok(()), |_| {}))
     }
 
@@ -325,4 +340,47 @@ fn a_rewrite_that_cannot_be_read_leaves_the_first_wording() {
     setup.reader.failing.replace(vec![("một hai ba", 2)]);
     setup.run().unwrap();
     assert_eq!(setup.spoken(0), LONG);
+}
+
+/// The second line is too long for its second, and gets a shorter wording.
+const AHEAD: [(f64, &str, &str); 3] = [(1.0, "One.", "Một câu."), (3.0, "Two.", "Hai ba bốn năm sáu bảy tám chín mười."), (5.0, "Three.", "Câu cuối.")];
+const SHORTER: &str = "Hai ba bốn năm sáu.";
+
+#[test]
+fn what_was_read_ahead_is_not_read_again() {
+    let mut plain = Setup::new(&AHEAD, &[SHORTER, SHORTER]);
+    plain.run().unwrap();
+    // As many answers as are asked for the first time: a question that comes again would fail.
+    let answers = plain.translator.1.borrow().len();
+    assert!(answers > 0);
+    let mut ahead = Setup::new(&AHEAD, &[SHORTER, SHORTER][..answers]);
+    let before = ahead.project.clone();
+    ahead.run_ahead().unwrap();
+    assert!(ahead.project == before && !ahead.folder.join(VOICE_TRACK).exists() && !ahead.folder.join(VOICE_READINGS).exists());
+    assert_eq!(ahead.asked(), plain.asked());
+
+    ahead.run_remembering().unwrap();
+    assert!(ahead.asked().is_empty());
+    assert_eq!(ahead.project.lines, plain.project.lines);
+    for file in [VOICE_TRACK, VOICE_READINGS] {
+        assert!(fs::read(ahead.folder.join(file)).unwrap() == fs::read(plain.folder.join(file)).unwrap(), "{file}");
+    }
+}
+
+#[test]
+fn after_reading_ahead_only_what_changed_is_read() {
+    let mut setup = Setup::new(&AHEAD, &[SHORTER, SHORTER]);
+    setup.run_ahead().unwrap();
+    setup.asked();
+    setup.project.lines[2].vi = "Câu khác.".into();
+    setup.project.lines[2].edited = true;
+    setup.run_ahead().unwrap();
+    assert_eq!(setup.asked(), ["Câu khác."]);
+    setup.run_remembering().unwrap();
+    assert!(setup.asked().is_empty() && setup.spoken(2) == "Câu khác.");
+    // Another voice shares nothing with the first.
+    setup.project.voice = "other".into();
+    setup.project.lines.iter_mut().for_each(|line| line.spoken = None);
+    setup.run_ahead().unwrap();
+    assert!(setup.asked().contains(&"Một câu.".into()));
 }

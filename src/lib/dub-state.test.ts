@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canRemake, soundNotice, stateOf } from "./dub-state.ts";
+import { aheadText, canReadAhead, canRemake, soundNotice, stateOf } from "./dub-state.ts";
 
 const item = { problem: null, exported: false, trimmed: false, nextStep: "read", waitsForReview: false, translated: 3, lines: 4 } as const;
 const sound = { path: "dubbed.wav", version: 1 };
+
+test("only a translation that waits and gets a voice is read ahead", () => {
+  const waiting = { adds: "both", waitsForReview: true, videoFound: true } as const;
+  assert.ok(canReadAhead(waiting) && canReadAhead({ ...waiting, adds: "voice" }));
+  assert.ok(!canReadAhead({ ...waiting, adds: "subtitles" }) && !canReadAhead({ ...waiting, waitsForReview: false }) && !canReadAhead({ ...waiting, videoFound: false }));
+  assert.match(aheadText({ done: 412, total: 1608 }), /412\/1\.608 câu/);
+  assert.match(aheadText({ done: 3, total: 3 }), /^Đã đọc sẵn/);
+});
 
 test("a trimmed dubbing is still an exported one", () => {
   assert.match(stateOf({ ...item, exported: true, trimmed: true, nextStep: null }), /^Đã xuất video/);

@@ -25,9 +25,10 @@ use std::{
     fs,
     path::PathBuf,
     sync::Arc,
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 use tauri::{
+    async_runtime::block_on,
     ipc::Channel,
     window::{ProgressBarState, ProgressBarStatus},
     AppHandle, Manager, State, UserAttentionType,
@@ -229,7 +230,7 @@ pub async fn read_dubbing_again(app: AppHandle, id: String) -> Result<Dubbing, S
 #[tauri::command]
 pub async fn move_dubbing_video(app: AppHandle, id: String, video: PathBuf) -> Result<Dubbing, String> {
     blocking(move || {
-        let project = app.state::<Library>().change(&id, |p| {
+        let project = app.state::<Library>().change_files(&id, |p| {
             p.video = video;
             app.state::<Studio>().check_source(p)
         })?;
@@ -292,6 +293,44 @@ pub async fn run_dubbing(
                 project.leave_written_output();
             }
         })
+    })
+    .await
+}
+
+/// How many lines were read before the approval.
+#[derive(Clone, Serialize)]
+pub struct ReadAhead {
+    done: usize,
+    total: usize,
+}
+
+/// Reads a translation that waits for the approval, until something else has to be done. Asked again after a change, it
+/// starts over and finds what it read before. Returns whether it came to the end.
+#[tauri::command]
+pub async fn read_dubbing_ahead(app: AppHandle, id: String, on_progress: Channel<ReadAhead>) -> Result<bool, String> {
+    /// After this many seconds nobody is likely to need the translator again.
+    const REST_AFTER: Duration = Duration::from_secs(10);
+    blocking(move || {
+        let library = app.state::<Library>();
+        // Let go of in the opposite order: who waits for the place may replace the engine right after.
+        let running = library.begin_ahead(&id)?;
+        let activity = app.state::<Activity>();
+        let Ok(_busy) = block_on(running.job.unless_cancelled(async { Ok(activity.begin().await) })) else { return Ok(false) };
+        let project = Project::open(&library.projects, &id)?;
+        let total = project.lines.len();
+        let words = app.state::<Store>().words();
+        let read = app.state::<Studio>().read_ahead(project, &app.state::<TtsEngine>(), &words, &running.job, |done| {
+            let _ = on_progress.send(ReadAhead { done, total });
+        });
+        if running.job.is_cancelled() {
+            let app = app.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(REST_AFTER);
+                app.state::<Library>().while_idle(|| app.state::<Studio>().rest());
+            });
+            return Ok(false);
+        }
+        read.map(|()| true)
     })
     .await
 }

@@ -1,4 +1,4 @@
-import type { Dubbing, DubbingSummary } from "./dubbing-api.ts";
+import type { Dubbing, DubbingSummary, ReadAhead } from "./dubbing-api.ts";
 
 /** What the list says about a dubbing. */
 export function stateOf(item: Pick<DubbingSummary, "problem" | "exported" | "trimmed" | "nextStep" | "waitsForReview" | "translated" | "lines">): string {
@@ -15,6 +15,16 @@ export function stateOf(item: Pick<DubbingSummary, "problem" | "exported" | "tri
 /** A video was written before, so the user can have it made again. Whether anything changed since is `exported`. */
 export const canRemake = (project: Pick<Dubbing, "waitsForReview" | "lastVideo" | "exports">) =>
   !project.waitsForReview && (project.lastVideo !== null || project.exports.length > 0);
+
+/** The translation can be read while the user looks at it. */
+export const canReadAhead = (project: Pick<Dubbing, "adds" | "waitsForReview" | "videoFound">) =>
+  project.waitsForReview && project.videoFound && project.adds !== "subtitles";
+
+/** What is said about that. */
+export function aheadText({ done, total }: ReadAhead): string {
+  if (done >= total) return "Đã đọc sẵn giọng Việt. Duyệt xong chỉ đọc lại những câu bạn sửa sau đó.";
+  return `Đang đọc sẵn trong lúc chờ bạn duyệt: ${done.toLocaleString("vi-VN")}/${total.toLocaleString("vi-VN")} câu. Bạn cứ sửa lời như thường.`;
+}
 
 export interface SoundNotice {
   text: string;

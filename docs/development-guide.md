@@ -26,6 +26,7 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_ --skip every_step` | Thêm test cần mô hình và công cụ đã tải, của `download-ai` và `download-dubbing` |
 | `SPEECH_BEE_VIDEO=<tệp> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_video` | Lồng tiếng một video có thật. Chạy `cargo build` trước |
 | `SPEECH_BEE_VIDEO=<tệp tiếng Trung> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture every_step` | Hủy ở từng bước lồng tiếng rồi làm tiếp. Chạy `cargo build` trước |
+| `SPEECH_BEE_VIDEO=<tệp tiếng Trung> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_reading_ahead` | Đo thời gian đọc sẵn và phần còn lại sau khi duyệt. Chạy `cargo build` trước |
 | `SPEECH_BEE_DOCUMENTS=<thư mục> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_documents` | In ra chữ lấy được từ các tệp Word có thật |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo `ai-components.json` |
 | `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng theo `dubbing-components.json`, khoảng 14 GB. Thêm `-- --chinese` để tải cả `dubbing-chinese-components.json`, khoảng 1 GB |
@@ -130,6 +131,9 @@ src-tauri/src/          Phần Rust
   - Đổi tiếng gốc xóa mọi câu và các tệp âm thanh, vì mỗi tiếng có thể là một luồng khác.
   - Sửa câu gốc khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
   - Hình chỉ được chép (`-c:v copy`), trừ khi in phụ đề vào hình. Vietsub chép cả tiếng gốc. Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
+  - **Khóa theo video** (`library.rs`): mỗi lúc chỉ một việc chạy, nhưng chỉ video đang chạy là không sửa, xóa được. Chỉ việc đang chạy của đúng video đó và `Library::change` được lưu `project.json`.
+  - **Đọc sẵn** (`Studio::read_ahead`) chạy bước đọc trên một bản sao khi bản dịch chờ duyệt. Nó chỉ để lại tệp đặt tên theo nội dung: giọng trong `readings/`, câu viết gọn trong `answers/`, và `background.wav`. Không được ghi `project.json` hay `voice.wav`. Mọi việc khác dừng được nó; việc nào xóa tệp của video thì dùng `change_files`.
+  - Đổi mô hình dịch hoặc thông số của nó thì tăng `ANSWER_VERSION` trong `remembered_answers.rs`, nếu không câu viết gọn cũ vẫn được dùng.
   - In phụ đề cần NVENC. `check_drawing` nén thử một khung khi tạo bản lồng tiếng và trước mỗi lần chạy, để máy không nén được bị báo sớm.
   - Video HDR (`smpte2084`, `arib-std-b67`) được `libplacebo` đổi về BT.709 trước khi in phụ đề. Đừng bỏ `gamut_mode` và `tonemapping`: để mặc định thì màu đỏ ngả cam. Chưa thử Dolby Vision.
   - Câu không vừa giờ được đọc sớm tối đa 0,3 giây khi trước nó không có ai nói, viết gọn lại (trừ câu từ 5 chữ trở xuống), tăng tốc tối đa 1,35 lần, rồi lấn sang khoảng lặng. Không bao giờ làm chậm hình.

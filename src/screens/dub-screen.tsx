@@ -13,6 +13,7 @@ import { TaskError } from "@/components/task-error";
 import { Button } from "@/components/ui/button";
 import { useDubbing } from "@/hooks/use-dubbing";
 import { useGoHome } from "@/hooks/use-go-home";
+import { useReadAhead } from "@/hooks/use-read-ahead";
 import { useDubbingTools } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
 import { baseName, percent } from "@/lib/format";
@@ -68,6 +69,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
     if (current && !running) void dubbing.close();
   });
   const resting = running === null && !finished;
+  const ahead = useReadAhead(current, resting);
   // Before the translation is finished there is nothing to correct yet.
   const unfinished = current !== null && (current.nextStep === "listen" || current.nextStep === "translate");
 
@@ -143,7 +145,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
       {current && !unfinished && (
         // Stays there while it works, so that the place in the table and all choices are kept.
         <div className="animate-scene-enter min-h-0 flex-1" hidden={!resting}>
-          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} />
+          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} ahead={ahead} />
         </div>
       )}
     </div>

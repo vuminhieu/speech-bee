@@ -72,6 +72,8 @@ pub async fn install_ai_components(
     if let Some(prepared) = prepared {
         refuse_while_dubbing()?;
         report(InstallProgress::Apply);
+        // It would keep the engine busy for as long as a translation waits for the user.
+        library.stop_ahead();
         let _paused = activity.pause().await;
         prepared.apply(&root, &tts, &stt).await?;
     }
@@ -120,7 +122,8 @@ pub async fn download_app_update(updates: State<'_, Updates>, on_progress: Chann
 
 /// Starts the installer, which closes the app and opens the new version.
 #[tauri::command]
-pub async fn install_app_update(activity: State<'_, Activity>, tts: State<'_, TtsEngine>, updates: State<'_, Updates>) -> Result<(), String> {
+pub async fn install_app_update(activity: State<'_, Activity>, library: State<'_, Library>, tts: State<'_, TtsEngine>, updates: State<'_, Updates>) -> Result<(), String> {
+    library.stop_ahead();
     let _paused = activity.try_pause().ok_or("Hãy đợi việc đọc, tạo giọng hoặc chép lời xong rồi cập nhật.")?;
     let slot = updates.app.lock().await;
     let Some((update, Some(installer))) = slot.as_ref() else {
