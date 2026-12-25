@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/format";
-import { type MotionChoice, ROOT_PIXELS, type Settings, startSettings, type TextSize, type ThemeChoice } from "@/lib/settings";
+import { type DubbingChoices, type MotionChoice, ROOT_PIXELS, type Settings, startSettings, type TextSize, type ThemeChoice } from "@/lib/settings";
 import { saveSettings } from "@/lib/settings-api";
 
 const OLD_KEYS = ["theme", "autoUpdateCheck"] as const;
@@ -32,7 +32,7 @@ const follow = (query: MediaQueryList) => (changed: () => void) => {
 const followTheme = follow(systemDark);
 const followCalm = follow(systemCalm);
 
-const NOTHING: Settings = { theme: null, autoUpdateCheck: null, dubbingVoice: null, textSize: null, motion: null };
+const NOTHING: Settings = { theme: null, autoUpdateCheck: null, dubbingVoice: null, textSize: null, motion: null, dubbingChoices: null };
 
 /** They take effect at once, and are kept for the next start. */
 export function useSettings() {
@@ -40,6 +40,7 @@ export function useSettings() {
   const [autoUpdateCheck, setAutoUpdateCheck] = useState(start.autoUpdateCheck);
   const [dubbingVoice, setDubbingVoice] = useState(start.dubbingVoice);
   const [textSize, setTextSize] = useState(start.textSize);
+  const [dubbingChoices, setDubbingChoices] = useState(start.dubbingChoices);
   const [motion, setMotion] = useState(start.motion);
   const dark = useSyncExternalStore(followTheme, () => isDark(theme));
   const calm = useSyncExternalStore(followCalm, () => isCalm(motion));
@@ -77,6 +78,12 @@ export function useSettings() {
     chooseDubbingVoice: (id: string) => {
       setDubbingVoice(id);
       save({ dubbingVoice: id });
+    },
+    /** What new dubbings start with, besides the voice. */
+    dubbingChoices,
+    keepDubbingChoices: (next: DubbingChoices) => {
+      setDubbingChoices(next);
+      save({ dubbingChoices: next });
     },
     textSize,
     chooseTextSize: (next: TextSize) => {

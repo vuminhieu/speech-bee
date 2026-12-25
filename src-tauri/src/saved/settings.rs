@@ -1,6 +1,7 @@
 //! Choices from the settings screen.
 
 use super::Store;
+use crate::dubbing::project::{Adds, Kind, OriginalVoice};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -29,6 +30,17 @@ pub enum Motion {
     Reduced,
 }
 
+/// What the last new dubbing was started with. The language is not among it: with the wrong one the whole work is for
+/// nothing, so it is chosen for each video.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DubbingChoices {
+    pub kind: Kind,
+    pub original_voice: OriginalVoice,
+    pub adds: Adds,
+    pub burn_subtitles: bool,
+}
+
 /// `None` is what was never chosen.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,6 +51,7 @@ pub struct Settings {
     pub dubbing_voice: Option<String>,
     pub text_size: Option<TextSize>,
     pub motion: Option<Motion>,
+    pub dubbing_choices: Option<DubbingChoices>,
 }
 
 impl Store {
@@ -50,6 +63,7 @@ impl Store {
             dubbing_voice: self.setting("dubbingVoice"),
             text_size: self.setting("textSize"),
             motion: self.setting("motion"),
+            dubbing_choices: self.setting("dubbingChoices"),
         }
     }
 
@@ -71,6 +85,9 @@ impl Store {
         }
         if let Some(motion) = new.motion {
             values.push(("motion", json(serde_json::to_string(&motion))?));
+        }
+        if let Some(choices) = new.dubbing_choices {
+            values.push(("dubbingChoices", json(serde_json::to_string(&choices))?));
         }
         self.with(|db| {
             let change = db.transaction()?;

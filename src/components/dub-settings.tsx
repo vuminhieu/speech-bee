@@ -1,4 +1,5 @@
 import { useId } from "react";
+import { DubNameSets } from "@/components/dub-name-sets";
 import { DubNames } from "@/components/dub-names";
 import { DubResult } from "@/components/dub-result";
 import { SegmentedChoice } from "@/components/segmented-choice";
@@ -27,8 +28,8 @@ const SELECT =
   "border-input focus-visible:border-ring focus-visible:ring-ring/50 bg-popover h-9 w-full min-w-0 rounded-lg border px-2 outline-none focus-visible:ring-3";
 
 interface Props {
-  /** What is spoken in the video. */
-  language: DubbingLanguage;
+  /** What is spoken in the video. Null while that is not chosen yet. */
+  language: DubbingLanguage | null;
   settings: DubbingSettings;
   voices: Voice[];
   /** Gets only what changed. */
@@ -78,7 +79,11 @@ export function DubSettings({ language, settings, voices, onChange }: Props) {
         />
         <p className="text-muted-foreground mt-1.5 text-sm">Lời gốc luôn nhỏ hơn giọng Việt. Nhạc và tiếng động không đổi.</p>
       </div>
-      <DubNames language={language} names={settings.names} onChange={(names) => onChange({ names })} />
+      <div>
+        <DubNames language={language ?? "english"} names={settings.names} onChange={(names) => onChange({ names })} />
+        {/* The names in a set are written for one language. */}
+        {language && <DubNameSets language={language} names={settings.names} notes={settings.notes} onUse={onChange} />}
+      </div>
       <div>
         <Label htmlFor={`${id}-notes`} className="mb-1.5">
           Ghi chú cho máy dịch

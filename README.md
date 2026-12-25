@@ -96,6 +96,7 @@ Bấm nút phát ở mỗi giọng để nghe thử, bấm ngôi sao để đưa
 - Tạo giọng từ một đoạn mẫu dài 3 đến 8 giây, chọn ngay trên sóng âm.
 - Nhận WAV, MP3, M4A, MP4, AAC, FLAC, OGG.
 - Đổi tên mọi giọng; giọng có sẵn trả về tên gốc được. Chỉ giọng bạn tạo mới xóa được.
+- Ứng dụng giữ thêm một bản của mỗi giọng bạn tạo. Nếu cài lại ở thư mục khác hoặc tệp giọng bị hỏng, giọng tự trở lại ở lần mở sau.
 
 > Chỉ tạo giọng khi người có giọng nói đó đã đồng ý. Ứng dụng yêu cầu xác nhận điều này trước khi tạo.
 
@@ -150,6 +151,8 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức (mặc định là **Vừa**), hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
 - Sửa lời từng câu ngay trong ô chữ (Enter để lưu và sang câu sau, Esc để bỏ chữ vừa gõ), nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
+- Làm phim nhiều tập: lưu tên riêng và ghi chú thành một bộ bằng nút **Bộ tên đã lưu**, rồi dùng lại cho tập sau.
+- Video mới bắt đầu với các tùy chọn của lần trước. Tiếng gốc và ô **Dừng để duyệt bản dịch** thì không, để không làm nhầm cả video.
 - Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì bấm **Nghe lại theo bảng tên** trong **Tùy chọn**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
 - Lọc nhanh câu cần xem và câu đã rút gọn cho kịp hình.
 - Sửa lời, đổi giọng hay tùy chọn sau khi đã có video thì hiện nút **Tạo lại video**: AI chỉ đọc lại câu đã sửa, rồi ghi video mới. Mỗi lần được chọn **Lưu thành tệp mới** (bản cũ giữ nguyên) hoặc **Ghi đè bản cũ**.
@@ -321,15 +324,15 @@ Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `mo
 
 | Dữ liệu | Nơi lưu |
 |---|---|
-| Giọng đã tạo | `engines/vieneu/voices/` |
+| Giọng đã tạo | `engines/vieneu/voices/`, thêm một bản trong `speech-bee.db` |
 | Bản đọc | `%LOCALAPPDATA%\vn.speechbee.desktop\`: chữ trong `speech-bee.db`, âm thanh trong `readings\` |
 | Bản chép lời | `speech-bee.db` ở cùng thư mục |
-| Cài đặt, bảng cách đọc, giọng yêu thích, giọng ẩn, tên mới của giọng có sẵn | `speech-bee.db` ở cùng thư mục |
+| Cài đặt, bảng cách đọc, bộ tên, giọng yêu thích, giọng ẩn, tên mới của giọng có sẵn | `speech-bee.db` ở cùng thư mục |
 | Bản lồng tiếng | `%LOCALAPPDATA%\vn.speechbee.desktop\dubbing\`, khoảng 4 GB cho phim 100 phút. Xóa hoặc dọn trong màn **VietSub và Thuyết Minh** hay **Dung lượng** |
 | Bản nháp đang nhập | Bộ nhớ cục bộ của ứng dụng |
 | Âm thanh nghe thử | Thư mục cache, bị xóa ở lần mở sau |
 
-> Khi gỡ cài đặt, ô xóa dữ liệu ứng dụng sẽ xóa cả thư mục `vn.speechbee.desktop`, gồm bản đọc, bản chép lời, bản lồng tiếng và bảng cách đọc. Đừng chọn ô đó nếu còn cần chúng.
+> Khi gỡ cài đặt, ô xóa dữ liệu ứng dụng sẽ xóa cả thư mục `vn.speechbee.desktop`, gồm bản đọc, bản chép lời, bản lồng tiếng, bảng cách đọc, bộ tên và bản giữ thêm của các giọng đã tạo. Đừng chọn ô đó nếu còn cần chúng.
 
 ## Kiểm thử
 

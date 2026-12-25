@@ -3,6 +3,8 @@
 //! Whatever is wrong with the database, the app must start and must not delete anything.
 
 pub mod commands;
+pub mod name_sets;
+mod own_voices;
 pub mod readings;
 pub mod settings;
 pub mod transcripts;
@@ -73,6 +75,19 @@ const STEPS: &[&str] = &[
 ",
     "
     CREATE TABLE voices (id TEXT PRIMARY KEY, name TEXT, favorite INTEGER NOT NULL, hidden INTEGER NOT NULL);
+",
+    "
+    CREATE TABLE own_voices (id TEXT PRIMARY KEY, contents TEXT NOT NULL);
+    CREATE TABLE name_sets (
+        id TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        language TEXT NOT NULL,
+        name TEXT NOT NULL,
+        name_key TEXT NOT NULL,
+        names TEXT NOT NULL,
+        notes TEXT NOT NULL,
+        UNIQUE (language, name_key)
+    );
 ",
 ];
 

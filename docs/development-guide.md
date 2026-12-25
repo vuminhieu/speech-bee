@@ -62,7 +62,7 @@ src-tauri/src/          Phần Rust
 ├── stt.rs              Nhận dạng bằng sherpa-onnx
 ├── vietnote_text/      Dấu câu, viết hoa, chữ số cho VietNote
 ├── pronunciation/      Bảng cách đọc: từ có sẵn, ghép với từ của người dùng, đổi chữ
-├── saved/              Bản đọc, bản chép lời, cách đọc, lựa chọn về giọng và cài đặt trong SQLite; xóa, hoàn tác, sửa kho hỏng
+├── saved/              Bản đọc, bản chép lời, cách đọc, bộ tên, bản giữ thêm của giọng tự tạo, lựa chọn về giọng và cài đặt trong SQLite; xóa, hoàn tác, sửa kho hỏng
 ├── storage.rs          Mỗi thứ chiếm bao nhiêu, cho màn Dung lượng
 ├── updates.rs          Các lệnh của phần Cập nhật
 ├── ai_components/      So, tải, thay engine và mô hình; trả lại bản cũ khi lỗi

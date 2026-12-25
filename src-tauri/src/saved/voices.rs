@@ -63,6 +63,12 @@ impl Store {
 
     /// After the voice itself was deleted.
     pub fn forget_voice(&self, id: &str) -> Result<(), String> {
-        self.with(|db| Ok(db.execute("DELETE FROM voices WHERE id = ?1", [id])?)).map(drop)
+        self.with(|db| {
+            let change = db.transaction()?;
+            change.execute("DELETE FROM voices WHERE id = ?1", [id])?;
+            // Otherwise it would come back at the next start.
+            change.execute("DELETE FROM own_voices WHERE id = ?1", [id])?;
+            Ok(change.commit()?)
+        })
     }
 }

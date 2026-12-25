@@ -52,7 +52,11 @@ pub fn run() -> ExitCode {
             app.manage(saved::Store::open(&app.path().app_local_data_dir()?));
             app.manage(activity::Activity::default());
             app.manage(updates::Updates::default());
-            app.manage(tts::TtsEngine::new(root.clone(), logs.join("tts-engine.log")));
+            let tts = tts::TtsEngine::new(root.clone(), logs.join("tts-engine.log"));
+            // Before the engine starts and while no command runs, so that no voice is being made or deleted.
+            // The app works without it, and the next start tries again.
+            let _ = app.state::<saved::Store>().match_own_voices(&tts.own_voices());
+            app.manage(tts);
             app.manage(commands::SpeechCancels::default());
             app.manage(stt::SttEngine::default());
             let projects = paths::dubbing_projects(handle)?;
@@ -109,6 +113,9 @@ pub fn run() -> ExitCode {
             saved::commands::list_words,
             saved::commands::save_word,
             saved::commands::delete_word,
+            saved::commands::list_name_sets,
+            saved::commands::save_name_set,
+            saved::commands::delete_name_set,
             saved::commands::mark_voice,
             saved::commands::save_settings,
             commands::preview_word,

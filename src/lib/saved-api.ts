@@ -1,6 +1,7 @@
 /** What the app keeps for the user. Rust commands in `src-tauri/src/saved/commands.rs`. */
 import { invoke } from "@tauri-apps/api/core";
 import type { SttModel, Transcript } from "@/lib/api";
+import type { DubbingLanguage, VideoName } from "@/lib/dubbing-api";
 
 /** One text read aloud, without the parts that can be long. */
 export interface SavedReading {
@@ -83,3 +84,18 @@ export const deletingTranscripts: Deleting = {
   restore: (ids) => invoke("restore_transcripts", { ids }),
   purge: (ids) => invoke("purge_transcripts", { ids }),
 };
+
+/** Names and notes kept for several videos. A dubbing gets a copy of them. */
+export interface NameSet {
+  id: string;
+  name: string;
+  language: DubbingLanguage;
+  names: VideoName[];
+  notes: string;
+}
+
+/** These resolve to the sets of all languages. */
+export const listNameSets = () => invoke<NameSet[]>("list_name_sets");
+/** Takes the place of the one with the same name and language. */
+export const saveNameSet = (set: Omit<NameSet, "id">) => invoke<NameSet[]>("save_name_set", { set });
+export const deleteNameSet = (id: string) => invoke<NameSet[]>("delete_name_set", { id });
