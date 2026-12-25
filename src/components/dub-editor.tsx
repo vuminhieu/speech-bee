@@ -218,8 +218,8 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-2 pt-1.5 pb-2">
-                <p className="text-muted-foreground flex min-w-0 items-start gap-1.5 text-[0.8125rem] leading-snug text-balance">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 pb-2">
+                <p className="text-muted-foreground flex min-w-0 grow basis-60 items-start gap-1.5 text-[0.8125rem] leading-snug text-balance">
                   <PencilSimpleIcon className="mt-0.5 size-3.5 shrink-0" />
                   <span title="Shift+Enter: xuống dòng. Esc: bỏ chữ vừa gõ.">Bấm ô chữ để sửa, Enter sang câu sau</span>
                 </p>

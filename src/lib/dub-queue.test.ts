@@ -21,6 +21,7 @@ test("every video says what happens with it", () => {
   assert.equal(says("b").text, "Đang dịch, 41%");
   // The progress of the one before must not be shown for this one.
   assert.equal(says("b", { id: "a", step: "translate", share: 0.9 }).text, "Đang chuẩn bị…");
+  assert.equal(itemState(all.items[1], { current: "b", active: false }, null).text, "Đang dừng…");
   assert.match(itemState(all.items[0], { current: "a", active: true }, { id: "a", step: null, share: 0.5 }).text, /đọc sẵn 50%/);
 });
 

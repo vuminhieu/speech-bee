@@ -36,14 +36,14 @@ export function DubQueuePanel({ state, disabled, onOpen }: Props) {
             Bỏ video đã xong khỏi hàng
           </Button>
         )}
-        {active && (left || current !== null) ? (
+        {active && left ? (
           <Button variant="outline" size="sm" onClick={state.pause}>
             <PauseIcon weight="fill" /> Tạm dừng
           </Button>
         ) : (
           left && (
-            <Button size="sm" onClick={state.start}>
-              <PlayIcon weight="fill" /> Chạy tiếp
+            <Button size="sm" disabled={current !== null} onClick={state.start}>
+              {current !== null ? <SpinnerIcon className="animate-spin" /> : <PlayIcon weight="fill" />} {current !== null ? "Đang dừng…" : "Chạy tiếp"}
             </Button>
           )
         )}
