@@ -3,7 +3,8 @@ use crate::dubbing::{
     fit::{Placed, FASTEST},
     project::{Kind, Line},
 };
-use std::{cell::RefCell, collections::HashSet, path::PathBuf};
+use crate::pronunciation::{table, SavedWord, Word};
+use std::{cell::RefCell, path::PathBuf};
 use tauri::async_runtime::block_on;
 
 /// Reads 0.3 seconds for each word, with silence at both ends like the real engine.
@@ -56,6 +57,7 @@ struct Setup {
     project: Project,
     reader: FakeReader,
     translator: Answers,
+    words: Words,
 }
 
 impl Setup {
@@ -64,11 +66,11 @@ impl Setup {
         let mut project = Project::new("film.mp4".into(), Kind::Film, "voice".into());
         project.lines = lines.iter().map(|&(start, en, vi)| Line { vi: vi.into(), ..Line::new(start, start + 1.0, en.into()) }).collect();
         let folder = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
-        Self { folder, project, reader: FakeReader::default(), translator: Answers(RefCell::new(answers.to_vec()), RefCell::default()) }
+        Self { folder, project, reader: FakeReader::default(), translator: Answers(RefCell::new(answers.to_vec()), RefCell::default()), words: Words::default() }
     }
 
     fn run(&mut self) -> Result<(), String> {
-        let reading = ReadLines { reader: &self.reader, translator: &self.translator, folder: &self.folder, job: &Job::default() };
+        let reading = ReadLines { reader: &self.reader, translator: &self.translator, words: &self.words, folder: &self.folder, job: &Job::default() };
         block_on(reading.run(&mut self.project, 60.0, |_| Ok(()), |_| {}))
     }
 
@@ -214,7 +216,7 @@ fn a_failed_question_for_a_shorter_wording_is_asked_once_more() {
     }
     let run = |failures: usize| {
         let mut setup = Setup::new(&[(0.0, "A long line.", LONG), (2.0, "Next.", "tiếp")], &[]);
-        let reading = ReadLines { reader: &setup.reader, translator: &Unsteady(RefCell::new(0), failures), folder: &setup.folder, job: &Job::default() };
+        let reading = ReadLines { reader: &setup.reader, translator: &Unsteady(RefCell::new(0), failures), words: &setup.words, folder: &setup.folder, job: &Job::default() };
         let done = block_on(reading.run(&mut setup.project, 60.0, |_| Ok(()), |_| {}));
         done.map(|()| setup.spoken(0).to_owned())
     };
@@ -224,16 +226,74 @@ fn a_failed_question_for_a_shorter_wording_is_asked_once_more() {
 
 #[test]
 fn subtitles_keep_the_written_form() {
-    let mut setup = Setup::new(&[(0.0, "OpenAI said so.", "OpenAI nói vậy")], &[]);
+    let mut setup = Setup::new(&[(0.0, "It costs one USD.", "giá một USD")], &[]);
     setup.run().unwrap();
-    assert_eq!(setup.asked(), ["âu pần êi ai nói vậy"]);
-    assert_eq!(setup.spoken(0), "OpenAI nói vậy");
+    assert_eq!(setup.asked(), ["giá một đô la Mỹ"]);
+    assert_eq!(setup.spoken(0), "giá một USD");
+}
+
+/// The words of the app, and one of the user.
+fn with_word(written: &str, spoken: &str) -> Words {
+    let word = Word { id: "1".into(), written: written.into(), spoken: spoken.into(), english: false, enabled: true, built_in: false, changed: false };
+    Words::new(&table(vec![SavedWord { word, built_in: None }]))
 }
 
 #[test]
-fn only_whole_words_are_pronounced_differently() {
-    assert_eq!(pronunciation::spoken_form("USD, GPT-4o và GPT-4."), "đô la Mỹ, <en>GPT four O</en> và GPT 4.");
-    assert_eq!(pronunciation::spoken_form("USDA APIs usd"), "USDA APIs usd");
+fn only_lines_with_a_changed_word_are_read_again() {
+    let mut setup = Setup::new(&[(0.0, "Zalo.", "Zalo đây"), (5.0, "Two.", "hai"), (10.0, "???", "Zalo")], &[]);
+    setup.project.lines[2].skip = true;
+    setup.run().unwrap();
+    assert_eq!(setup.asked().len(), 2);
+    setup.words = with_word("Zalo", "da lô");
+    setup.run().unwrap();
+    assert_eq!(setup.asked(), ["da lô đây"]);
+    assert_eq!((setup.spoken(0), &*setup.project.lines[0].vi), ("Zalo đây", "Zalo đây"));
+}
+
+#[test]
+fn a_finished_reading_knows_whether_its_words_changed() {
+    let mut setup = Setup::new(&[(0.0, "Zalo.", "Zalo đây"), (5.0, "Grab.", "Grab")], &[]);
+    setup.project.lines[1].skip = true;
+    setup.run().unwrap();
+    let old = |setup: &Setup, words: &Words| reads_other_words(&setup.folder, &setup.project, words);
+    let new = with_word("Zalo", "da lô");
+    // Not finished: it will be read by the new words anyway.
+    assert!(!old(&setup, &new));
+    setup.project.finish(Step::Read);
+    assert!(!old(&setup, &Words::default()) && old(&setup, &new));
+    // Neither words that are not said, nor lines with the original voice.
+    assert!(!old(&setup, &with_word("Grab", "gờ ráp")) && !old(&setup, &with_word("zalo", "x")));
+    setup.words = with_word("Zalo", "da lô");
+    setup.run().unwrap();
+    assert!(!old(&setup, &new));
+    // Taken back: the first reading is still on the disk, but not in the voice of the video.
+    assert!(old(&setup, &Words::default()));
+    setup.words = Words::default();
+    setup.run().unwrap();
+    assert!(!old(&setup, &Words::default()) && old(&setup, &new));
+    // Trimming removes neither the readings nor the voice.
+    setup.project.trimmed = true;
+    assert!(old(&setup, &new));
+    // Dubbings from before the app remembered it.
+    fs::remove_file(setup.folder.join(VOICE_READINGS)).unwrap();
+    assert!(!old(&setup, &Words::default()) && old(&setup, &with_word("đây", "x")));
+}
+
+#[test]
+fn looking_for_changed_words_is_quick() {
+    let lines: Vec<_> = (0..2000).map(|i| (f64::from(i), "One.", "một câu dài vừa phải của phim có OpenAI")).collect();
+    let mut setup = Setup::new(&lines, &[]);
+    setup.project.lines.iter_mut().enumerate().for_each(|(i, line)| {
+        (line.spoken, line.placed) = (Some(format!("{} {i}", line.vi)), Some(Placed { at: 0.0, until: 1.0, speed: 1.0 }));
+    });
+    setup.project.finish(Step::Read);
+    fs::create_dir_all(setup.folder.join(READINGS)).unwrap();
+    for line in &setup.project.lines {
+        fs::write(reading_file(&setup.folder, "voice", &setup.words.spoken_form(line.spoken.as_ref().unwrap())), "").unwrap();
+    }
+    let started = std::time::Instant::now();
+    assert!(!reads_other_words(&setup.folder, &setup.project, &setup.words));
+    println!("2000 lines: {:?}", started.elapsed());
 }
 
 #[test]

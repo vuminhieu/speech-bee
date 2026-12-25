@@ -40,15 +40,17 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 ```text
 src/                    Giao diện React
 ├── styles/theme.css    Màu, font, bo góc: đổi giao diện ở đây
-├── screens/            Bảy màn hình: speak, transcribe, download, dub, voices, storage, updates
+├── screens/            Bảy màn hình: speak, transcribe, download, dub, voices, storage, settings
 ├── components/         Trang giấy nhập văn bản, bảng tổ ong, sóng âm, các bản đã đọc, form tạo giọng
 ├── components/ui/      Component shadcn/ui, sửa trực tiếp được
-├── hooks/              Danh sách giọng, đọc và hủy, bản nháp, kéo thả tệp, nghe thử, sáng/tối
+├── hooks/              Danh sách giọng, đọc và hủy, bản nháp, kéo thả tệp, nghe thử, cài đặt
 ├── lib/playback.ts     Mỗi lúc chỉ phát một âm thanh
 ├── lib/dub-state.ts    Chữ và nút theo trạng thái bản lồng tiếng; có test
 ├── lib/storage-items.ts  Lọc, sắp, chọn trên màn Dung lượng; có test
+├── lib/settings.ts     Lựa chọn lúc mở app, chuyển lựa chọn của bản cũ; có test
+├── lib/word-list.ts    Tìm trong bảng cách đọc; có test
 ├── lib/dub-lines.ts    Câu cần xem, tìm và thay; có test
-└── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, tải video ở download-api.ts, dữ liệu đã lưu ở saved-api.ts
+└── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, tải video ở download-api.ts, dữ liệu đã lưu ở saved-api.ts, cài đặt ở settings-api.ts
 src-tauri/src/          Phần Rust
 ├── commands.rs         Các lệnh giao diện gọi được
 ├── tts.rs              Mở, gọi và tắt engine VieNeu
@@ -57,9 +59,10 @@ src-tauri/src/          Phần Rust
 ├── document/           Lấy chữ từ .docx, .doc, .txt; đổi phông TCVN3 sang Unicode
 ├── stt.rs              Nhận dạng bằng sherpa-onnx
 ├── vietnote_text/      Dấu câu, viết hoa, chữ số cho VietNote
-├── saved/              Bản đọc và bản chép lời trong SQLite; xóa, hoàn tác, sửa kho hỏng
+├── pronunciation/      Bảng cách đọc: từ có sẵn, ghép với từ của người dùng, đổi chữ
+├── saved/              Bản đọc, bản chép lời, cách đọc và cài đặt trong SQLite; xóa, hoàn tác, sửa kho hỏng
 ├── storage.rs          Mỗi thứ chiếm bao nhiêu, cho màn Dung lượng
-├── updates.rs          Các lệnh của màn Cập nhật
+├── updates.rs          Các lệnh của phần Cập nhật
 ├── ai_components/      So, tải, thay engine và mô hình; trả lại bản cũ khi lỗi
 ├── sidecar.rs          Mở, chờ và tắt chương trình chạy kèm; chúng tự tắt theo app
 ├── ffmpeg.rs           Xem video, lấy tiếng, đổi tốc độ
@@ -72,7 +75,7 @@ src-tauri/src/          Phần Rust
 │   ├── transcribe.rs, sentences.rs   Chép lời tiếng Anh, gom thành câu
 │   ├── names.rs        Sửa tên riêng máy nghe sai, trước khi dịch
 │   ├── translate.rs, translate_prompt.rs, llama_server.rs   Dịch
-│   ├── read_lines.rs, fit.rs, pronunciation.*   Đọc và khớp thời gian
+│   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
 │   ├── remove_voice.rs, stft.rs   Tách lời, ở tiến trình riêng
 │   ├── mix.rs, sound.rs, subtitles.rs, write_video.rs   Trộn, phụ đề, ghi tệp
 ├── downloads/          Tải video từ YouTube và X
@@ -102,6 +105,12 @@ src-tauri/src/          Phần Rust
   - Kho hỏng được đổi tên thành `speech-bee.damaged-…` rồi tạo kho mới. Không mở được vì lý do khác thì app vẫn chạy, chỉ không lưu.
   - Xóa là ghi `deleted_at`. Tệp chỉ mất khi thông báo Hoàn tác đóng hoặc ở lần mở sau, và chỉ với dòng còn dấu đó.
   - Đừng viết mã dọn "WAV không có dòng": sau khi thay kho hỏng, đó là toàn bộ âm thanh của người dùng.
+- **Cách đọc từng từ** nằm ở `pronunciation/`, dùng cho cả Đọc văn bản và Lồng tiếng.
+  - Từ có sẵn ở `built_in.json`; SQLite chỉ giữ từ người dùng thêm và chỗ họ sửa hoặc tắt, theo `id` của từ có sẵn. Đừng đổi `id` đã phát hành.
+  - Trước khi thêm từ, xem phiên âm bằng `vieneu.exe g2p -t "…"`, thử cả trong câu: "AI" đứng riêng đọc khác khi ở trong câu.
+  - Chỉ đổi chữ gửi cho engine. Đổi sau khi cắt văn bản, vì `text_chunks` cắt ở khoảng trắng và có thể cắt đôi `<en>…</en>`.
+  - Tên tệp trong `readings/` của bản lồng tiếng tính theo chữ đã đổi. `voice-readings.txt` ghi những tệp thật sự nằm trong `voice.wav`; `reads_other_words` so với nó để biết giọng còn theo cách cũ. Chỉ xem tệp có trên đĩa thì không đủ: đổi rồi đổi về như cũ, tệp cũ vẫn còn đó.
+- **Cài đặt** được đưa vào trang bằng `initialization_script` trước khi vẽ, để không nháy sai nền.
 - **Giọng nhân bản** lưu ở `engines/vieneu/voices/`. Engine không có lệnh đổi tên, nên app sửa trường `name` trong tệp JSON và chép nguyên văn phần còn lại; engine đọc lại tệp mỗi lần liệt kê.
 - **Lồng tiếng** chạy sáu bước: chép lời, dịch, đọc, tách lời, trộn tiếng, ghi video. Tiếng đã trộn (`dubbed.wav`) là tiếng nghe thử trong app và cũng là tiếng được ghi vào video. Bước đã xong được ghi trong `project.json`, nên tắt app rồi vẫn làm tiếp.
   - `run_dubbing` với `write: true` (lần đầu và "Làm tiếp") chạy tới khi có tệp cạnh video gốc, chọn tên còn trống. Sau khi sửa lời, "Cập nhật giọng" dùng `write: false` nên chỉ làm tiếng; người dùng tự xuất lại.

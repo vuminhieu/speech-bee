@@ -66,6 +66,8 @@ export interface Dubbing extends DubbingSettings {
   picture: string | null;
   /** Size of the exported video at `output`. Null before the export and when the file is gone. */
   outputBytes: number | null;
+  /** Some lines were read before the user changed how their words are read. */
+  outdatedWords: boolean;
 }
 
 /** What is known of a video before it is dubbed. */
@@ -144,6 +146,9 @@ function progressChannel(onProgress: OnProgress) {
   channel.onmessage = onProgress;
   return channel;
 }
+
+/** The next run reads the lines again whose words are read differently now. */
+export const readDubbingAgain = (id: string) => invoke<Dubbing>("read_dubbing_again", { id });
 
 export const fileUrl = (path: string) => convertFileSrc(path);
 export const soundUrl = ({ path, version }: { path: string; version: number }) => `${convertFileSrc(path)}?v=${version}`;

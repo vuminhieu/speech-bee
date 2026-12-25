@@ -1,6 +1,6 @@
 # Nội dung các bản phát hành
 
-Người dùng đọc mục của phiên bản mới trong màn **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
+Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
 ## 0.2.0
 

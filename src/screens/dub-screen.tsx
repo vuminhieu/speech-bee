@@ -23,7 +23,7 @@ interface Props {
   given: string | null;
   /** The given video is shown now. */
   onTaken: () => void;
-  /** Another number whenever dubbings may have been deleted on another screen. */
+  /** Another number whenever another screen may have deleted dubbings or changed how words are read. */
   changes: number;
 }
 

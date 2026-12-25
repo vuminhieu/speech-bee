@@ -1,0 +1,52 @@
+//! Choices from the settings screen.
+
+use super::Store;
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Theme {
+    Light,
+    Dark,
+    /// Whatever Windows uses.
+    System,
+}
+
+/// `None` is what was never chosen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub theme: Option<Theme>,
+    pub auto_update_check: Option<bool>,
+}
+
+impl Store {
+    /// What cannot be read counts as never chosen.
+    pub fn settings(&self) -> Settings {
+        Settings { theme: self.setting("theme"), auto_update_check: self.setting("autoUpdateCheck") }
+    }
+
+    /// Leaves alone what is `None`.
+    pub fn save_settings(&self, new: Settings) -> Result<(), String> {
+        let json = |value: Result<String, serde_json::Error>| value.map_err(|e| e.to_string());
+        let mut values = Vec::new();
+        if let Some(theme) = new.theme {
+            values.push(("theme", json(serde_json::to_string(&theme))?));
+        }
+        if let Some(on) = new.auto_update_check {
+            values.push(("autoUpdateCheck", json(serde_json::to_string(&on))?));
+        }
+        self.with(|db| {
+            let change = db.transaction()?;
+            for (key, value) in &values {
+                change.execute("INSERT INTO settings (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2", [*key, value])?;
+            }
+            Ok(change.commit()?)
+        })
+    }
+
+    fn setting<T: DeserializeOwned>(&self, key: &str) -> Option<T> {
+        let value: String = self.with(|db| Ok(db.query_row("SELECT value FROM settings WHERE key = ?1", [key], |row| row.get(0))?)).ok()?;
+        serde_json::from_str(&value).ok()
+    }
+}

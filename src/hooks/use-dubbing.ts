@@ -19,6 +19,7 @@ import {
   missingDubbingTools,
   moveDubbingVideo,
   openDubbing,
+  readDubbingAgain,
   renameDubbing,
   runDubbing,
   trimDubbing,
@@ -159,6 +160,12 @@ export function useDubbing() {
     run,
     /** Only the sound, to listen to changes before the video is written again. */
     makeSound: (id: string) => work((onProgress) => runDubbing(id, false, onProgress), id, SOUND),
+    /** Only the lines whose words are read differently now. */
+    readAgain: (id: string) =>
+      work(async (onProgress) => {
+        await readDubbingAgain(id);
+        return stopped.current ? null : runDubbing(id, false, onProgress);
+      }, id, SOUND),
     /** Only the lines whose English was corrected. */
     translateMissing: (id: string) => work((onProgress) => runDubbing(id, false, onProgress), id, TRANSLATION),
     /** Goes on to the video. One that was exported before only gets its new sound, and the user exports it again. */
@@ -228,7 +235,7 @@ export function useDubbing() {
       }
       await reload();
     },
-    /** After something was deleted on another screen. */
+    /** After something was deleted, or a word is read differently, on another screen. */
     refresh,
     changeLines: useCallback(
       (id: string, changesFor: (lines: DubLine[]) => LineChange[]) => update(() => changeDubbingLines(id, changesFor(newest.current?.lines ?? [])), true),

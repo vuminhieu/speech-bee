@@ -17,6 +17,7 @@ use super::{
 use crate::{
     ffmpeg::{Ffmpeg, Video},
     paths::DataRoot,
+    pronunciation::Words,
     tts::TtsEngine,
 };
 use std::{
@@ -113,17 +114,18 @@ impl Studio {
     }
 
     /// Does what is left up to and including `last`, but reads nothing before the translation is approved. Blocks for a long time, so call it on a thread of its own.
-    /// `on_saved` gets the project whenever some lines more are done.
+    /// `words` are how the voice is told to read them. `on_saved` gets the project whenever some lines more are done.
     pub fn work(
         &self,
         project: &mut Project,
         last: Step,
         tts: &TtsEngine,
+        words: &Words,
         job: &Job,
         on_progress: impl Fn(Step, f64),
         on_saved: impl Fn(&Project),
     ) -> Result<(), String> {
-        let worked = self.steps(project, project.last_allowed(last), tts, job, on_progress, on_saved);
+        let worked = self.steps(project, project.last_allowed(last), tts, words, job, on_progress, on_saved);
         // It fills most of the graphics card.
         block_on(self.translator.stop());
         worked
@@ -134,6 +136,7 @@ impl Studio {
         project: &mut Project,
         last: Step,
         tts: &TtsEngine,
+        words: &Words,
         job: &Job,
         on_progress: impl Fn(Step, f64),
         on_saved: impl Fn(&Project),
@@ -158,7 +161,7 @@ impl Studio {
                     let voice = project.voice.clone();
                     let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, voice: &voice, job };
                     let folder = self.projects.join(&project.id);
-                    let reading = ReadLines { reader: &reader, translator: &self.translator, folder: &folder, job };
+                    let reading = ReadLines { reader: &reader, translator: &self.translator, words, folder: &folder, job };
                     block_on(reading.run(project, video.seconds, save, on_share))?;
                 }
                 Step::RemoveVoice => {

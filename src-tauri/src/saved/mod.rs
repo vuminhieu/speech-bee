@@ -4,7 +4,9 @@
 
 pub mod commands;
 pub mod readings;
+pub mod settings;
 pub mod transcripts;
+pub mod words;
 
 use crate::storage::{StorageItem, StoredKind};
 use rusqlite::{params, Connection, ErrorCode, TransactionBehavior};
@@ -55,6 +57,18 @@ const STEPS: &[&str] = &[
     "
     ALTER TABLE readings ADD COLUMN name TEXT;
     ALTER TABLE transcripts ADD COLUMN name TEXT;
+",
+    "
+    CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE words (
+        id TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        built_in TEXT UNIQUE,
+        written TEXT NOT NULL,
+        spoken TEXT NOT NULL,
+        english INTEGER NOT NULL,
+        enabled INTEGER NOT NULL
+    );
 ",
 ];
 

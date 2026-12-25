@@ -59,6 +59,13 @@ impl Project {
         Ok(())
     }
 
+    /// Lines whose sound is still right are not really read again. A finished video keeps its file.
+    pub fn read_again(&mut self) -> Result<(), String> {
+        self.check_approved()?;
+        self.undo(&[Step::Read, Step::Mix, Step::Write]);
+        Ok(())
+    }
+
     /// `translate_again` keeps only the lines the user wrote or left out. The new translation has to be approved.
     pub fn change_settings(&mut self, settings: Settings, translate_again: bool) {
         if self.voice != settings.voice {
@@ -94,6 +101,17 @@ mod tests {
 
     fn settings(project: &Project) -> Settings {
         Settings { kind: project.kind, notes: project.notes.clone(), names: project.names.clone(), voice: project.voice.clone(), original_voice: project.original_voice }
+    }
+
+    #[test]
+    fn reading_again_keeps_the_words_and_the_earlier_video() {
+        let mut project = finished_project();
+        project.output = Some("film (tiếng Việt).mp4".into());
+        project.read_again().unwrap();
+        assert_eq!(project.next_step(), Some(Step::Read));
+        assert!(project.lines[0].spoken.as_deref() == Some("ngắn") && project.output.is_some());
+        project.approved = false;
+        assert!(project.read_again().is_err());
     }
 
     #[test]

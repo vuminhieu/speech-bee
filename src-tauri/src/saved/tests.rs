@@ -1,6 +1,11 @@
-use super::{readings::NewReading, *};
+use super::{
+    readings::NewReading,
+    settings::{Settings, Theme},
+    *,
+};
 use crate::{
     commands::clip_in,
+    pronunciation::WordInput,
     stt::{Segment, SttModel, Transcript},
 };
 use std::time::Instant;
@@ -437,4 +442,78 @@ fn corrected_lines_are_kept_with_their_times() {
     assert_eq!(lines, [(0.0, 2.1, "Xin chào".to_owned()), (2.5, 4.6, String::new())]);
     assert_eq!(store.transcripts(9).transcripts.iter().find(|t| t.id == id).unwrap().excerpt, "Xin chào");
     assert_eq!(store.transcript(&other).unwrap().transcript.segments[0].text, "khác");
+}
+
+fn typed(id: Option<&str>, written: &str, spoken: &str) -> WordInput {
+    WordInput { id: id.map(Into::into), written: written.into(), spoken: spoken.into(), english: false, enabled: true }
+}
+
+#[test]
+fn every_older_database_gets_words_and_settings() {
+    for steps in 1..STEPS.len() {
+        let temp = Temp::new();
+        let old = connect(&temp.database(), Duration::from_secs(1), &STEPS[..steps]).ok().unwrap();
+        let columns = "id, created_at, text, text_hash, excerpt, voice_id, voice_name, speed, seconds, elapsed_seconds, bytes, peaks";
+        old.execute(&format!("INSERT INTO readings ({columns}) VALUES ('1', 5, 'chữ', 'h', 'chữ', 'v', 'V', 1.0, 2.0, 3.0, 4, '[]')"), []).unwrap();
+        drop(old);
+        let store = temp.open();
+        store.save_word(typed(None, "Zalo", "da lô")).unwrap();
+        assert_eq!((store.readings(200).total, store.word_list().notice, store.words().spoken_form("Zalo")), (1, None, "da lô".into()));
+    }
+}
+
+#[test]
+fn words_survive_a_restart_and_can_be_changed() {
+    let temp = Temp::new();
+    temp.open().save_word(typed(None, "Zalo", "da lô")).unwrap();
+    let store = temp.open();
+    let id = store.word_list().words[0].id.clone();
+    store.save_word(typed(Some(&id), "Zalo, zalo", "za lô")).unwrap();
+    assert_eq!(store.words().spoken_form("Zalo zalo"), "za lô za lô");
+    store.save_word(WordInput { enabled: false, ..typed(Some(&id), "Zalo", "za lô") }).unwrap();
+    assert_eq!(store.words().spoken_form("Zalo"), "Zalo");
+    assert!(store.save_word(typed(None, "Zalo", "x")).unwrap_err().contains("đã có"));
+    store.delete_word(&id).unwrap();
+    assert!(store.word_list().words.iter().all(|word| word.built_in));
+    assert!(store.save_word(typed(Some(&id), "Zalo", "x")).unwrap_err().contains("Không tìm thấy"));
+}
+
+#[test]
+fn words_of_the_app_can_be_changed_and_brought_back() {
+    let temp = Temp::new();
+    let store = temp.open();
+    let usual = store.words().spoken_form("OpenAI");
+    store.save_word(typed(Some("OpenAI"), "another spelling", "Open Ây Ai")).unwrap();
+    store.save_word(typed(Some("OpenAI"), "", "Open Ây Ai nhé")).unwrap();
+    let store = temp.open();
+    assert_eq!(store.words().spoken_form("OpenAI another spelling"), "Open Ây Ai nhé another spelling");
+    store.delete_word("OpenAI").unwrap();
+    assert_eq!(store.words().spoken_form("OpenAI"), usual);
+    // Typing the usual reading again is no change.
+    store.save_word(typed(Some("OpenAI"), "", "x")).unwrap();
+    store.save_word(typed(Some("OpenAI"), "", &usual)).unwrap();
+    assert!(store.word_list().words.iter().all(|word| !word.changed));
+}
+
+#[test]
+fn without_a_database_the_words_of_the_app_still_work() {
+    let temp = Temp::new();
+    fs::create_dir(temp.database()).unwrap();
+    let store = temp.open();
+    assert_eq!(store.words().spoken_form("USD"), "đô la Mỹ");
+    assert!(store.word_list().notice.is_some() && store.save_word(typed(None, "Zalo", "da lô")).is_err());
+    assert!(store.settings() == Settings::default() && store.save_settings(Settings { theme: Some(Theme::Dark), ..Settings::default() }).is_err());
+}
+
+#[test]
+fn settings_are_kept_one_by_one() {
+    let temp = Temp::new();
+    assert_eq!(temp.open().settings(), Settings::default());
+    temp.open().save_settings(Settings { theme: Some(Theme::System), auto_update_check: None }).unwrap();
+    temp.open().save_settings(Settings { theme: None, auto_update_check: Some(false) }).unwrap();
+    let store = temp.open();
+    assert_eq!(store.settings(), Settings { theme: Some(Theme::System), auto_update_check: Some(false) });
+    assert_eq!(serde_json::to_string(&store.settings()).unwrap(), r#"{"theme":"system","autoUpdateCheck":false}"#);
+    store.with(|db| Ok(db.execute("UPDATE settings SET value = '\"purple\"' WHERE key = 'theme'", [])?)).unwrap();
+    assert_eq!(store.settings(), Settings { theme: None, auto_update_check: Some(false) });
 }

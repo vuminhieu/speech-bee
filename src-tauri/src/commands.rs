@@ -5,6 +5,7 @@ use crate::{
     audio,
     document::{self, Document},
     paths::{audio_cache, DataRoot},
+    pronunciation::{checked_spoken, marked, Words},
     saved::{
         checked_name,
         readings::{NewReading, Reading},
@@ -13,7 +14,7 @@ use crate::{
     },
     speech::{self, SpeechProgress},
     stt::{SttEngine, SttModel},
-    text_chunks,
+    text_chunks::{self, Chunk},
     tts::{TtsEngine, Voice, VoiceList},
 };
 use serde::Serialize;
@@ -101,7 +102,7 @@ pub async fn synthesize(
     if text.trim().chars().count() > MAX_SPEECH_CHARS {
         return Err("Văn bản quá dài để đọc một lần. Hãy chọn một phần rồi đọc.".into());
     }
-    let chunks = text_chunks::split(&text);
+    let chunks = parts_to_read(&text, &words_now(&app).await?);
     if chunks.is_empty() {
         return Err("Văn bản không có chữ nào để đọc.".into());
     }
@@ -132,6 +133,35 @@ pub async fn synthesize(
         peaks: clip.peaks.clone(),
     });
     blocking(move || Ok(Some(finish_speech(&app.state::<Store>(), clip, elapsed_seconds, new)))).await
+}
+
+/// Words are replaced after the text was cut: a cut goes through spaces, also those between the marks of English words.
+fn parts_to_read(text: &str, words: &Words) -> Vec<Chunk> {
+    let spoken = |chunk: Chunk| Chunk { text: words.spoken_form(&chunk.text), ..chunk };
+    text_chunks::split(text).into_iter().map(spoken).collect()
+}
+
+/// How words are to be read, as the user has it at this moment.
+pub async fn words_now(app: &AppHandle) -> Result<Words, String> {
+    let app = app.clone();
+    blocking(move || Ok(app.state::<Store>().words())).await
+}
+
+/// Reads one word in a sentence, because some are read differently alone. The table is left out: this is for comparing
+/// a new way to read a word with the word as it is.
+#[tauri::command]
+pub async fn preview_word(app: AppHandle, activity: State<'_, Activity>, tts: State<'_, TtsEngine>, voice: String, text: String, english: bool) -> Result<Clip, String> {
+    let _busy = activity.begin().await;
+    let sentence = format!("Tôi đang nói về {} với bạn.", marked(&checked_spoken(&text)?, english));
+    let wav = tts.speak(&sentence, &voice, 1.0).await?;
+    let path = new_cache_file(&app)?;
+    blocking(move || keep_clip(path, &wav)).await
+}
+
+pub fn keep_clip(path: PathBuf, wav: &[u8]) -> Result<Clip, String> {
+    fs::write(&path, wav).map_err(|e| format!("Không lưu được âm thanh: {e}"))?;
+    let audio = audio::decode(&path)?;
+    Ok(Clip { seconds: audio.seconds(), peaks: speech::shrink(&audio.samples), path })
 }
 
 fn finish_speech(store: &Store, mut clip: Clip, elapsed_seconds: f64, save: Option<NewReading>) -> Speech {
@@ -304,6 +334,21 @@ pub fn explore(file: &Path, option: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_texts_are_cut_before_words_are_replaced() {
+        let words = Words::default();
+        // Every place a cut could fall on has one of the words with spaces in its reading.
+        let text = "GPT-4o ".repeat(400);
+        let parts = parts_to_read(&text, &words);
+        assert!(parts.len() > 1);
+        for part in &parts {
+            assert_eq!(part.text.matches("<en>").count(), part.text.matches("</en>").count());
+            assert!(part.text.starts_with("<en>GPT four O</en>") && part.text.ends_with("</en>"), "{}", part.text);
+        }
+        assert_eq!(parts.iter().map(|part| part.text.matches("four").count()).sum::<usize>(), 400);
+        assert_eq!(parts_to_read("Tôi dùng USD.", &words)[0].text, "Tôi dùng đô la Mỹ.");
+    }
 
     #[test]
     fn voice_samples_are_not_saved() {

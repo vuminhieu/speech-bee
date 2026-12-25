@@ -63,7 +63,7 @@ fn a_video_without_a_chosen_place_is_put_next_to_the_original() {
         fs::copy(&sound, projects.join(&project.id).join(DUBBED)).unwrap();
         project
     };
-    let work = |project: &mut Project, last| studio.work(project, last, &tts, &Job::default(), |_, _| {}, |_| {});
+    let work = |project: &mut Project, last| studio.work(project, last, &tts, &Words::default(), &Job::default(), |_, _| {}, |_| {});
     let there = setup.folder.join("a (tiếng Việt).mp4");
     fs::write(&there, "of the user").unwrap();
 
@@ -96,7 +96,7 @@ fn the_work_waits_for_the_approval() {
     [Step::Listen, Step::Translate].into_iter().for_each(|step| project.finish(step));
     project.save(&projects).unwrap();
     let seen = RefCell::new(Vec::new());
-    let work = |project: &mut Project| studio.work(project, Step::Write, &tts, &Job::default(), |step, _| seen.borrow_mut().push(step), |_| {});
+    let work = |project: &mut Project| studio.work(project, Step::Write, &tts, &Words::default(), &Job::default(), |step, _| seen.borrow_mut().push(step), |_| {});
 
     work(&mut project).unwrap();
     assert!(project.waits_for_review() && seen.borrow().is_empty() && project.output.is_none());
@@ -188,7 +188,7 @@ fn real_video() {
     let studio = Studio::new(root, projects.clone(), &projects, program);
     let (step, started) = (Cell::new(None), Cell::new(Instant::now()));
     let least_memory = Cell::new(f64::MAX);
-    let worked = studio.work(&mut project, last, &tts, &Job::default(), |now, share| {
+    let worked = studio.work(&mut project, last, &tts, &Words::default(), &Job::default(), |now, share| {
         if step.get() != Some(now) {
             step.set(Some(now));
             started.set(Instant::now());
@@ -254,7 +254,7 @@ fn a_trimmed_dubbing_is_exported_again_without_the_engine() {
     let tts = TtsEngine::new(DataRoot::at(&setup.folder), setup.folder.join("tts.log"));
     let work = |project: &mut Project, last| {
         undo_missing(&library.projects.join(&project.id), project);
-        studio.work(project, last, &tts, &Job::default(), |_, _| {}, |_| {})
+        studio.work(project, last, &tts, &Words::default(), &Job::default(), |_, _| {}, |_| {})
     };
 
     let mut project = Project::new(video, Kind::Film, "voice".into());
