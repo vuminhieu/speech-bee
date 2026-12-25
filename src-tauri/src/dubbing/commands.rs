@@ -282,7 +282,7 @@ pub async fn run_dubbing(
     on_progress: Channel<DubbingProgress>,
 ) -> Result<Option<Dubbing>, String> {
     // Before any waiting, so that it can be cancelled from the start.
-    let running = library.begin()?;
+    let running = library.begin(&id)?;
     let job = Arc::clone(&running.job);
     let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
     blocking(move || {
@@ -307,7 +307,7 @@ pub async fn export_dubbing(
     burn_subtitles: bool,
     on_progress: Channel<DubbingProgress>,
 ) -> Result<Option<Dubbing>, String> {
-    let running = library.begin()?;
+    let running = library.begin(&id)?;
     let job = Arc::clone(&running.job);
     let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
     blocking(move || {
@@ -353,7 +353,7 @@ pub async fn remake_dubbing(
     replace: bool,
     on_progress: Channel<DubbingProgress>,
 ) -> Result<Option<Dubbing>, String> {
-    let running = library.begin()?;
+    let running = library.begin(&id)?;
     let job = Arc::clone(&running.job);
     let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
     blocking(move || {

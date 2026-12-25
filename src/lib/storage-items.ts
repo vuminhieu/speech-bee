@@ -18,8 +18,8 @@ export type StorageOrder = "largest" | "oldest";
 
 export const keyOf = (item: Pick<StorageItem, "kind" | "id">) => `${item.kind}:${item.id}`;
 
-/** While one video is being dubbed no dubbing can be deleted. */
-export const isLocked = (item: StorageItem, dubbing: boolean) => dubbing && item.kind === "dubbing";
+/** The dubbing that is being worked on cannot be deleted. `running` is its id, or null when nothing runs. */
+export const isLocked = (item: StorageItem, running: string | null) => item.kind === "dubbing" && item.id === running;
 
 export function listed(items: StorageItem[], filter: StorageFilter, order: StorageOrder): StorageItem[] {
   const compare = order === "largest" ? (a: StorageItem, b: StorageItem) => b.bytes - a.bytes : (a: StorageItem, b: StorageItem) => a.createdAt - b.createdAt;
@@ -27,8 +27,8 @@ export function listed(items: StorageItem[], filter: StorageFilter, order: Stora
 }
 
 /** Only what the user can see is ever deleted. */
-export const chosen = (visible: StorageItem[], selected: ReadonlySet<string>, dubbing: boolean) =>
-  visible.filter((item) => selected.has(keyOf(item)) && !isLocked(item, dubbing));
+export const chosen = (visible: StorageItem[], selected: ReadonlySet<string>, running: string | null) =>
+  visible.filter((item) => selected.has(keyOf(item)) && !isLocked(item, running));
 
 export const sum = (items: StorageItem[], of: "bytes" | "freeableBytes" = "bytes") => items.reduce((total, item) => total + item[of], 0);
 

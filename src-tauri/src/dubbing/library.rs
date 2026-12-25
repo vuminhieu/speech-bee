@@ -23,7 +23,7 @@ const TRIMMED_FILES: [&str; 3] = [ORIGINAL, BACKGROUND, DUBBED];
 pub struct Library {
     pub projects: PathBuf,
     /// The graphics card has room for one dubbing at a time.
-    running: Mutex<Option<Arc<Job>>>,
+    running: Mutex<Option<Work>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -52,6 +52,12 @@ pub struct Summary {
     pub problem: Option<String>,
 }
 
+/// What is being done now, and to which dubbing.
+struct Work {
+    id: String,
+    job: Arc<Job>,
+}
+
 /// Keeps the place of the running job until it is dropped.
 pub struct Running<'a> {
     library: &'a Library,
@@ -69,15 +75,18 @@ impl Library {
         Self { projects, running: Mutex::new(None) }
     }
 
-    fn slot(&self) -> MutexGuard<'_, Option<Arc<Job>>> {
+    fn slot(&self) -> MutexGuard<'_, Option<Work>> {
         self.running.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub fn begin(&self) -> Result<Running<'_>, String> {
+    /// Takes the place for work on this dubbing. Only one can have it, whichever dubbing it is for.
+    pub fn begin(&self, id: &str) -> Result<Running<'_>, String> {
         let mut slot = self.slot();
-        refuse_while_running(&slot)?;
+        if slot.is_some() {
+            return Err("Đang lồng tiếng một video. Hãy đợi xong hoặc hủy trước.".into());
+        }
         let job = Arc::new(Job::default());
-        *slot = Some(Arc::clone(&job));
+        *slot = Some(Work { id: id.to_owned(), job: Arc::clone(&job) });
         Ok(Running { library: self, job })
     }
 
@@ -86,8 +95,8 @@ impl Library {
     }
 
     pub fn cancel(&self) {
-        if let Some(job) = self.slot().as_ref() {
-            job.cancel();
+        if let Some(work) = self.slot().as_ref() {
+            work.job.cancel();
         }
     }
 
@@ -110,10 +119,11 @@ impl Library {
         })
     }
 
-    /// Changes a saved project. Not while one is running, because that one is saved again and again.
+    /// Changes a saved project. Not while work on it is running, because then it is saved again and again. The place stays
+    /// taken meanwhile, so that no work can start on what is about to change.
     pub fn change(&self, id: &str, change: impl FnOnce(&mut Project) -> Result<(), String>) -> Result<Project, String> {
         let slot = self.slot();
-        refuse_while_running(&slot)?;
+        refuse_while_running(&slot, id)?;
         let mut project = Project::open(&self.projects, id)?;
         change(&mut project)?;
         project.save(&self.projects)?;
@@ -123,7 +133,7 @@ impl Library {
     /// Removes the working files only, never the original or a finished video.
     pub fn delete(&self, id: &str) -> Result<(), String> {
         let slot = self.slot();
-        refuse_while_running(&slot)?;
+        refuse_while_running(&slot, id)?;
         remove_project(&Project::folder(&self.projects, id)?).map_err(|e| format!("Không xóa được bản lồng tiếng: {e}"))
     }
 
@@ -135,7 +145,7 @@ impl Library {
     /// Moves the finished videos away with `trash` first. The dubbing stays when one of them is refused.
     pub fn delete_with_videos(&self, id: &str, trash: impl Fn(&Path) -> Result<(), String>) -> Result<Deleted, String> {
         let slot = self.slot();
-        refuse_while_running(&slot)?;
+        refuse_while_running(&slot, id)?;
         let mut project = Project::open(&self.projects, id)?;
         let mut result = trash_videos(&self.projects, &mut project, trash);
         if result.kept.is_empty() {
@@ -155,7 +165,7 @@ impl Library {
     /// Removes the large files of an exported dubbing. It can still be changed and exported again. Returns the bytes.
     pub fn trim(&self, id: &str) -> Result<u64, String> {
         let slot = self.slot();
-        refuse_while_running(&slot)?;
+        refuse_while_running(&slot, id)?;
         let folder = Project::folder(&self.projects, id)?;
         let mut project = Project::open(&self.projects, id)?;
         trimmable(&folder, &project)?;
@@ -275,9 +285,10 @@ fn trimmable(folder: &Path, project: &Project) -> Result<u64, String> {
     }
 }
 
-fn refuse_while_running(slot: &Option<Arc<Job>>) -> Result<(), String> {
-    if slot.is_some() {
-        return Err("Đang lồng tiếng một video. Hãy đợi xong hoặc hủy trước.".into());
+/// Other dubbings than the one that is worked on can be changed and deleted.
+fn refuse_while_running(slot: &Option<Work>, id: &str) -> Result<(), String> {
+    if slot.as_ref().is_some_and(|work| work.id == id) {
+        return Err("Đang lồng tiếng video này. Hãy đợi xong hoặc hủy trước.".into());
     }
     Ok(())
 }
@@ -330,14 +341,35 @@ mod tests {
     fn a_second_dubbing_is_refused_while_one_runs() {
         let temp = TempLibrary::new();
         let id = temp.add("film.mp4".into());
-        let running = temp.0.begin().unwrap();
-        assert!(temp.0.begin().is_err());
+        let running = temp.0.begin(&id).unwrap();
+        assert!(temp.0.begin(&id).is_err() && temp.0.begin(&temp.add("other.mp4".into())).is_err());
         assert!(temp.0.change(&id, |_| Ok(())).is_err() && temp.0.delete(&id).is_err());
         temp.0.cancel();
         assert!(running.job.is_cancelled());
         drop(running);
         // The next one does not inherit the cancelling.
-        assert!(!temp.0.begin().unwrap().job.is_cancelled());
+        assert!(!temp.0.begin(&id).unwrap().job.is_cancelled());
+    }
+
+    #[test]
+    fn other_dubbings_can_be_changed_while_one_runs() {
+        let temp = TempLibrary::new();
+        let [busy, edited, deleted] = ["a.mp4", "b.mp4", "c.mp4"].map(|video| temp.add(video.into()));
+        let running = temp.0.begin(&busy).unwrap();
+        let change = || LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None };
+        temp.0.change(&edited, |p| p.change_lines(vec![change()])).unwrap();
+        assert_eq!(Project::open(&temp.0.projects, &edited).unwrap().lines[0].vi, "sửa");
+        temp.0.delete(&deleted).unwrap();
+        assert!(Project::open(&temp.0.projects, &deleted).is_err());
+
+        let refused = temp.0.change(&busy, |p| p.change_lines(vec![change()])).unwrap_err();
+        assert!(refused.contains("video này"), "{refused}");
+        assert!(temp.0.delete(&busy).is_err() && temp.0.trim(&busy).unwrap_err() == refused && temp.0.delete_with_videos(&busy, |_| Ok(())).unwrap_err() == refused);
+        assert_eq!(Project::open(&temp.0.projects, &busy).unwrap().lines[0].vi, "một");
+        // None of it touched the running work.
+        assert!(!running.job.is_cancelled() && temp.0.is_running());
+        drop(running);
+        temp.0.delete(&busy).unwrap();
     }
 
     #[test]
@@ -347,7 +379,7 @@ mod tests {
         temp.0.change(&id, |p| { Step::ALL.into_iter().for_each(|step| p.finish(step)); p.trimmed = true; Ok(()) }).unwrap();
         let folder = temp.0.projects.join(&id);
         [ORIGINAL, BACKGROUND, DUBBED, PICTURE].iter().for_each(|name| fs::write(folder.join(name), "x").unwrap());
-        let running = temp.0.begin().unwrap();
+        let running = temp.0.begin(&id).unwrap();
         assert!(temp.0.change_language(&id, Language::Chinese, None).is_err() && folder.join(ORIGINAL).is_file());
         drop(running);
         temp.0.change_language(&id, Language::Chinese, None).unwrap();

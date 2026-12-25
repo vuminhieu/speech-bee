@@ -30,6 +30,8 @@ interface Props {
   onChoices: (choices: DubbingChoices) => void;
   /** How far the running work is, 0 to 100, or null when nothing runs. */
   onPercent: (percent: number | null) => void;
+  /** Id of the dubbing the running work is for, or null when nothing runs. */
+  onRunning: (id: string | null) => void;
   /** The same while the tools and models are being installed. */
   onInstallPercent: (percent: number | null) => void;
   /** Whether the open dubbing waits for the user to approve its translation. */
@@ -38,7 +40,7 @@ interface Props {
   changes: number;
 }
 
-export function DubScreen({ active, homePresses, voices, usualVoice, usualChoices, onChoices, onPercent, onInstallPercent, onWaiting, changes }: Props) {
+export function DubScreen({ active, homePresses, voices, usualVoice, usualChoices, onChoices, onPercent, onRunning, onInstallPercent, onWaiting, changes }: Props) {
   const dubbing = useDubbing();
   const tools = useDubbingTools("english");
   const chineseTools = useDubbingTools("chinese");
@@ -50,6 +52,8 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   const { current, running, finished, error } = dubbing;
   const done = running ? percent(running.progress?.share ?? 0) : null;
   useEffect(() => onPercent(done), [onPercent, done]);
+  const runningId = running?.id ?? null;
+  useEffect(() => onRunning(runningId), [onRunning, runningId]);
   const installing = tools.progress ?? chineseTools.progress;
   const installed = installing ? percent(installing.doneBytes / installing.totalBytes) : null;
   useEffect(() => onInstallPercent(installed), [onInstallPercent, installed]);

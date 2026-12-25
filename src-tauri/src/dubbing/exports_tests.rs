@@ -250,7 +250,7 @@ fn trimming_is_refused_when_it_could_not_be_undone() {
     fs::remove_file(temp.folder_of(&voiceless).join(VOICE_TRACK)).unwrap();
     refused(&voiceless);
     let good = temp.finished(&film, &[]);
-    let running = temp.library.begin().unwrap();
+    let running = temp.library.begin(&good.id).unwrap();
     assert!(temp.library.trim(&good.id).is_err());
     drop(running);
     fs::write(&film, "another film").unwrap();
