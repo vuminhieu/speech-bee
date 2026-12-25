@@ -1,13 +1,37 @@
 # Speech Bee
 
-Ứng dụng desktop cho tiếng Việt: đọc văn bản thành giọng nói, tạo giọng riêng từ bản ghi âm và chép lời từ tệp âm thanh. Mọi xử lý diễn ra ngay trên máy của bạn; ứng dụng chỉ dùng mạng để kiểm tra và tải bản cập nhật.
+Ứng dụng Windows cho tiếng Việt: đọc văn bản thành giọng nói, tạo giọng riêng từ bản ghi âm, chép lời từ tệp âm thanh, và lồng tiếng hoặc làm phụ đề Việt cho video tiếng Anh, tiếng Trung.
 
-Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi thương mại.
+Mọi xử lý diễn ra ngay trên máy của bạn. Ứng dụng chỉ dùng mạng để kiểm tra, tải bản cập nhật và tải phần lồng tiếng.
+
+**[Tải bản mới nhất](https://github.com/vuminhieu/speech-bee/releases/latest)** cho Windows 10/11 x64. Dự án nội bộ, phi thương mại.
+
+[![Xem video hướng dẫn nhanh, 26 giây](docs/images/video-huong-dan.png)](docs/huong-dan-nhanh.mp4)
+
+Bấm vào hình để xem video có tiếng. Lời thuyết minh trong video do chính Speech Bee đọc.
+
+## Bạn muốn làm gì?
+
+| Việc | Màn trong ứng dụng | Hướng dẫn |
+|---|---|---|
+| Nghe một bài viết, lưu thành tệp âm thanh | Đọc văn bản | [Xem](#đọc-văn-bản) |
+| Chuyển bản ghi âm thành chữ | Chép lời từ tệp | [Xem](#chép-lời-từ-tệp) |
+| Xem phim tiếng Anh, tiếng Trung bằng tiếng Việt | Lồng tiếng video | [Xem](#lồng-tiếng-video) |
+| Chọn giọng đọc, tạo giọng của riêng bạn | Quản lý giọng | [Xem](#quản-lý-giọng) |
+| Lấy lại chỗ trống trên ổ đĩa | Dung lượng | [Xem](#dung-lượng) |
+| Đổi nền, cỡ chữ, cách đọc tên riêng | Cài đặt | [Xem](#cài-đặt) |
 
 ## Mục lục
 
-- [Tính năng](#tính-năng)
+**Dành cho người dùng**
+
 - [Cài đặt để sử dụng](#cài-đặt-để-sử-dụng)
+- [Hướng dẫn sử dụng](#hướng-dẫn-sử-dụng)
+- [Giới hạn](#giới-hạn)
+- [Lỗi thường gặp](#lỗi-thường-gặp)
+
+**Dành cho người phát triển**
+
 - [Bắt đầu phát triển](#bắt-đầu-phát-triển)
 - [Các lệnh](#các-lệnh)
 - [Kiến trúc](#kiến-trúc)
@@ -15,11 +39,19 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - [Cấu hình và dữ liệu](#cấu-hình-và-dữ-liệu)
 - [Kiểm thử](#kiểm-thử)
 - [Đóng gói và ra bản mới](#đóng-gói-và-ra-bản-mới)
-- [Giới hạn](#giới-hạn)
-- [Lỗi thường gặp](#lỗi-thường-gặp)
 - [Giấy phép và nguồn](#giấy-phép-và-nguồn)
 
-## Tính năng
+## Cài đặt để sử dụng
+
+1. Lấy tệp `SpeechBee-<phiên bản>-setup.exe`, khoảng 700 MB, từ [trang phát hành](https://github.com/vuminhieu/speech-bee/releases) hoặc người phụ trách dự án. Bạn cũng có thể [tự đóng gói](#đóng-gói-và-ra-bản-mới).
+2. Chạy bộ cài. Không cần quyền quản trị.
+3. Mở **Speech Bee**. Engine và mô hình đã có sẵn, không phải tải thêm.
+
+Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nên Windows SmartScreen có thể cảnh báo. Máy thiếu WebView2 cần có mạng khi cài.
+
+Đang dùng bản 0.1.0? Hãy tự cài bản mới một lần, vì bản đó chưa có phần **Cập nhật**.
+
+## Hướng dẫn sử dụng
 
 ### Bố cục
 
@@ -28,6 +60,12 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - `Ctrl+B` thu gọn hoặc mở rộng thanh bên. `Ctrl+1` đến `Ctrl+6` chuyển màn.
 
 ### Đọc văn bản
+
+1. Gõ, dán, hoặc kéo tệp Word, `.txt` vào khung chữ.
+2. Bấm một giọng ở khung bên phải. **Nghe thử** để nghe trước.
+3. Bấm **Đọc** hoặc nhấn `Ctrl+Enter`. Bản đọc hiện ở dưới, bấm **Lưu** để lấy tệp WAV.
+
+![Gõ văn bản, chọn giọng Mai Anh rồi bấm Đọc](docs/images/doc-van-ban.gif)
 
 - Nhập, dán, hoặc mở tệp `.docx`, `.doc`, `.txt` bằng nút **Mở tệp** hay kéo thả.
 - Tự đổi phông cũ `.VnTime` (TCVN3) sang Unicode. Phông VNI chỉ được cảnh báo.
@@ -38,9 +76,22 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 
 ### Quản lý giọng
 
+Bấm nút phát ở mỗi giọng để nghe thử, bấm ngôi sao để đưa vào **Yêu thích**.
+
+![Danh sách giọng có sẵn với nút nghe thử](docs/images/quan-ly-giong.png)
+
 - Xem mọi giọng ở một nơi: giọng bạn tạo và 33 giọng có sẵn. Tìm theo tên, lọc theo miền, nam nữ, phong cách, và nghe thử.
 - **Yêu thích** đưa giọng lên đầu ở những nơi chọn giọng. **Ẩn** bỏ giọng có sẵn khỏi những nơi đó, hiện lại được bất cứ lúc nào.
 - Bấm một giọng để xem chi tiết, rồi chọn dùng để đọc văn bản hoặc cho video lồng tiếng mới.
+
+**Tạo giọng của riêng bạn**
+
+1. Bấm **Tạo giọng**, rồi kéo tệp ghi âm vào.
+2. Kéo vùng màu vàng tới đoạn nói rõ nhất, dài 3 đến 8 giây.
+3. Đặt tên, xác nhận người có giọng đã đồng ý, rồi bấm **Tạo giọng**.
+
+![Chọn đoạn mẫu trên sóng âm để tạo giọng](docs/images/tao-giong.png)
+
 - Tạo giọng từ một đoạn mẫu dài 3 đến 8 giây, chọn ngay trên sóng âm.
 - Nhận WAV, MP3, M4A, MP4, AAC, FLAC, OGG.
 - Đổi tên mọi giọng; giọng có sẵn trả về tên gốc được. Chỉ giọng bạn tạo mới xóa được.
@@ -48,6 +99,12 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 > Chỉ tạo giọng khi người có giọng nói đó đã đồng ý. Ứng dụng yêu cầu xác nhận điều này trước khi tạo.
 
 ### Chép lời từ tệp
+
+1. Kéo tệp ghi âm vào cửa sổ. Ứng dụng chép ngay.
+2. Bấm vào câu nào sai để sửa.
+3. Bấm **Sao chép** hoặc **Lưu tệp TXT**.
+
+![Bản chép lời chia theo mốc thời gian](docs/images/chep-loi.png)
 
 - Nhận cùng các định dạng âm thanh như trên và chia lời chép theo mốc thời gian.
 - Có hai bộ nhận dạng: **VietNote** chính xác hơn, nhất là khi lẫn tiếng Anh; **viet-asr** nhẹ hơn.
@@ -57,6 +114,27 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Sao chép hoặc lưu thành tệp TXT.
 
 ### Lồng tiếng video
+
+Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), khoảng 14 GB.
+
+**Bước 1. Đưa video vào và chọn tiếng gốc.** Kéo video vào cửa sổ, chọn **Tiếng Anh** hoặc **Tiếng Trung**, chọn giọng đọc, rồi bấm **Bắt đầu lồng tiếng**.
+
+![Kéo video vào, chọn tiếng gốc rồi bắt đầu](docs/images/long-tieng-bat-dau.gif)
+
+**Bước 2. Duyệt bản dịch.** Dịch xong, ứng dụng dừng lại chờ bạn. Bấm vào câu tiếng Việt để sửa, rồi bấm **Duyệt và tạo video**.
+
+![Sửa một câu dịch rồi bấm Duyệt và tạo video](docs/images/long-tieng-duyet.gif)
+
+**Bước 3. Xem kết quả.** Video mới nằm ngay cạnh video gốc.
+
+![Màn báo đã lồng tiếng xong](docs/images/long-tieng-xong.png)
+
+**Phim tiếng Trung** làm giống hệt, chỉ khác ở chỗ chọn **Tiếng Trung**. Nên ghi trước tên nhân vật bằng chữ Hán để máy nghe và dịch đúng hơn.
+
+![Chọn Tiếng Trung làm tiếng gốc của video](docs/images/long-tieng-tieng-trung.png)
+
+<details>
+<summary><b>Mọi tùy chọn khi lồng tiếng</b></summary>
 
 - Đưa vào video **tiếng Anh hoặc tiếng Trung** (MP4, MOV, MKV, WebM), chọn tiếng gốc, nhận lại chính video đó bằng tiếng Việt. Chọn một trong ba loại lúc bắt đầu, đổi lại được khi xuất:
   - **Cả hai:** giọng Việt trên lời gốc nhỏ, kèm phụ đề.
@@ -79,7 +157,11 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Đổi tên bản lồng tiếng, tên tệp video giữ nguyên.
 - Xóa bản lồng tiếng, có ô chọn chuyển cả video đã xuất vào Thùng rác. Video gốc không bao giờ bị xóa.
 
-**Cài phần lồng tiếng** (một lần, bộ cài không kèm vì quá lớn):
+</details>
+
+#### Cài phần lồng tiếng
+
+Chỉ làm một lần. Bộ cài không kèm phần này vì quá lớn.
 
 1. Máy cần card NVIDIA 12 GB, 32 GB RAM và khoảng 18 GB trống ở ổ đang cài Speech Bee.
 2. Mở màn **Lồng tiếng video**, bấm **Tải và cài**. Ứng dụng tải khoảng 14 GB, tự kiểm tra và cài.
@@ -88,6 +170,10 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 
 ### Dung lượng
 
+Đánh dấu những mục không cần nữa rồi xóa, hoặc dọn tệp nặng của bản lồng tiếng.
+
+![Danh sách những gì ứng dụng đã lưu và dung lượng của chúng](docs/images/dung-luong.png)
+
 - Xem bản đọc, bản chép lời, bản lồng tiếng và video đã tải đang chiếm bao nhiêu, chọn nhiều mục để xóa hoặc dọn.
 - Không tự xóa gì. Video đã tải được chuyển vào Thùng rác; video đã xuất không bị xóa từ đây.
 
@@ -95,27 +181,47 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 
 - **Giao diện:** nền sáng, tối, hoặc theo Windows; cỡ chữ nhỏ, vừa, lớn.
 - **Cách đọc:** dạy máy đọc tên riêng và từ viết tắt theo ý bạn, ví dụ `OpenAI` đọc là `Open Ây Ai`. Dùng chung cho Đọc văn bản và Lồng tiếng video; văn bản và phụ đề giữ nguyên chữ gốc.
-  - Nghe so sánh hai cách đọc trước khi lưu. Vài từ có sẵn, bạn sửa, tắt hoặc trả về mặc định được.
+  - Bấm **Thêm từ** để thêm từ của bạn. Nghe so sánh hai cách đọc trước khi lưu. Vài từ có sẵn, bạn sửa, tắt hoặc trả về mặc định được.
   - Phân biệt chữ hoa và chữ thường, nên dòng `AI` không đụng tới chữ "ai".
   - Video đã lồng tiếng có nút đọc lại riêng những câu có từ vừa đổi.
 - **Cập nhật:** xem bên dưới.
 
+![Chọn nền sáng, tối và cỡ chữ](docs/images/giao-dien.png)
+
+![Bảng dạy máy cách đọc tên riêng và từ viết tắt](docs/images/cach-doc.png)
+
 ### Cập nhật
+
+Khi có bản mới, một khung nhỏ hiện ở góc dưới. Bấm **Cập nhật** để tải, rồi bấm **Khởi động lại để cập nhật**. Bấm **Đóng** thì lần mở sau ứng dụng nhắc lại.
+
+![Khung báo bản mới ở góc dưới, cạnh nút trên thanh bên](docs/images/cap-nhat.png)
 
 - Phần **Cập nhật** trong **Cài đặt** cho biết phiên bản của ứng dụng, bộ đọc và từng mô hình.
 - Tự kiểm tra bản mới mỗi lần mở ứng dụng (có thể tắt) và báo ở góc dưới trái. Muốn kiểm tra ngay thì bấm **Kiểm tra cập nhật** ở thanh bên. Chỉ tải và cài khi bạn bấm đồng ý.
 - Chỉ tải phần thay đổi. Bộ đọc mới không chạy được thì bản cũ được trả lại.
 - Giọng đã tạo và văn bản đang nhập được giữ nguyên.
 
-## Cài đặt để sử dụng
+## Giới hạn
 
-1. Lấy tệp `SpeechBee-<phiên bản>-setup.exe`, khoảng 700 MB, từ [trang phát hành](https://github.com/vuminhieu/speech-bee/releases) hoặc người phụ trách dự án. Bạn cũng có thể [tự đóng gói](#đóng-gói-và-ra-bản-mới).
-2. Chạy bộ cài. Không cần quyền quản trị.
-3. Mở **Speech Bee**. Engine và mô hình đã có sẵn, không phải tải thêm.
+- Mỗi lúc chỉ mở được một cửa sổ Speech Bee.
+- Bản lồng tiếng làm trước khi có tính năng xóa video chỉ hiện đường dẫn video, chưa có ô xóa, tới lần xuất kế tiếp.
+- Tệp Word: không đọc số thứ tự tự động, đầu trang, chân trang và chú thích. Không mở được tệp có mật khẩu hoặc từ Word 95 trở về trước.
+- Chữ đã xóa khi theo dõi thay đổi có thể còn sót lại khi đọc tệp `.doc`.
+- Chưa hủy được khi đang tạo giọng hoặc chép lời.
+- Chép lời nạp cả tệp âm thanh vào RAM, khoảng 700 MB cho mỗi giờ ở 48 kHz.
+- Dấu câu do VietNote thêm đôi khi sai, nhất là dấu phẩy.
+- Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Chữ in trong hình không được dịch, và phụ đề Việt có thể đè lên phụ đề Trung in sẵn.
+- Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, hãy ghi chú nhân vật. Tên riêng có thể chép sai. Chỉ có một giọng cho cả video.
+- Phụ đề có sẵn trong tệp MP4, MOV không được giữ khi chọn **Lồng tiếng** hoặc in phụ đề vào hình, vì trình phát sẽ tự bật nó.
 
-Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nên Windows SmartScreen có thể cảnh báo. Máy thiếu WebView2 cần có mạng khi cài.
+## Lỗi thường gặp
 
-Đang dùng bản 0.1.0? Hãy tự cài bản mới một lần, vì bản đó chưa có phần **Cập nhật**.
+| Hiện tượng | Cách xử lý |
+|---|---|
+| Tauri báo chưa cài Rust dù đã cài | Dùng `npm run tauri dev` thay vì gọi Tauri trực tiếp. Nguyên nhân thường là một mục trong PATH thừa dấu `"` |
+| Khi đóng gói báo `Engine không phải ...` hoặc `Thiếu hoặc sai phiên bản` | Chạy lại `npm run download-ai` |
+| Khi đóng gói báo thiếu thư viện Visual C++ | Cài Visual Studio Build Tools với phần C++ |
+| Màn chép lời báo "Chưa tải mô hình này" | Chạy lại script tải, hoặc kiểm tra `SPEECH_BEE_HOME` |
 
 ## Bắt đầu phát triển
 
@@ -198,7 +304,7 @@ Chi tiết nằm trong [hướng dẫn phát triển](docs/development-guide.md)
 ├── scripts/             Tải mô hình, kiểm tra bản mới, tạo khóa ký, đóng gói
 ├── samples/texts/       Văn bản mẫu
 ├── tools/stt-bench/     Công cụ so tốc độ và độ chính xác khi chép lời
-└── docs/                Tài liệu phát triển
+└── docs/                Tài liệu phát triển, hình và video của README
 ```
 
 Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `models/`, `outputs/`, `release/`, `samples/voices/`, `samples/recordings/`.
@@ -248,28 +354,6 @@ Giao diện chưa có test tự động, trừ phần tính toán trong `src/lib
 Lần đầu phải tạo khóa ký. Xem [hướng dẫn phát triển](docs/development-guide.md#phát-hành-và-khóa-ký).
 
 Cài đè lên bản cũ vẫn giữ các giọng đã tạo và dữ liệu đã lưu.
-
-## Giới hạn
-
-- Mỗi lúc chỉ mở được một cửa sổ Speech Bee.
-- Bản lồng tiếng làm trước khi có tính năng xóa video chỉ hiện đường dẫn video, chưa có ô xóa, tới lần xuất kế tiếp.
-- Tệp Word: không đọc số thứ tự tự động, đầu trang, chân trang và chú thích. Không mở được tệp có mật khẩu hoặc từ Word 95 trở về trước.
-- Chữ đã xóa khi theo dõi thay đổi có thể còn sót lại khi đọc tệp `.doc`.
-- Chưa hủy được khi đang tạo giọng hoặc chép lời.
-- Chép lời nạp cả tệp âm thanh vào RAM, khoảng 700 MB cho mỗi giờ ở 48 kHz.
-- Dấu câu do VietNote thêm đôi khi sai, nhất là dấu phẩy.
-- Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Chữ in trong hình không được dịch, và phụ đề Việt có thể đè lên phụ đề Trung in sẵn.
-- Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, hãy ghi chú nhân vật. Tên riêng có thể chép sai. Chỉ có một giọng cho cả video.
-- Phụ đề có sẵn trong tệp MP4, MOV không được giữ khi chọn **Lồng tiếng** hoặc in phụ đề vào hình, vì trình phát sẽ tự bật nó.
-
-## Lỗi thường gặp
-
-| Hiện tượng | Cách xử lý |
-|---|---|
-| Tauri báo chưa cài Rust dù đã cài | Dùng `npm run tauri dev` thay vì gọi Tauri trực tiếp. Nguyên nhân thường là một mục trong PATH thừa dấu `"` |
-| Khi đóng gói báo `Engine không phải ...` hoặc `Thiếu hoặc sai phiên bản` | Chạy lại `npm run download-ai` |
-| Khi đóng gói báo thiếu thư viện Visual C++ | Cài Visual Studio Build Tools với phần C++ |
-| Màn chép lời báo "Chưa tải mô hình này" | Chạy lại script tải, hoặc kiểm tra `SPEECH_BEE_HOME` |
 
 ## Giấy phép và nguồn
 
