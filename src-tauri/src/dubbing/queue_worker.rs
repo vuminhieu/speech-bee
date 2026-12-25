@@ -2,18 +2,19 @@
 
 use super::{
     job::Job,
-    library::{Library, Summary},
-    project::{Project, Step},
+    library::Library,
+    project::{Language, Name, Project, Step},
     queue::{next_task, state_of, State, Task},
     run::{call_the_user, work, Run},
-    studio::Studio,
+    studio::{Studio, PICTURE},
     tools::check_models,
 };
-use crate::{activity::Activity, paths::DataRoot, saved::Store, stay_awake::StayAwake, tts::TtsEngine};
+use crate::{activity::Activity, paths::DataRoot, saved::{dubbing_queue::Place, Store}, stay_awake::StayAwake, tts::TtsEngine};
 use serde::Serialize;
 use std::{
     collections::HashMap,
     fs,
+    path::PathBuf,
     panic::{catch_unwind, AssertUnwindSafe},
     sync::{Arc, Condvar, Mutex, MutexGuard},
     thread,
@@ -47,20 +48,32 @@ struct Now {
     read: HashMap<String, SystemTime>,
     /// The last video that failed, and why.
     failed: Option<(String, String)>,
+    /// Names and notes for a video that was being worked on when the user shared them.
+    names: HashMap<String, (Vec<Name>, String)>,
 }
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct QueueItem {
-    #[serde(flatten)]
-    pub dubbing: Summary,
-    /// Why it was left out.
+    id: String,
+    title: String,
+    language: Language,
+    next_step: Option<Step>,
+    waits_for_review: bool,
+    /// Waits until the user approved another one.
+    held: bool,
+    /// Its video was written. It may have been changed since.
+    exported: bool,
+    seconds: Option<f64>,
+    /// A frame of the video, when there is one.
+    picture: Option<PathBuf>,
+    /// Why it was left out, or cannot be opened.
     left_out: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
 pub struct QueueView {
-    pub items: Vec<QueueItem>,
+    items: Vec<QueueItem>,
     active: bool,
     /// Why it stopped by itself.
     stopped: Option<String>,
@@ -116,6 +129,28 @@ impl Queue {
         }
     }
 
+    /// For a video that is worked on, and so cannot be changed: it gets them as soon as its step is over. A translation
+    /// is stopped for it, because it would have to be made again.
+    pub fn give_names(&self, app: &AppHandle, id: &str, names: &[Name], notes: &str, stops: bool) {
+        self.now().names.insert(id.to_owned(), (names.to_vec(), notes.to_owned()));
+        if stops {
+            self.leave(id);
+        }
+        // The step may have ended just before.
+        if self.now().current.as_ref().is_none_or(|(current, _)| current != id) {
+            self.pass_names(app, id);
+        }
+    }
+
+    fn pass_names(&self, app: &AppHandle, id: &str) {
+        let Some((names, notes)) = self.now().names.remove(id) else { return };
+        // It fails when the user deleted it, and then nothing is lost.
+        let _ = app.state::<Library>().change(id, |project| {
+            project.take_names(&names, &notes);
+            Ok(())
+        });
+    }
+
     /// Fails when it was paused meanwhile.
     fn enter(&self, id: &str, job: &Arc<Job>) -> bool {
         let mut now = self.now();
@@ -156,9 +191,26 @@ pub fn tell(app: &AppHandle) {
 
 pub fn view(app: &AppHandle) -> QueueView {
     let library = app.state::<Library>();
-    let places = app.state::<Store>().dubbing_queue().unwrap_or_default();
-    // Those that were deleted are left out.
-    let items = places.into_iter().filter_map(|place| Some(QueueItem { dubbing: library.summary(place.id)?.1, left_out: place.problem })).collect();
+    let items = entries(app).into_iter().map(|Entry { id, project, state, problem }| {
+        let picture = Some(library.projects.join(&id).join(PICTURE)).filter(|path| path.is_file());
+        if let Some(picture) = &picture {
+            let _ = app.asset_protocol_scope().allow_file(picture);
+        }
+        let project = project.as_ref();
+        QueueItem {
+            title: project.map_or_else(|| id.clone(), Project::title),
+            language: project.map_or_else(Language::default, |p| p.language),
+            next_step: project.and_then(Project::next_step),
+            waits_for_review: project.is_some_and(Project::waits_for_review),
+            held: state == State::Held,
+            exported: project.is_some_and(Project::has_video),
+            seconds: project.and_then(|p| p.source.as_ref()).map(|source| source.seconds),
+            left_out: problem,
+            picture,
+            id,
+        }
+    });
+    let items = items.collect();
     let queue = app.state::<Queue>();
     let now = queue.now();
     QueueView { items, active: now.active, stopped: now.stopped.clone(), current: now.current.as_ref().map(|(id, _)| id.clone()) }
@@ -168,15 +220,36 @@ fn saved_at(library: &Library, id: &str) -> Option<SystemTime> {
     fs::metadata(library.projects.join(id).join("project.json")).and_then(|file| file.modified()).ok()
 }
 
-/// Everything in the queue and what can be done with it, in order.
-fn states(app: &AppHandle) -> Vec<(String, State)> {
+pub struct Entry {
+    pub id: String,
+    /// `None` when it cannot be opened.
+    pub project: Option<Project>,
+    pub state: State,
+    problem: Option<String>,
+}
+
+/// Everything in the queue and what can be done with it, in order. Those that were deleted are not among them.
+pub fn entries(app: &AppHandle) -> Vec<Entry> {
     let (library, queue) = (app.state::<Library>(), app.state::<Queue>());
     let places = app.state::<Store>().dubbing_queue().unwrap_or_default();
-    let state = |id: &str, problem: Option<String>| match Project::open(&library.projects, id) {
-        Ok(project) if problem.is_none() => state_of(&project, queue.was_read(id, saved_at(&library, id))),
-        _ => State::LeftOut,
+    let known = |id: &str| Project::folder(&library.projects, id).is_ok_and(|folder| folder.is_dir());
+    let opened: Vec<_> = places.into_iter().filter(|place| known(&place.id)).map(|place| (Project::open(&library.projects, &place.id), place)).collect();
+    // One that failed or left the queue holds nobody back.
+    let unapproved: Vec<_> = opened.iter().filter(|(project, place)| place.problem.is_none() && project.as_ref().is_ok_and(|p| !p.approved)).map(|(_, place)| place.id.clone()).collect();
+    let entry = |(project, place): (Result<Project, String>, Place)| {
+        let held = place.after.as_ref().is_some_and(|first| unapproved.contains(first));
+        let state = match &project {
+            Ok(project) if place.problem.is_none() => state_of(project, queue.was_read(&place.id, saved_at(&library, &place.id)), held),
+            _ => State::LeftOut,
+        };
+        let problem = place.problem.or_else(|| project.as_ref().err().cloned());
+        Entry { id: place.id, project: project.ok(), state, problem }
     };
-    places.into_iter().map(|place| { let state = state(&place.id, place.problem); (place.id, state) }).collect()
+    opened.into_iter().map(entry).collect()
+}
+
+fn states(app: &AppHandle) -> Vec<(String, State)> {
+    entries(app).into_iter().map(|entry| (entry.id, entry.state)).collect()
 }
 
 fn take_step(app: &AppHandle) {
@@ -206,6 +279,7 @@ fn take_step(app: &AppHandle) {
     let is_cancelled = running.job.is_cancelled();
     queue.now().current = None;
     drop(running);
+    queue.pass_names(app, &id);
     match done.unwrap_or_else(|_| Err(Trouble::Video("Việc này dừng vì một lỗi bất ngờ.".into()))) {
         _ if is_cancelled => {
             // Reading ahead gave way to something.

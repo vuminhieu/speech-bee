@@ -4,8 +4,8 @@ use super::{
     commands::make_project,
     edit::Settings,
     library::Library,
-    project::{Language, Project},
-    queue_worker::{tell, view, Queue, QueueView},
+    project::{Language, Project, Step},
+    queue_worker::{entries, tell, view, Queue, QueueView},
     studio::Studio,
     tools::check_models,
     write_video::is_same_file,
@@ -18,12 +18,58 @@ use tauri::{AppHandle, Manager, State};
 /// The queue, with pictures the window may show.
 #[tauri::command]
 pub async fn dubbing_queue(app: AppHandle) -> Result<QueueView, String> {
+    blocking(move || Ok(view(&app))).await
+}
+
+/// The videos among these files and right inside these folders.
+#[tauri::command]
+pub async fn videos_in(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, String> {
+    const VIDEOS: [&str; 5] = ["mp4", "m4v", "mov", "mkv", "webm"];
+    let is_video = |path: &PathBuf| path.extension().is_some_and(|kind| VIDEOS.iter().any(|video| kind.eq_ignore_ascii_case(video))) && path.is_file();
     blocking(move || {
-        let view = view(&app);
-        for picture in view.items.iter().filter_map(|item| item.dubbing.picture.as_ref()) {
-            let _ = app.asset_protocol_scope().allow_file(picture);
+        let inside = |path: PathBuf| match std::fs::read_dir(&path) {
+            Ok(folder) => folder.flatten().map(|entry| entry.path()).collect(),
+            Err(_) => vec![path],
+        };
+        Ok(paths.into_iter().flat_map(inside).filter(is_video).collect())
+    })
+    .await
+}
+
+/// Those in the queue that could use the names and notes of this one: in the same language and not approved yet.
+fn others(app: &AppHandle, id: &str) -> Result<(Project, Vec<Project>), String> {
+    let source = Project::open(&app.state::<Library>().projects, id)?;
+    let others = entries(app).into_iter().filter(|entry| entry.id != id).filter_map(|entry| entry.project);
+    let fits = |other: &Project| !other.approved && other.language == source.language && other.clone().take_names(&source.names, &source.notes);
+    let others = others.filter(fits).collect();
+    Ok((source, others))
+}
+
+/// How many videos in the queue would change if they got the names and notes of this one.
+#[tauri::command]
+pub async fn count_without_names(app: AppHandle, id: String) -> Result<usize, String> {
+    blocking(move || others(&app, &id).map(|(_, others)| others.len())).await
+}
+
+/// Gives them these names and notes. What was translated without them is translated again, but not what the user wrote.
+#[tauri::command]
+pub async fn share_names(app: AppHandle, id: String) -> Result<(), String> {
+    blocking(move || {
+        let (source, others) = others(&app, &id)?;
+        let library = app.state::<Library>();
+        let share = |project: &mut Project| {
+            project.take_names(&source.names, &source.notes);
+            Ok(())
+        };
+        let queue = app.state::<Queue>();
+        for other in &others {
+            if library.change(&other.id, share).is_err() {
+                queue.give_names(&app, &other.id, &source.names, &source.notes, other.next_step() == Some(Step::Translate));
+            }
         }
-        Ok(view)
+        queue.look();
+        tell(&app);
+        Ok(())
     })
     .await
 }
@@ -45,8 +91,9 @@ pub struct Added {
 }
 
 /// Makes a project for each video, all with the same settings, puts them at the end of the queue and lets it go on.
+/// With `after_first` the others are only translated when the user approved the first one.
 #[tauri::command]
-pub async fn add_to_dubbing_queue(app: AppHandle, videos: Vec<PathBuf>, language: Language, settings: Settings, stop_for_review: bool) -> Result<Added, String> {
+pub async fn add_to_dubbing_queue(app: AppHandle, videos: Vec<PathBuf>, language: Language, settings: Settings, stop_for_review: bool, after_first: bool) -> Result<Added, String> {
     blocking(move || {
         check_models(&app.state::<DataRoot>(), language)?;
         let (store, library, queue) = (app.state::<Store>(), app.state::<Library>(), app.state::<Queue>());
@@ -61,7 +108,7 @@ pub async fn add_to_dubbing_queue(app: AppHandle, videos: Vec<PathBuf>, language
             } else {
                 make_project(&app, video.clone(), language, settings.clone(), stop_for_review)
             };
-            match made.and_then(|project| store.add_to_queue(&project.id).map(|()| project.id)) {
+            match made.and_then(|project| store.add_to_queue(&project.id, added.ids.first().filter(|_| after_first && stop_for_review).map(String::as_str)).map(|()| project.id)) {
                 Ok(id) => {
                     added.ids.push(id);
                     known.push(video);

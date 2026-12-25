@@ -1,6 +1,6 @@
 //! Which of the waiting videos is worked on next.
 
-use super::project::{Line, Project, Step};
+use super::project::{Language, Line, Project, Step};
 
 /// What can be done with a video in the queue.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -12,14 +12,21 @@ pub enum State {
     /// Only the voice and the video are left.
     Approved,
     Done,
+    /// Goes on when the user approved another one first, whose names it may need.
+    Held,
     /// It failed, or its project cannot be opened.
     LeftOut,
 }
 
-/// `was_read`: the translation was read ahead, and not changed since.
-pub fn state_of(project: &Project, was_read: bool) -> State {
+/// `was_read`: the translation was read ahead, and not changed since. `held`: another one has to be approved first.
+pub fn state_of(project: &Project, was_read: bool, held: bool) -> State {
     match project.next_step() {
         None => State::Done,
+        // It has its video. What the user changes afterwards is made anew when they ask for it.
+        Some(_) if project.has_video() => State::Done,
+        // Names help to understand Chinese, but change nothing about how English is heard.
+        Some(Step::Listen) if held && project.language == Language::Chinese => State::Held,
+        Some(Step::Translate) if held && !project.waits_for_review() => State::Held,
         // Lines the user corrected are translated again when they ask for it, after all corrections.
         Some(_) if project.waits_for_review() => {
             State::Waiting { unread: !was_read && project.adds.voice() && !project.lines.iter().any(Line::needs_translation) }
@@ -62,7 +69,7 @@ mod tests {
     #[test]
     fn the_state_follows_from_the_project() {
         use Step::{Listen, Read, Translate};
-        let state = |finished: &[Step], approved, adds| state_of(&project(finished, approved, adds), false);
+        let state = |finished: &[Step], approved, adds| state_of(&project(finished, approved, adds), false, false);
         assert_eq!(state(&[], false, Adds::Both), State::New);
         assert_eq!(state(&[Listen], false, Adds::Both), State::New);
         assert_eq!(state(&[Listen, Translate], false, Adds::Both), State::Waiting { unread: true });
@@ -71,10 +78,30 @@ mod tests {
         assert_eq!(state(&[Listen, Translate], true, Adds::Subtitles), State::Approved);
         assert_eq!(state(&[Listen, Translate, Read], true, Adds::Voice), State::Approved);
         assert_eq!(state(&Step::ALL, true, Adds::Both), State::Done);
+        let mut changed = project(&[Listen, Translate], true, Adds::Both);
+        let folder = std::env::temp_dir().join(format!("speech-bee-{}.mp4", uuid::Uuid::new_v4()));
+        std::fs::write(&folder, "film").unwrap();
+        changed.remember_export(crate::dubbing::exports::Export::of(&folder, None).unwrap());
+        assert_eq!(state_of(&changed, false, false), State::Done);
+        std::fs::remove_file(folder).unwrap();
         let mut waiting = project(&[Listen, Translate], false, Adds::Both);
-        assert_eq!(state_of(&waiting, true), State::Waiting { unread: false });
+        assert_eq!(state_of(&waiting, true, false), State::Waiting { unread: false });
         waiting.lines.push(Line::new(1.0, 2.0, "Two.".into()));
-        assert_eq!(state_of(&waiting, false), State::Waiting { unread: false });
+        assert_eq!(state_of(&waiting, false, false), State::Waiting { unread: false });
+    }
+
+    #[test]
+    fn a_held_video_is_only_listened_to_when_names_do_not_matter() {
+        let mut film = project(&[], false, Adds::Both);
+        assert_eq!(state_of(&film, false, true), State::New);
+        film.language = Language::Chinese;
+        assert_eq!(state_of(&film, false, true), State::Held);
+        film.finish(Step::Listen);
+        assert_eq!((state_of(&film, false, true), state_of(&film, false, false)), (State::Held, State::New));
+        // What is translated already is not held back.
+        film.finish(Step::Translate);
+        assert_eq!(state_of(&film, true, true), State::Waiting { unread: false });
+        assert_eq!(next_task(&[("a".into(), State::Held)]), None);
     }
 
     #[test]

@@ -46,9 +46,11 @@ interface Props {
   voices: Voice[];
   /** How far the translation was read before the approval. */
   ahead: ReadAhead | null;
+  /** For a video of the queue, which makes the rest by itself. */
+  onApprove?: () => void;
 }
 
-export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead }: Props) {
+export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead, onApprove }: Props) {
   const { id, language, kind, notes, names, voice, originalVoice, adds, burnSubtitles, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
   const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
@@ -144,9 +146,9 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                 variant={untranslated > 0 ? "outline" : "default"}
                 className="px-4"
                 disabled={!project.videoFound || untranslated > 0 || noVoice}
-                onClick={() => void dubbing.approve(id)}
+                onClick={() => (onApprove ? onApprove() : void dubbing.approve(id))}
               >
-                <CheckCircleIcon weight="fill" /> {!project.output ? "Duyệt và tạo video" : readAloud ? "Duyệt và đọc" : "Duyệt bản dịch"}
+                <CheckCircleIcon weight="fill" /> {onApprove ? "Duyệt" : !project.output ? "Duyệt và tạo video" : readAloud ? "Duyệt và đọc" : "Duyệt bản dịch"}
               </Button>
             ) : (
               <>

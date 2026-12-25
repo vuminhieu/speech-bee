@@ -332,6 +332,11 @@ impl Project {
         self.adds.subtitles() && self.burn_subtitles
     }
 
+    /// A video was made of what is approved, or of what was approved before some changes.
+    pub fn has_video(&self) -> bool {
+        self.approved && !self.exports.is_empty()
+    }
+
     pub fn is_finished(&self, step: Step) -> bool {
         self.finished.contains(&step)
     }
@@ -377,6 +382,23 @@ impl Project {
     /// The translation is finished, and the user has to look at it before it is read.
     pub fn waits_for_review(&self) -> bool {
         !self.approved && self.is_finished(Step::Translate)
+    }
+
+    /// Takes over what another episode is called by: its names, and those of its own that it does not have. Lines are
+    /// translated again unless the user wrote them. Returns whether anything changed.
+    pub fn take_names(&mut self, names: &[Name], notes: &str) -> bool {
+        let own = self.names.iter().filter(|own| !names.iter().any(|name| name.name.trim() == own.name.trim())).cloned();
+        let names: Vec<_> = names.iter().cloned().chain(own).collect();
+        let notes = if notes.trim().is_empty() { self.notes.clone() } else { notes.to_owned() };
+        if names == self.names && notes == self.notes {
+            return false;
+        }
+        (self.names, self.notes) = (names, notes);
+        if self.is_finished(Step::Translate) || self.lines.iter().any(|line| !line.vi.is_empty()) {
+            self.lines.iter_mut().for_each(Line::forget_translation);
+            self.undo(&[Step::Translate, Step::Read, Step::Mix, Step::Write]);
+        }
+        true
     }
 
     /// How far the work may go when it is asked to go up to `last`.

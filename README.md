@@ -135,6 +135,13 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 
 ![Chọn Tiếng Trung làm tiếng gốc của video](docs/images/long-tieng-tieng-trung.png)
 
+**Phim bộ** thì chọn nhiều tập một lúc, hoặc kéo cả thư mục vào. Các tập vào **Hàng đợi** và được làm lần lượt:
+
+1. Chọn tiếng gốc, giọng và **Bộ tên đã lưu** dùng chung, rồi bấm **Thêm … video vào hàng đợi**.
+2. Máy chép lời và dịch hết các tập, để chạy qua đêm được. Máy tính không tự ngủ khi đang làm.
+3. Tập nào ghi **Chờ duyệt bản dịch** thì bấm **Duyệt** để xem và sửa, kể cả khi tập khác đang chạy.
+4. Duyệt xong, hàng đợi tự đọc và ghi video của tập đó trước, rồi làm tiếp các tập còn lại.
+
 <details>
 <summary><b>Mọi tùy chọn khi lồng tiếng</b></summary>
 
@@ -154,6 +161,9 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
 - Sửa lời từng câu ngay trong ô chữ (Enter để lưu và sang câu sau, Esc để bỏ chữ vừa gõ), nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
 - Làm phim nhiều tập: lưu tên riêng và ghi chú thành một bộ bằng nút **Bộ tên đã lưu**, rồi dùng lại cho tập sau.
+- Trong hàng đợi, đổi thứ tự, tạm dừng và chạy tiếp lúc nào cũng được. Tập bị lỗi được bỏ qua kèm lý do, có nút **Thử lại**. Mở lại ứng dụng thì hàng đứng yên tới khi bấm **Chạy tiếp**.
+- Duyệt một tập có tên riêng mới thì ứng dụng hỏi có dùng cho các tập chưa duyệt không. Tập đã dịch được dịch lại, câu bạn đã sửa giữ nguyên.
+- Bật **Chờ duyệt tập đầu rồi mới dịch các tập sau** khi phim chưa có bộ tên.
 - Video mới bắt đầu với các tùy chọn của lần trước. Tiếng gốc và ô **Dừng để duyệt bản dịch** thì không, để không làm nhầm cả video.
 - Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì bấm **Nghe lại theo bảng tên** trong **Tùy chọn**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
 - Lọc nhanh câu cần xem và câu đã rút gọn cho kịp hình.

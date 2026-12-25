@@ -1,0 +1,64 @@
+/** What the screen says about the queue of videos. */
+import type { DubQueue, QueueItem, QueueProgress } from "./dub-queue-api.ts";
+
+const byName = new Intl.Collator("vi", { numeric: true, sensitivity: "base" });
+const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** "Tập 2" comes before "Tập 10". The same file is only taken once. */
+export const inOrder = (videos: string[]) => [...new Set(videos)].sort((a, b) => byName.compare(nameOf(a), nameOf(b)));
+
+const STEPS = { listen: "Đang chép lời", translate: "Đang dịch", read: "Đang đọc", removeVoice: "Đang tách lời gốc", mix: "Đang trộn tiếng", write: "Đang ghi video" } as const;
+
+export type QueueTone = "running" | "ready" | "done" | "failed" | "idle";
+
+/** What is written beside a video, and how it is marked. */
+export function itemState(item: QueueItem, queue: Pick<DubQueue, "current" | "active">, progress: QueueProgress | null): { text: string; tone: QueueTone } {
+  if (item.leftOut !== null) return { text: item.leftOut, tone: "failed" };
+  const isCurrent = queue.current === item.id;
+  const own = isCurrent && progress?.id === item.id ? progress : null;
+  if (item.waitsForReview) {
+    if (isCurrent && own && own.step === null) return { text: `Chờ duyệt, đang đọc sẵn ${Math.floor(own.share * 100)}%`, tone: "ready" };
+    // The step before is just being finished.
+    return { text: "Chờ duyệt bản dịch", tone: "ready" };
+  }
+  if (isCurrent) return { text: own?.step ? `${STEPS[own.step]}, ${Math.floor(own.share * 100)}%` : "Đang chuẩn bị…", tone: "running" };
+  if (item.exported) return { text: "Đã có video", tone: "done" };
+  if (item.held) return { text: "Chờ bạn duyệt tập đầu", tone: "idle" };
+  if (item.nextStep === "listen" || item.nextStep === "translate") return { text: "Chưa tới lượt", tone: "idle" };
+  return { text: "Đã duyệt, chờ làm tiếp", tone: "idle" };
+}
+
+/** It can be opened to look at the translation. Not while its last step is still being finished. */
+export const canOpen = (item: QueueItem, queue: Pick<DubQueue, "current">, progress: QueueProgress | null) =>
+  item.leftOut === null &&
+  (item.waitsForReview || item.exported) &&
+  (queue.current !== item.id || (progress?.id === item.id && progress.step === null));
+
+/** The next one the user can approve, after `id` in the list, or from its start. */
+export function nextToReview(queue: DubQueue, id: string): QueueItem | null {
+  const at = queue.items.findIndex((item) => item.id === id);
+  const others = [...queue.items.slice(at + 1), ...queue.items.slice(0, Math.max(0, at))];
+  return others.find((item) => item.waitsForReview && item.leftOut === null && item.id !== id) ?? null;
+}
+
+/** Something is left that needs no decision of the user. */
+export const hasWork = (queue: DubQueue) => queue.items.some((item) => item.leftOut === null && !item.waitsForReview && !item.held && !item.exported && item.nextStep !== null);
+
+/** Finished part of everything, 0 to 1, or null when nothing runs. A video that waits for the approval counts with what was done. */
+export function queueShare(queue: DubQueue, progress: QueueProgress | null): number | null {
+  if (queue.current === null || !hasWork(queue)) return null;
+  const counted = queue.items.filter((item) => item.leftOut === null);
+  const own = progress?.id === queue.current && progress.step !== null ? progress.share : 0;
+  const done = counted.filter((item) => item.waitsForReview || item.exported).length;
+  return Math.min(1, (done + own) / counted.length);
+}
+
+/** Moves one place up or down. */
+export function moved(ids: string[], id: string, by: -1 | 1): string[] {
+  const from = ids.indexOf(id);
+  const to = from + by;
+  if (from < 0 || to < 0 || to >= ids.length) return ids;
+  const next = [...ids];
+  [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}

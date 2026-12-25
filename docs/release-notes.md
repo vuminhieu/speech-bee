@@ -2,6 +2,15 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.5.0
+
+- Làm phim bộ: chọn nhiều tập hoặc kéo cả thư mục vào, máy làm lần lượt trong Hàng đợi. Để chạy qua đêm được, máy tính không tự ngủ khi đang làm.
+- Duyệt và sửa tập này trong khi tập khác đang chạy.
+- Trong lúc bạn duyệt, máy đọc sẵn giọng Việt. Duyệt xong có video nhanh hơn nhiều.
+- Tên riêng ghi ở một tập dùng được cho các tập chưa duyệt.
+- Màn Dung lượng chỉ khóa đúng video đang chạy.
+- Sau khi lên bản này thì không quay về 0.4.7 được, vì danh sách đã lưu có thêm phần mới.
+
 ## 0.4.7
 
 - Video HDR in phụ đề không còn bị bạc màu: màu được đổi về màu thường để xem đúng ở mọi nơi. Muốn giữ HDR thì chọn Lớp rời.

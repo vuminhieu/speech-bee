@@ -201,3 +201,19 @@ fn a_project_from_before_there_was_a_choice_is_english() {
     saved.as_object_mut().unwrap().remove("language");
     assert_eq!(serde_json::from_value::<Project>(saved).unwrap().language, Language::English);
 }
+
+#[test]
+fn names_of_another_episode_lead_to_a_new_translation_but_keep_what_the_user_wrote() {
+    let name = |name: &str, heard: &str| Name { name: name.into(), heard: heard.into() };
+    let mut project = example();
+    project.lines = vec![Line { vi: "máy dịch".into(), ..Line::new(0.0, 1.0, "One.".into()) }, Line { vi: "tôi viết".into(), edited: true, ..Line::new(1.0, 2.0, "Two.".into()) }];
+    (project.names, project.notes, project.approved) = (vec![name("Peter", "Pitter")], "Của tập này.".into(), false);
+    project.finished = vec![Step::Listen, Step::Translate];
+    let shared = [name("Reggie", "Reggy")];
+    assert!(project.take_names(&shared, " "));
+    assert_eq!((project.names.len(), project.names[0].name.as_str(), project.notes.as_str()), (2, "Reggie", "Của tập này."));
+    assert_eq!((project.lines[0].vi.as_str(), project.lines[1].vi.as_str(), project.next_step()), ("", "tôi viết", Some(Step::Translate)));
+    // The same once more changes nothing.
+    project.finish(Step::Translate);
+    assert!(!project.take_names(&shared, "") && project.next_step() != Some(Step::Translate));
+}

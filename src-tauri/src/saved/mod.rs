@@ -91,7 +91,7 @@ const STEPS: &[&str] = &[
     );
 ",
     "
-    CREATE TABLE dubbing_queue (id TEXT PRIMARY KEY, place INTEGER NOT NULL, problem TEXT);
+    CREATE TABLE dubbing_queue (id TEXT PRIMARY KEY, place INTEGER NOT NULL, problem TEXT, after TEXT);
 ",
 ];
 
