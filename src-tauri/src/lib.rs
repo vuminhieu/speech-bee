@@ -142,6 +142,8 @@ pub fn run() -> ExitCode {
             dubbing::commands::trim_dubbing,
             dubbing::commands::run_dubbing,
             dubbing::commands::read_dubbing_ahead,
+            dubbing::commands::draw_subtitle_sample,
+            dubbing::commands::subtitles_beside,
             dubbing::queue_commands::dubbing_queue,
             dubbing::queue_commands::videos_in,
             dubbing::queue_commands::count_without_names,

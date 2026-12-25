@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { startSettings } from "./settings.ts";
+import { USUAL_LOOK } from "./dub-look.ts";
 
-const usual = { kind: "film", originalVoice: "quiet", adds: "both", burnSubtitles: true } as const;
-const talk = { kind: "talk", originalVoice: "removed", adds: "voice", burnSubtitles: false } as const;
+const usual = { kind: "film", originalVoice: "quiet", adds: "both", burnSubtitles: true, look: USUAL_LOOK } as const;
+const talk = { kind: "talk", originalVoice: "removed", adds: "voice", burnSubtitles: false, look: USUAL_LOOK } as const;
 const nothing = { theme: null, autoUpdateCheck: null, dubbingVoice: null, textSize: null, motion: null, dubbingChoices: null };
 
 test("without any choice Windows decides and updates are looked for", () => {

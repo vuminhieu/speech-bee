@@ -51,7 +51,7 @@ interface Props {
 }
 
 export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead, onApprove }: Props) {
-  const { id, language, kind, notes, names, voice, originalVoice, adds, burnSubtitles, waitsForReview: reviewing } = project;
+  const { id, language, kind, notes, names, voice, originalVoice, adds, burnSubtitles, look, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
   const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
   const lines = useMemo(() => linesFor(adds, project.lines, videoSeconds), [adds, project.lines, videoSeconds]);
@@ -65,7 +65,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
   /** Typed text is only saved when the cursor leaves it. The button must be there before, or clicking it would miss. */
   const [typed, setTyped] = useState(false);
   const [replacing, setReplacing] = useState(false);
-  const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice, adds, burnSubtitles });
+  const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice, adds, burnSubtitles, look });
   const { preview, toggle } = useClipPreview();
   const filters = !readAloud ? SUBTITLE_FILTERS : reviewing ? REVIEW_FILTERS : FILTERS;
   const filter = filters.some(({ id }) => id === chosenFilter) ? chosenFilter : "all";
@@ -101,7 +101,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
     setSettings(next);
     // Text is saved when the window closes, not for every letter. So is the result: looking at another one would already
     // mark the finished video as old.
-    if (part.kind !== undefined || part.voice !== undefined || part.originalVoice !== undefined) void dubbing.changeSettings(id, { ...next, adds, burnSubtitles });
+    if (part.kind !== undefined || part.voice !== undefined || part.originalVoice !== undefined) void dubbing.changeSettings(id, { ...next, adds, burnSubtitles, look });
   };
   const openSettings = () => {
     // An export may have chosen another result.
@@ -110,7 +110,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
   };
   const closeSettings = () => {
     setOpen(null);
-    const isOther = settings.adds !== adds || settings.burnSubtitles !== burnSubtitles;
+    const isOther = settings.adds !== adds || settings.burnSubtitles !== burnSubtitles || JSON.stringify(settings.look) !== JSON.stringify(look);
     if (isOther || settings.notes !== notes || settings.names !== names) void dubbing.changeSettings(id, settings);
   };
 
@@ -293,7 +293,13 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
       <Dialog open={open === "settings"} onOpenChange={(isOpen) => !isOpen && closeSettings()}>
         <DialogContent title="Tùy chọn">
           <DialogDescription className="sr-only">Video nhận được, cách đọc và cách dịch</DialogDescription>
-          <DubSettings language={language} settings={settings} voices={voices} onChange={changeSettings} />
+          <DubSettings
+            language={language}
+            settings={settings}
+            voices={voices}
+            sample={project.videoFound ? { video: project.video, seconds: project.source?.seconds ?? null } : null}
+            onChange={changeSettings}
+          />
           <Button
             className="mt-5 w-full"
             size="lg"

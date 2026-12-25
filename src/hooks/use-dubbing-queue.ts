@@ -14,7 +14,7 @@ import {
   startDubbingQueue,
 } from "@/lib/dub-queue-api";
 import { moved } from "@/lib/dub-queue";
-import type { DubbingLanguage, DubbingSettings } from "@/lib/dubbing-api";
+import type { DubbingLanguage, DubbingSettings, SubtitleSource } from "@/lib/dubbing-api";
 import { errorMessage, fileName } from "@/lib/format";
 
 const EMPTY: DubQueue = { items: [], active: false, stopped: null, current: null };
@@ -53,10 +53,10 @@ export function useDubbingQueue(onDone: () => void) {
     progress,
     adding,
     /** Resolves to whether at least one was added. */
-    add: async (videos: string[], language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, afterFirst: boolean) => {
+    add: async (videos: string[], language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, afterFirst: boolean, subtitles: SubtitleSource | null) => {
       setAdding(true);
       try {
-        const { ids, refused, lacksSpace } = await addToDubbingQueue(videos, language, settings, stopForReview, afterFirst);
+        const { ids, refused, lacksSpace } = await addToDubbingQueue(videos, language, settings, stopForReview, afterFirst, subtitles);
         if (ids.length > 0) toast.success(ids.length === 1 ? "Đã thêm 1 video vào hàng đợi" : `Đã thêm ${ids.length} video vào hàng đợi`);
         for (const { video, reason } of refused) toast.error(`${fileName(video)}: ${reason}`, { duration: 15_000 });
         if (lacksSpace) toast.warning(`Có thể không đủ chỗ cho cả hàng đợi. ${lacksSpace}`, { duration: 20_000 });

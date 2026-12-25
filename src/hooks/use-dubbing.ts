@@ -25,6 +25,7 @@ import {
   renameDubbing,
   runDubbing,
   trimDubbing,
+  type SubtitleSource,
   type VideoAdds,
 } from "@/lib/dubbing-api";
 import { keptText, trashedText } from "@/lib/deleted-text";
@@ -185,11 +186,11 @@ export function useDubbing() {
       );
     },
     edit: () => setFinished(false),
-    create: async (video: string, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean) => {
+    create: async (video: string, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, subtitles: SubtitleSource | null) => {
       lost.current = false;
       setError(null);
       try {
-        const dubbing = await createDubbing(video, language, settings, stopForReview);
+        const dubbing = await createDubbing(video, language, settings, stopForReview, subtitles);
         show(dubbing);
         await run(dubbing.id);
       } catch (e) {

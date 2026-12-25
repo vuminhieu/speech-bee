@@ -2,6 +2,12 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.6.0
+
+- Chọn cỡ, màu, viền hoặc nền, và vị trí của phụ đề in vào hình, có xem trước ngay trên video.
+- Che phụ đề có sẵn trong hình: khoanh vùng rồi làm mờ hoặc phủ đen.
+- Dùng tệp phụ đề .srt, .vtt có sẵn thay cho bước nghe, hoặc thay cho cả bước dịch nếu tệp là tiếng Việt.
+
 ## 0.5.0
 
 - Làm phim bộ: chọn nhiều tập hoặc kéo cả thư mục vào, máy làm lần lượt trong Hàng đợi. Để chạy qua đêm được, máy tính không tự ngủ khi đang làm.

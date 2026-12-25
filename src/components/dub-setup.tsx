@@ -6,6 +6,7 @@ import { DubChineseTools } from "@/components/dub-chinese-tools";
 import { DubQueuePanel } from "@/components/dub-queue";
 import { DubRecent } from "@/components/dub-recent";
 import { DubSettings } from "@/components/dub-settings";
+import { DubSubtitleFile } from "@/components/dub-subtitle-file";
 import { DubVideos } from "@/components/dub-videos";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { SplitView } from "@/components/split-view";
@@ -16,10 +17,11 @@ import type { DubbingState } from "@/hooks/use-dubbing";
 import type { DubbingQueueState } from "@/hooks/use-dubbing-queue";
 import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
+import { lookToKeep } from "@/lib/dub-look";
 import { hasWork, inOrder } from "@/lib/dub-queue";
 import { videosIn } from "@/lib/dub-queue-api";
 import { hasSubtitles, hasVoice, workSeconds } from "@/lib/dub-result";
-import { type DubbingLanguage, type DubbingSettings, fileUrl, LANGUAGE_NAMES, lookAtVideo, type VideoLook } from "@/lib/dubbing-api";
+import { type DubbingLanguage, type DubbingSettings, fileUrl, LANGUAGE_NAMES, lookAtVideo, type SubtitleSource, type VideoLook } from "@/lib/dubbing-api";
 import { baseName, errorMessage, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
 import type { DubbingChoices } from "@/lib/settings";
@@ -63,6 +65,8 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
   const [chosen, setChosen] = useState<DubbingSettings>({ ...usualChoices, notes: "", names: [], voice: "" });
   /** Null until it is chosen, for each video anew: with the wrong one the whole work is for nothing. */
   const [language, setLanguage] = useState<DubbingLanguage | null>(null);
+  /** For the video that is chosen now. */
+  const [subtitles, setSubtitles] = useState<SubtitleSource | null>(null);
   const [creating, setCreating] = useState(false);
   const newest = useRef("");
   // Empty until one is chosen for this video.
@@ -72,6 +76,7 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
   const pick = async (path: string) => {
     newest.current = path;
     setLanguage(null);
+    setSubtitles(null);
     const show = (part: Partial<Chosen>) => newest.current === path && setVideo({ path, look: null, error: null, ...part });
     show({});
     try {
@@ -88,7 +93,10 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
       else if (found.length === 1) void pick(found[0]);
       else {
         newest.current = "";
-        if (videos.length === 0) setLanguage(null);
+        if (videos.length === 0) {
+          setLanguage(null);
+          setSubtitles(null);
+        }
         setVideo(null);
         setVideos(found);
       }
@@ -104,10 +112,10 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
   const start = async () => {
     if ((!video && !many) || !language) return;
     setCreating(true);
-    const { kind, originalVoice, adds, burnSubtitles } = settings;
-    onChoices({ kind, originalVoice, adds, burnSubtitles });
+    const { kind, originalVoice, adds, burnSubtitles, look } = settings;
+    onChoices({ kind, originalVoice, adds, burnSubtitles, look: lookToKeep(look) });
     if (lineUp || !video) {
-      const added = await queue.add(video ? [video.path] : videos, language, settings, stopForReview, many && afterFirst);
+      const added = await queue.add(video ? [video.path] : videos, language, settings, stopForReview, many && afterFirst, subtitles);
       setCreating(false);
       if (!added) return;
       setVideo(null);
@@ -115,7 +123,7 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
       await dubbing.reload();
       return;
     }
-    await dubbing.create(video.path, language, settings, stopForReview);
+    await dubbing.create(video.path, language, settings, stopForReview, subtitles);
     setCreating(false);
   };
 
@@ -136,7 +144,7 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
         side={
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-5">
-              <DubSettings language={language} settings={settings} voices={voices.voices} onChange={(part) => setChosen((previous) => ({ ...previous, ...part }))} />
+              <DubSettings language={language} settings={settings} voices={voices.voices} sample={many ? { video: videos[0], seconds: null } : video?.look ? { video: video.path, seconds: video.look.seconds } : null} onChange={(part) => setChosen((previous) => ({ ...previous, ...part }))} />
             </div>
             <div className="border-t px-5 py-4">
               <label className="mb-3 flex cursor-pointer gap-3">
@@ -162,6 +170,8 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
                     ? "Chọn tiếng gốc của video trước đã."
                     : lacksModels
                       ? "Tải mô hình tiếng Trung trước đã."
+                  : !many && subtitles !== null && subtitles.path === null
+                    ? "Chọn tệp phụ đề trước đã, hoặc chọn “Không có”."
                   : lineUp
                     ? `Máy làm lần lượt từng video.${many && settings.names.length === 0 ? " Ghi tên nhân vật hoặc chọn bộ tên trước thì cả bộ dịch thống nhất hơn." : ""}`
                   : stopForReview
@@ -171,7 +181,7 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
               <Button
                 className="h-11 w-full text-base"
                 aria-describedby="dub-start-hint"
-                disabled={!ready || !language || lacksModels || (readAloud && !settings.voice) || creating}
+                disabled={!ready || !language || lacksModels || (!many && subtitles !== null && subtitles.path === null) || (readAloud && !settings.voice) || creating}
                 onClick={() => void start()}
               >
                 {creating ? <SpinnerIcon className="size-5 animate-spin" /> : lineUp ? <QueueIcon weight="fill" className="size-5" /> : <FilmSlateIcon weight="fill" className="size-5" />}{" "}
@@ -190,6 +200,7 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
                 <div className="grid max-w-xl gap-3">
                   <SegmentedChoice label="Tiếng gốc trong các video" options={LANGUAGES} value={language} onChange={setLanguage} />
                   {language === "chinese" && <DubChineseTools tools={chineseTools} />}
+                  {language && <DubSubtitleFile video={null} language={language} value={subtitles} onChange={setSubtitles} />}
                 </div>
               </div>
             ) : video ? (
@@ -224,6 +235,7 @@ export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVo
                     )}
                     <SegmentedChoice label="Tiếng gốc trong video" options={LANGUAGES} value={language} onChange={setLanguage} />
                     {language === "chinese" && <DubChineseTools tools={chineseTools} />}
+                    {language && <DubSubtitleFile video={video.path} language={language} value={subtitles} onChange={setSubtitles} />}
                   </div>
                 )}
               </div>

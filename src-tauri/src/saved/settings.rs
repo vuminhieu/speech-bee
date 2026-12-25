@@ -1,7 +1,10 @@
 //! Choices from the settings screen.
 
 use super::Store;
-use crate::dubbing::project::{Adds, Kind, OriginalVoice};
+use crate::dubbing::{
+    look::Look,
+    project::{Adds, Kind, OriginalVoice},
+};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -39,6 +42,8 @@ pub struct DubbingChoices {
     pub original_voice: OriginalVoice,
     pub adds: Adds,
     pub burn_subtitles: bool,
+    #[serde(default)]
+    pub look: Look,
 }
 
 /// `None` is what was never chosen.

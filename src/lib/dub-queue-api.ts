@@ -1,7 +1,7 @@
 /** Typed wrappers around the Rust commands in `src-tauri/src/dubbing/queue_commands.rs`. */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { DubbingLanguage, DubbingSettings, DubbingStep } from "@/lib/dubbing-api";
+import type { DubbingLanguage, DubbingSettings, DubbingStep, SubtitleSource } from "@/lib/dubbing-api";
 
 export interface QueueItem {
   id: string;
@@ -46,8 +46,8 @@ export interface AddedToQueue {
 
 export const dubbingQueue = () => invoke<DubQueue>("dubbing_queue");
 /** Each video is looked at first, so this takes a second or two for each. */
-export const addToDubbingQueue = (videos: string[], language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, afterFirst: boolean) =>
-  invoke<AddedToQueue>("add_to_dubbing_queue", { videos, language, settings, stopForReview, afterFirst });
+export const addToDubbingQueue = (videos: string[], language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, afterFirst: boolean, subtitles: SubtitleSource | null) =>
+  invoke<AddedToQueue>("add_to_dubbing_queue", { videos, language, settings, stopForReview, afterFirst, subtitles });
 export const startDubbingQueue = () => invoke<void>("start_dubbing_queue");
 export const pauseDubbingQueue = () => invoke<void>("pause_dubbing_queue");
 export const orderDubbingQueue = (ids: string[]) => invoke<void>("order_dubbing_queue", { ids });

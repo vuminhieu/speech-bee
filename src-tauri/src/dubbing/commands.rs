@@ -5,12 +5,14 @@ use super::{
     exports::{to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
     library::{Library, Summary},
+    look::Look,
     queue_commands::leave_queue,
     queue_worker::Queue,
     run::{call_the_user, work, DubbingProgress, Run},
     project::{Adds, Language, Project, Step},
     read_lines::reads_other_words,
     remake::{is_same_kind, last_video, new_place, same_place},
+    subtitle_file::SubtitleFile,
     tools::check_models,
     studio::{finished_name, name_for, Studio, DUBBED, PICTURE},
     write_video::is_same_file,
@@ -134,7 +136,9 @@ pub async fn look_at_video(app: AppHandle, video: PathBuf) -> Result<VideoLook, 
     blocking(move || {
         let picture = new_cache_file(&app)?.with_extension("jpg");
         let look = app.state::<Studio>().look_at(&video, &picture)?;
-        let _ = app.asset_protocol_scope().allow_file(&video);
+        for file in [&video, &picture] {
+            let _ = app.asset_protocol_scope().allow_file(file);
+        }
         let bytes = fs::metadata(&video).map(|file| file.len()).unwrap_or(0);
         Ok(VideoLook { seconds: look.seconds, bytes, is_hdr: look.is_hdr, picture: Some(picture).filter(|path| path.is_file()) })
     })
@@ -144,16 +148,16 @@ pub async fn look_at_video(app: AppHandle, video: PathBuf) -> Result<VideoLook, 
 /// Checks the video and makes a project for it. Nothing is done yet. With `stop_for_review` the work will stop after the
 /// translation, until `approve_dubbing`.
 #[tauri::command]
-pub async fn create_dubbing(app: AppHandle, video: PathBuf, language: Language, settings: Settings, stop_for_review: bool) -> Result<Dubbing, String> {
+pub async fn create_dubbing(app: AppHandle, video: PathBuf, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Dubbing, String> {
     blocking(move || {
         check_models(&app.state::<DataRoot>(), language)?;
-        make_project(&app, video, language, settings, stop_for_review).map(|project| shown(&app, project))
+        make_project(&app, video, language, settings, stop_for_review, subtitles).map(|project| shown(&app, project))
     })
     .await
 }
 
 /// Leaves nothing behind when the video cannot be dubbed.
-pub fn make_project(app: &AppHandle, video: PathBuf, language: Language, settings: Settings, stop_for_review: bool) -> Result<Project, String> {
+pub fn make_project(app: &AppHandle, video: PathBuf, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Project, String> {
     let (studio, projects) = (app.state::<Studio>(), &app.state::<Library>().projects);
     let mut project = Project::new(video, settings.kind, settings.voice.clone());
     project.language = language;
@@ -165,6 +169,14 @@ pub fn make_project(app: &AppHandle, video: PathBuf, language: Language, setting
         studio.check_drawing(&project, Step::Write, &Job::default())?;
         // Tells how long it is, before any work.
         studio.check_source(&mut project)?;
+        if let Some((file, path)) = subtitles.and_then(|file| file.find(&project.video, language).map(|path| (file, path))) {
+            let seconds = project.source.as_ref().map_or(f64::MAX, |source| source.seconds);
+            project.lines = file.read(&path, language, seconds)?;
+            project.finish(Step::Listen);
+            if file.vietnamese {
+                project.finish(Step::Translate);
+            }
+        }
         project.save(projects)
     });
     if made.is_err() {
@@ -451,6 +463,25 @@ fn work_and_show(app: &AppHandle, run: Run, on_progress: &Channel<DubbingProgres
         call_the_user(app);
     }
     Ok(Some(shown(app, project)))
+}
+
+/// A frame of a video with a subtitle, as the finished video would have it.
+#[tauri::command]
+pub async fn draw_subtitle_sample(app: AppHandle, video: PathBuf, look: Look, seconds: f64, text: String) -> Result<PathBuf, String> {
+    blocking(move || {
+        let out = new_cache_file(&app)?.with_extension("jpg");
+        app.state::<Studio>().draw_sample(&video, &look, seconds, &text, &out)?;
+        // The folder may not have been there when the app started, and then the window may not show what is in it.
+        let _ = app.asset_protocol_scope().allow_file(&out);
+        Ok(out)
+    })
+    .await
+}
+
+/// The subtitles beside a video that `create_dubbing` would find.
+#[tauri::command]
+pub async fn subtitles_beside(video: PathBuf, language: Language, vietnamese: bool) -> Result<Option<PathBuf>, String> {
+    blocking(move || Ok(SubtitleFile { path: None, vietnamese }.find(&video, language))).await
 }
 
 /// Takes effect within a second. The queue goes on.

@@ -1,4 +1,5 @@
 import type { DubbingSettings } from "@/lib/dubbing-api";
+import { USUAL_LOOK } from "./dub-look.ts";
 
 /** Choices from the settings screen. */
 export type ThemeChoice = "light" | "dark" | "system";
@@ -9,9 +10,9 @@ export type MotionChoice = "full" | "system" | "reduced";
 export const ROOT_PIXELS: Record<TextSize, number> = { small: 15, normal: 16, large: 18 };
 
 /** What the last new dubbing was started with. Names and notes belong to one video, and the voice has a choice of its own. */
-export type DubbingChoices = Pick<DubbingSettings, "kind" | "originalVoice" | "adds" | "burnSubtitles">;
+export type DubbingChoices = Pick<DubbingSettings, "kind" | "originalVoice" | "adds" | "burnSubtitles" | "look">;
 
-const USUAL_CHOICES: DubbingChoices = { kind: "film", originalVoice: "quiet", adds: "both", burnSubtitles: true };
+const USUAL_CHOICES: DubbingChoices = { kind: "film", originalVoice: "quiet", adds: "both", burnSubtitles: true, look: USUAL_LOOK };
 
 /** Null is what was never chosen. The same as `Settings` in `src-tauri/src/saved/settings.rs`. */
 export interface Settings {
