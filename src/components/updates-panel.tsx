@@ -18,7 +18,13 @@ import type { Updates } from "@/hooks/use-updates";
 import { type AiComponent, cancelDownload } from "@/lib/api";
 import { fileSize } from "@/lib/format";
 
-export function UpdatesScreen({ updates }: { updates: Updates }) {
+interface Props {
+  updates: Updates;
+  autoCheck: boolean;
+  onAutoCheck: (on: boolean) => void;
+}
+
+export function UpdatesPanel({ updates, autoCheck, onAutoCheck }: Props) {
   const { components, found, task, lastCheck } = updates;
   const [confirming, setConfirming] = useState(false);
   const wrong = components?.filter((c) => c.state !== "ready") ?? [];
@@ -26,9 +32,8 @@ export function UpdatesScreen({ updates }: { updates: Updates }) {
   const downloadSize = fileSize(wrong.reduce((sum, c) => sum + c.downloadBytes, 0));
 
   return (
-    <div className="h-full overflow-y-auto p-7">
+    <div className="h-full overflow-y-auto pb-7">
       <div className="max-w-2xl">
-        <h1 className="mb-1 text-2xl">Cập nhật</h1>
         <p className="text-muted-foreground mb-5">
           Speech Bee {updates.appVersion}
           {lastCheck > 0 && `, kiểm tra lần cuối ${new Date(lastCheck).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" })}`}
@@ -39,7 +44,7 @@ export function UpdatesScreen({ updates }: { updates: Updates }) {
             {task?.kind === "check" ? "Đang kiểm tra…" : "Kiểm tra cập nhật"}
           </Button>
           <Label className="flex items-center gap-2.5">
-            <Checkbox checked={updates.autoCheck} onCheckedChange={(on) => updates.setAutoCheck(on === true)} />
+            <Checkbox checked={autoCheck} onCheckedChange={(on) => onAutoCheck(on === true)} />
             Tự kiểm tra mỗi ngày
           </Label>
         </div>
@@ -109,7 +114,7 @@ export function UpdatesScreen({ updates }: { updates: Updates }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Khởi động lại để cập nhật?</AlertDialogTitle>
             <AlertDialogDescription>
-              Hãy lưu các bản đọc và lời chép bạn muốn giữ, vì chúng sẽ mất khi ứng dụng đóng. Văn bản đang nhập và giọng của bạn vẫn còn.
+              Việc đang chạy sẽ dừng lại. Bản đọc và lời chép đã lưu, văn bản đang nhập và giọng của bạn vẫn còn.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

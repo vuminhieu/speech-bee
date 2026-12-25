@@ -11,11 +11,11 @@ import { DubSettings } from "@/components/dub-settings";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import type { DubbingState } from "@/hooks/use-dubbing";
-import { useLinePreview } from "@/hooks/use-line-preview";
+import { useClipPreview } from "@/hooks/use-clip-preview";
 import type { Voice } from "@/lib/api";
 import { type LineFilter, lineAt, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
 import { soundNotice } from "@/lib/dub-state";
-import { type Dubbing, type DubbingSettings, type LineChange, showDubbedVideo } from "@/lib/dubbing-api";
+import { type Dubbing, type DubbingSettings, type LineChange, previewDubbingLine, showDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage, fileSize } from "@/lib/format";
 
 const FILTERS: { id: LineFilter; name: string }[] = [
@@ -45,7 +45,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
   const [open, setOpen] = useState<"settings" | "export" | null>(null);
   const [replacing, setReplacing] = useState(false);
   const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice });
-  const { preview, toggle } = useLinePreview(voice);
+  const { preview, toggle } = useClipPreview();
   const filters = reviewing ? REVIEW_FILTERS : FILTERS;
   const filter = filters.some(({ id }) => id === chosenFilter) ? chosenFilter : "all";
   const tooLong = useMemo(() => lines.map((line, index) => reviewing && mayBeTooLong(line, lines[index + 1])), [lines, reviewing]);
@@ -58,7 +58,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
 
   const seek = useCallback((seconds: number) => player.current?.play(seconds), []);
   const change = useCallback((lineChange: LineChange) => changeLines(id, () => [lineChange]), [changeLines, id]);
-  const listen = useCallback((index: number, text: string) => void toggle(index, text), [toggle]);
+  const listen = useCallback((index: number, text: string) => void toggle(index, () => previewDubbingLine(text, voice)), [toggle, voice]);
   const showTime = useCallback((seconds: number) => setNow(lineAt(lines, seconds)), [lines]);
   const fail = useCallback(() => setPlayable(false), []);
 
@@ -145,7 +145,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
             <div className="bg-accent/50 mt-4 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm">
               <p className="mr-auto">{notice.text}</p>
               <Button variant="outline" disabled={!project.videoFound} onClick={() => void dubbing[notice.action](id)}>
-                {notice.action === "makeSound" ? <WaveformIcon /> : <PlayIcon />} {notice.button}
+                {notice.action === "run" ? <PlayIcon /> : <WaveformIcon />} {notice.button}
               </Button>
             </div>
           )}
@@ -193,7 +193,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
                     current={index === now}
                     reviewing={reviewing}
                     tooLong={tooLong[index]}
-                    preview={preview?.index === index ? preview.phase : null}
+                    preview={preview?.key === index ? preview.phase : null}
                     onSeek={seek}
                     onChange={change}
                     onPreview={listen}

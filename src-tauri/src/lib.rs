@@ -9,6 +9,7 @@ mod ffmpeg;
 mod http;
 mod paths;
 mod pinned_tools;
+mod pronunciation;
 mod saved;
 mod sidecar;
 mod speech;
@@ -64,7 +65,10 @@ pub fn run() -> ExitCode {
 
             // Windows made from the configuration alone ask for permission on every paste button click.
             let window = app.config().app.windows.first().ok_or("no window configured")?.clone();
+            // There before the page is drawn, or it would show up in the wrong theme for a moment.
+            let settings = serde_json::to_string(&app.state::<saved::Store>().settings())?;
             WebviewWindowBuilder::from_config(handle, &window)?.enable_clipboard_access()
+                .initialization_script(format!("window.__SPEECH_BEE_SETTINGS__ = {settings};"))
                 // F5 and the like would lose typed text and the sight of running work.
                 .browser_accelerator_keys(false)
                 .build()?;
@@ -106,11 +110,17 @@ pub fn run() -> ExitCode {
             saved::commands::rename_reading,
             saved::commands::rename_transcript,
             saved::commands::change_transcript,
+            saved::commands::list_words,
+            saved::commands::save_word,
+            saved::commands::delete_word,
+            saved::commands::save_settings,
+            commands::preview_word,
             dubbing::commands::missing_dubbing_tools,
             dubbing::commands::list_dubbings,
             dubbing::commands::look_at_video,
             dubbing::commands::create_dubbing,
             dubbing::commands::open_dubbing,
+            dubbing::commands::read_dubbing_again,
             dubbing::commands::change_dubbing_lines,
             dubbing::commands::change_dubbing_settings,
             dubbing::commands::approve_dubbing,

@@ -83,9 +83,18 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Xem bản đọc, bản chép lời, bản lồng tiếng và video đã tải đang chiếm bao nhiêu, chọn nhiều mục để xóa hoặc dọn.
 - Không tự xóa gì. Video đã tải được chuyển vào Thùng rác; video đã xuất không bị xóa từ đây.
 
+### Cài đặt
+
+- **Giao diện:** nền sáng, tối, hoặc theo Windows.
+- **Cách đọc:** dạy máy đọc tên riêng và từ viết tắt theo ý bạn, ví dụ `OpenAI` đọc là `Open Ây Ai`. Dùng chung cho Đọc văn bản và Lồng tiếng video; văn bản và phụ đề giữ nguyên chữ gốc.
+  - Nghe so sánh hai cách đọc trước khi lưu. Vài từ có sẵn, bạn sửa, tắt hoặc trả về mặc định được.
+  - Phân biệt chữ hoa và chữ thường, nên dòng `AI` không đụng tới chữ "ai".
+  - Video đã lồng tiếng có nút đọc lại riêng những câu có từ vừa đổi.
+- **Cập nhật:** xem bên dưới.
+
 ### Cập nhật
 
-- Màn **Cập nhật** cho biết phiên bản của ứng dụng, bộ đọc và từng mô hình.
+- Phần **Cập nhật** trong **Cài đặt** cho biết phiên bản của ứng dụng, bộ đọc và từng mô hình.
 - Tự kiểm tra bản mới mỗi ngày một lần, có thể tắt. Chỉ tải và cài khi bạn bấm đồng ý.
 - Chỉ tải phần thay đổi. Bộ đọc mới không chạy được thì bản cũ được trả lại.
 - Giọng đã tạo và văn bản đang nhập được giữ nguyên.
@@ -98,7 +107,7 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 
 Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nên Windows SmartScreen có thể cảnh báo. Máy thiếu WebView2 cần có mạng khi cài.
 
-Đang dùng bản 0.1.0? Hãy tự cài bản mới một lần, vì bản đó chưa có màn **Cập nhật**.
+Đang dùng bản 0.1.0? Hãy tự cài bản mới một lần, vì bản đó chưa có phần **Cập nhật**.
 
 ## Bắt đầu phát triển
 
@@ -172,7 +181,7 @@ Chi tiết nằm trong [hướng dẫn phát triển](docs/development-guide.md)
 
 ```text
 ├── src/                 Giao diện React
-│   ├── screens/         Bảy màn hình: đọc, chép lời, tải video, lồng tiếng, giọng, dung lượng, cập nhật
+│   ├── screens/         Bảy màn hình: đọc, chép lời, tải video, lồng tiếng, giọng, dung lượng, cài đặt
 │   ├── components/      Thành phần giao diện
 │   ├── hooks/           Trạng thái và hành vi dùng chung
 │   ├── lib/api.ts       Mọi lời gọi sang Rust
@@ -203,13 +212,14 @@ Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `mo
 | Giọng đã tạo | `engines/vieneu/voices/` |
 | Bản đọc | `%LOCALAPPDATA%\vn.speechbee.desktop\`: chữ trong `speech-bee.db`, âm thanh trong `readings\` |
 | Bản chép lời | `speech-bee.db` ở cùng thư mục |
+| Cài đặt và bảng cách đọc | `speech-bee.db` ở cùng thư mục |
 | Bản lồng tiếng | `%LOCALAPPDATA%\vn.speechbee.desktop\dubbing\`, khoảng 4 GB cho phim 100 phút. Xóa hoặc dọn trong màn **Lồng tiếng video** hay **Dung lượng** |
 | Video đã tải | `Videos\Speech Bee`, đổi được trong màn **Tải video**. Phần đang tải nằm trong `.dang-tai` ở cùng thư mục |
 | Danh sách video đã tải | `%LOCALAPPDATA%\vn.speechbee.desktop\downloads.json` |
 | Bản nháp đang nhập | Bộ nhớ cục bộ của ứng dụng |
 | Âm thanh nghe thử | Thư mục cache, bị xóa ở lần mở sau |
 
-> Khi gỡ cài đặt, ô xóa dữ liệu ứng dụng sẽ xóa cả thư mục `vn.speechbee.desktop`, gồm bản đọc, bản chép lời và bản lồng tiếng. Đừng chọn ô đó nếu còn cần chúng.
+> Khi gỡ cài đặt, ô xóa dữ liệu ứng dụng sẽ xóa cả thư mục `vn.speechbee.desktop`, gồm bản đọc, bản chép lời, bản lồng tiếng và bảng cách đọc. Đừng chọn ô đó nếu còn cần chúng.
 
 ## Kiểm thử
 

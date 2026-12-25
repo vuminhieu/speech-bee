@@ -3,13 +3,15 @@
 use super::{
     fit::{words_that_fit, Slot, COMFORTABLE},
     job::Job,
-    project::Project,
-    pronunciation,
+    project::{Project, Step},
     translate::Translator,
     translate_prompt as prompt,
 };
+use crate::pronunciation::Words;
 use sha2::{Digest, Sha256};
 use std::{
+    borrow::Cow,
+    collections::HashSet,
     fs::{self, File},
     future::Future,
     io::{BufWriter, Cursor},
@@ -23,6 +25,8 @@ pub const READINGS: &str = "readings";
 /// What the engine returns, and the format of the track.
 const RATE: u32 = 48_000;
 const SPEC: hound::WavSpec = hound::WavSpec { channels: 1, sample_rate: RATE, bits_per_sample: 16, sample_format: hound::SampleFormat::Int };
+/// Which readings are in the voice, one name on each line.
+const VOICE_READINGS: &str = "voice-readings.txt";
 /// Goes into the names of readings. Raise it when the same text would sound different.
 const READING_VERSION: &str = "1";
 const REWRITES: usize = 2;
@@ -41,6 +45,8 @@ pub struct ReadLines<'a, R, T> {
     pub reader: &'a R,
     /// Asked for a shorter wording when a line does not fit.
     pub translator: &'a T,
+    /// How words are written for the voice.
+    pub words: &'a Words,
     /// The project's folder.
     pub folder: &'a Path,
     pub job: &'a Job,
@@ -74,6 +80,7 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
         let background = prompt::background(project.kind, &project.notes, &project.names);
         let mut track = Track::new(&self.folder.join(VOICE_TRACK), video_seconds)?;
         let mut free_from = 0.0;
+        let mut used = String::new();
         for i in 0..project.lines.len() {
             self.job.check()?;
             on_share(i as f64 / project.lines.len() as f64);
@@ -88,6 +95,7 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
             let slot = Slot::new(line.start, next_start, free_from);
             let named = |e: String| if self.job.is_cancelled() { e } else { format!("Không đọc được câu {} (\"{}\"): {e}", i + 1, line.vi) };
             let (text, mut reading) = self.wording(project, i, &slot, &background).await.map_err(named)?;
+            used += &format!("{}\n", reading_name(&reading.path));
             let mut placed = slot.place(reading.seconds(), video_seconds);
             if placed.speed > 1.0 {
                 reading = self.faster(&reading, placed.speed).map_err(named)?;
@@ -102,7 +110,8 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
                 save(project)?;
             }
         }
-        track.finish()
+        track.finish()?;
+        fs::write(self.folder.join(VOICE_READINGS), used).map_err(unwritable)
     }
 
     /// Finds the words to read. The real length of the reading decides: "42.000" is one word, but takes long to say.
@@ -135,9 +144,8 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
     }
 
     async fn reading(&self, voice: &str, text: &str) -> Result<Reading, String> {
-        let text = pronunciation::spoken_form(text);
-        let name: String = Sha256::digest([READING_VERSION, voice, &text].join("|")).iter().take(16).map(|b| format!("{b:02x}")).collect();
-        let path = self.folder.join(READINGS).join(name + ".wav");
+        let text = self.words.spoken_form(text);
+        let path = reading_file(self.folder, voice, &text);
         if let Some(reading) = Reading::open(path.clone()) {
             return Ok(reading);
         }
@@ -164,7 +172,7 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
     }
 
     fn faster(&self, reading: &Reading, speed: f64) -> Result<Reading, String> {
-        let name = reading.path.file_stem().expect("readings have names").to_string_lossy();
+        let name = reading_name(&reading.path);
         let path = reading.path.with_file_name(format!("{name}-{:.0}.wav", speed * 100.0));
         if let Some(faster) = Reading::open(path.clone()) {
             return Ok(faster);
@@ -172,6 +180,32 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
         self.reader.speed_up(&reading.path, &path, speed)?;
         Reading::open(path).ok_or_else(|| "không tăng tốc được giọng đọc.".into())
     }
+}
+
+/// `text` is what the engine is given.
+fn reading_file(folder: &Path, voice: &str, text: &str) -> PathBuf {
+    let name: String = Sha256::digest([READING_VERSION, voice, text].join("|")).iter().take(16).map(|b| format!("{b:02x}")).collect();
+    folder.join(READINGS).join(name + ".wav")
+}
+
+fn reading_name(file: &Path) -> Cow<'_, str> {
+    file.file_stem().expect("readings have names").to_string_lossy()
+}
+
+/// Whether some lines were read with other words than these.
+pub fn reads_other_words(folder: &Path, project: &Project, words: &Words) -> bool {
+    let used = fs::read_to_string(folder.join(VOICE_READINGS)).ok();
+    let used: Option<HashSet<&str>> = used.as_deref().map(|names| names.lines().collect());
+    let is_old = |text: &String| {
+        let file = reading_file(folder, &project.voice, &words.spoken_form(text));
+        match &used {
+            Some(used) => !used.contains(&*reading_name(&file)),
+            // Made before the app remembered it: then there is only the reading that was used.
+            None => !file.is_file(),
+        }
+    };
+    let read = project.lines.iter().filter(|line| line.placed.is_some()).filter_map(|line| line.spoken.as_ref());
+    project.is_finished(Step::Read) && read.into_iter().any(is_old)
 }
 
 fn decode(wav: &[u8]) -> Result<Vec<i16>, String> {

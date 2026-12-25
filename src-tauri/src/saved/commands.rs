@@ -2,10 +2,12 @@
 
 use super::{
     readings::{ReadingDetails, ReadingList},
+    settings::Settings,
     transcripts::{SavedTranscript, TranscriptList},
+    words::WordList,
     Kind, Store,
 };
-use crate::commands::blocking;
+use crate::{commands::blocking, pronunciation::WordInput};
 use tauri::{AppHandle, Manager};
 
 #[tauri::command]
@@ -75,4 +77,36 @@ pub async fn rename_transcript(app: AppHandle, id: String, name: String) -> Resu
 #[tauri::command]
 pub async fn change_transcript(app: AppHandle, id: String, index: usize, text: String) -> Result<(), String> {
     blocking(move || app.state::<Store>().change_transcript(&id, index, &text)).await
+}
+
+#[tauri::command]
+pub async fn list_words(app: AppHandle) -> Result<WordList, String> {
+    blocking(move || Ok(app.state::<Store>().word_list())).await
+}
+
+/// Returns the new list.
+#[tauri::command]
+pub async fn save_word(app: AppHandle, word: WordInput) -> Result<WordList, String> {
+    blocking(move || {
+        let store = app.state::<Store>();
+        store.save_word(word)?;
+        Ok(store.word_list())
+    })
+    .await
+}
+
+/// Returns the new list. Words of the app stay in it, as they came with it.
+#[tauri::command]
+pub async fn delete_word(app: AppHandle, id: String) -> Result<WordList, String> {
+    blocking(move || {
+        let store = app.state::<Store>();
+        store.delete_word(&id)?;
+        Ok(store.word_list())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
+    blocking(move || app.state::<Store>().save_settings(settings)).await
 }

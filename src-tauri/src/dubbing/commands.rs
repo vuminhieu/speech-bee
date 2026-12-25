@@ -6,17 +6,15 @@ use super::{
     job::Job,
     library::{missing_components, overall, Library, Summary},
     project::{Line, Project, Step},
-    pronunciation,
+    read_lines::reads_other_words,
     studio::{dubbed_name, undo_missing, Studio, DUBBED, PICTURE},
     write_video::is_same_file,
 };
 use crate::{
     activity::Activity,
-    audio,
-    commands::{blocking, explore, new_cache_file, Clip},
+    commands::{blocking, explore, keep_clip, new_cache_file, words_now, Clip},
     paths::DataRoot,
-    saved::checked_name,
-    speech,
+    saved::{checked_name, Store},
     tts::TtsEngine,
 };
 use serde::Serialize;
@@ -53,6 +51,8 @@ pub struct Dubbing {
     picture: Option<PathBuf>,
     /// Size of the exported video. `None` before the export and when the file is gone.
     output_bytes: Option<u64>,
+    /// Some lines were read before the user changed how their words are read.
+    outdated_words: bool,
 }
 
 #[derive(Serialize)]
@@ -107,7 +107,19 @@ fn shown(app: &AppHandle, project: Project) -> Dubbing {
     });
     let output = project.output.as_ref().and_then(|path| fs::metadata(path).ok());
     let output_bytes = output.filter(|file| file.is_file()).map(|file| file.len());
-    Dubbing { title: project.title(), next_step: project.next_step(), waits_for_review: project.waits_for_review(), exported: project.is_finished(Step::Write), video_found, sound, picture, output_bytes, project }
+    let outdated_words = reads_other_words(&folder, &project, &app.state::<Store>().words());
+    Dubbing {
+        title: project.title(),
+        next_step: project.next_step(),
+        waits_for_review: project.waits_for_review(),
+        exported: project.is_finished(Step::Write),
+        video_found,
+        sound,
+        picture,
+        output_bytes,
+        outdated_words,
+        project,
+    }
 }
 
 #[tauri::command]
@@ -186,6 +198,12 @@ pub async fn change_dubbing_settings(app: AppHandle, id: String, settings: Setti
 #[tauri::command]
 pub async fn approve_dubbing(app: AppHandle, id: String) -> Result<Dubbing, String> {
     blocking(move || app.state::<Library>().change(&id, Project::approve).map(|project| shown(&app, project))).await
+}
+
+/// Makes the next run read the lines again whose words are read differently now. The others and the exported video stay.
+#[tauri::command]
+pub async fn read_dubbing_again(app: AppHandle, id: String) -> Result<Dubbing, String> {
+    blocking(move || app.state::<Library>().change(&id, Project::read_again).map(|project| shown(&app, project))).await
 }
 
 /// For a video that was moved or renamed.
@@ -341,7 +359,9 @@ fn work(
         let said = project.lines.iter().enumerate().rev().filter(is_new).take(4);
         *latest.borrow_mut() = said.map(|(_, line)| Said { en: line.en.clone(), vi: line.vi.clone() }).collect();
     };
-    match app.state::<Studio>().work(&mut project, last, &app.state::<TtsEngine>(), job, report, remember) {
+    // Taken once: all lines of one run are read by the same words.
+    let words = app.state::<Store>().words();
+    match app.state::<Studio>().work(&mut project, last, &app.state::<TtsEngine>(), &words, job, report, remember) {
         Err(_) if job.is_cancelled() => Ok(None),
         Err(e) => Err(e),
         Ok(()) => {
@@ -395,14 +415,10 @@ pub async fn preview_dubbing_line(
     voice: String,
 ) -> Result<Clip, String> {
     let _busy = activity.begin().await;
-    let wav = tts.read_steadily(&pronunciation::spoken_form(&text), &voice).await?;
+    let words = words_now(&app).await?;
+    let wav = tts.read_steadily(&words.spoken_form(&text), &voice).await?;
     let path = new_cache_file(&app)?;
-    blocking(move || {
-        fs::write(&path, wav).map_err(|e| format!("Không lưu được âm thanh: {e}"))?;
-        let audio = audio::decode(&path)?;
-        Ok(Clip { seconds: audio.seconds(), peaks: speech::shrink(&audio.samples), path })
-    })
-    .await
+    blocking(move || keep_clip(path, &wav)).await
 }
 
 /// Opens the folder of the finished video with the file selected.

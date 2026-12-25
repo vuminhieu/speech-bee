@@ -10,7 +10,6 @@ pub mod llama_server;
 mod mix;
 mod names;
 pub mod project;
-mod pronunciation;
 mod read_lines;
 pub mod remove_voice;
 pub mod sentences;

@@ -1,23 +1,24 @@
-import { ArrowsClockwiseIcon, DownloadSimpleIcon, FilmSlateIcon, HardDrivesIcon, MicrophoneStageIcon, SpeakerHighIcon, SubtitlesIcon } from "@phosphor-icons/react";
+import { DownloadSimpleIcon, FilmSlateIcon, GearSixIcon, HardDrivesIcon, MicrophoneStageIcon, SpeakerHighIcon, SubtitlesIcon } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import { type NavItem, Sidebar } from "@/components/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { useReadings } from "@/hooks/use-readings";
-import { useTheme } from "@/hooks/use-theme";
+import { useSettings } from "@/hooks/use-settings";
 import { useTranscripts } from "@/hooks/use-transcripts";
 import { useUpdates } from "@/hooks/use-updates";
 import { useVoices } from "@/hooks/use-voices";
+import { useWords } from "@/hooks/use-words";
 import { type AppStatus, appStatus } from "@/lib/api";
 import { stopPlayback } from "@/lib/playback";
 import { DownloadScreen } from "@/screens/download-screen";
 import { DubScreen } from "@/screens/dub-screen";
+import { SettingsScreen, type SettingsTab } from "@/screens/settings-screen";
 import { SpeakScreen } from "@/screens/speak-screen";
 import { StorageScreen } from "@/screens/storage-screen";
 import { TranscribeScreen } from "@/screens/transcribe-screen";
-import { UpdatesScreen } from "@/screens/updates-screen";
 import { VoicesScreen } from "@/screens/voices-screen";
 
-type ScreenId = "speak" | "transcribe" | "download" | "dub" | "voices" | "storage" | "updates";
+type ScreenId = "speak" | "transcribe" | "download" | "dub" | "voices" | "storage" | "settings";
 
 const SCREENS: NavItem<ScreenId>[] = [
   { id: "speak", label: "Đọc văn bản", icon: SpeakerHighIcon },
@@ -26,13 +27,14 @@ const SCREENS: NavItem<ScreenId>[] = [
   { id: "dub", label: "Lồng tiếng video", icon: FilmSlateIcon },
   { id: "voices", label: "Giọng của tôi", icon: MicrophoneStageIcon },
   { id: "storage", label: "Dung lượng", icon: HardDrivesIcon },
-  { id: "updates", label: "Cập nhật", icon: ArrowsClockwiseIcon },
 ];
 
 export function App() {
   const [screen, setScreen] = useState<ScreenId>("speak");
   const [status, setStatus] = useState<AppStatus | null>(null);
-  const { theme, toggle } = useTheme();
+  const settings = useSettings();
+  /** Null until the settings are opened. */
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const voices = useVoices();
   const readings = useReadings();
   const transcripts = useTranscripts();
@@ -45,9 +47,12 @@ export function App() {
 
   /** Counts deletions on the storage screen, for the screens with their own lists. */
   const [storageChanges, setStorageChanges] = useState(0);
+  /** Counts changes of how words are read, which an open dubbing may have to be read again for. */
+  const [wordChanges, setWordChanges] = useState(0);
+  const words = useWords(useCallback(() => setWordChanges((count) => count + 1), []));
 
   const loadStatus = () => void appStatus().then(setStatus);
-  const updates = useUpdates(() => {
+  const updates = useUpdates(settings.autoUpdateCheck, () => {
     loadStatus();
     void voices.reload();
   });
@@ -57,24 +62,32 @@ export function App() {
   // Without the engine nothing else works yet, so start where it can be downloaded.
   const engineMissing = status !== null && !status.ttsInstalled;
   useEffect(() => {
-    if (engineMissing) setScreen("updates");
+    if (!engineMissing) return;
+    setSettingsTab("updates");
+    setScreen("settings");
   }, [engineMissing]);
 
   // A hidden screen offers no way to pause, so its sound stops with it.
   const navigate = (next: ScreenId) => {
     if (next !== screen) stopPlayback();
+    // Settled now: it must not jump when a new version is found while the user looks at another one.
+    if (next === "settings") setSettingsTab(settingsTab ?? (updates.waiting ? "updates" : "appearance"));
     setScreen(next);
   };
 
   const items = SCREENS.map((item) => {
-    if (item.id === "updates" && updates.waiting) return { ...item, notice: "Có bản mới" };
     if (item.id === "download") return { ...item, percent: downloadPercent };
     return item.id === "dub" ? { ...item, percent: dubPercent, notice: dubWaiting ? "Bản dịch chờ duyệt" : undefined } : item;
   });
 
   return (
     <div className="flex h-full">
-      <Sidebar items={items} current={screen} onNavigate={navigate} theme={theme} onToggleTheme={toggle} />
+      <Sidebar
+        items={items}
+        last={{ id: "settings", label: "Cài đặt", icon: GearSixIcon, notice: updates.waiting ? "Có bản mới" : undefined }}
+        current={screen}
+        onNavigate={navigate}
+      />
       {/* Screens stay mounted so typed text and results survive navigation. */}
       <main className="bg-card my-2 mr-2 min-w-0 flex-1 overflow-hidden rounded-xl border">
         <div className="h-full" hidden={screen !== "speak"}>
@@ -98,7 +111,7 @@ export function App() {
           />
         </div>
         <div className="h-full" hidden={screen !== "dub"}>
-          <DubScreen active={screen === "dub"} voices={voices} onPercent={setDubPercent} onWaiting={setDubWaiting} given={toDub} onTaken={forgetToDub} changes={storageChanges} />
+          <DubScreen active={screen === "dub"} voices={voices} onPercent={setDubPercent} onWaiting={setDubWaiting} given={toDub} onTaken={forgetToDub} changes={storageChanges + wordChanges} />
         </div>
         <div className="h-full" hidden={screen !== "voices"}>
           <VoicesScreen active={screen === "voices"} voices={voices} />
@@ -114,11 +127,21 @@ export function App() {
             }}
           />
         </div>
-        <div className="h-full" hidden={screen !== "updates"}>
-          <UpdatesScreen updates={updates} />
+        <div className="h-full" hidden={screen !== "settings"}>
+          <SettingsScreen
+            tab={settingsTab ?? "appearance"}
+            onTab={(tab) => {
+              stopPlayback();
+              setSettingsTab(tab);
+            }}
+            settings={settings}
+            words={words}
+            updates={updates}
+            voice={voices.selected}
+          />
         </div>
       </main>
-      <Toaster theme={theme} position="top-center" />
+      <Toaster theme={settings.shownTheme} position="top-center" />
     </div>
   );
 }

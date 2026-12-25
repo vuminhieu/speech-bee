@@ -16,7 +16,6 @@ import { errorMessage } from "@/lib/format";
 
 const CHECK_EVERY_MS = 24 * 60 * 60 * 1000;
 
-const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 const isTime = (value: unknown): value is number => typeof value === "number" && value <= Date.now();
 
 export type UpdateTask =
@@ -35,8 +34,6 @@ export interface Updates {
   task: UpdateTask | null;
   error: string | null;
   lastCheck: number;
-  autoCheck: boolean;
-  setAutoCheck: (on: boolean) => void;
   check: () => Promise<void>;
   download: () => Promise<void>;
   restart: () => Promise<void>;
@@ -46,14 +43,13 @@ export interface Updates {
 }
 
 /** New versions of the app, and the engine and models that go with the current one. */
-export function useUpdates(onAiInstalled: () => void): Updates {
+export function useUpdates(autoCheck: boolean, onAiInstalled: () => void): Updates {
   const [appVersion, setAppVersion] = useState("");
   const [components, setComponents] = useState<AiComponent[] | null>(null);
   const [found, setFound] = useState<AppUpdate | null>(null);
   const [downloaded, setDownloaded] = useState(false);
   const [task, setTask] = useState<UpdateTask | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [autoCheck, setAutoCheck] = useStoredState("autoUpdateCheck", true, isBoolean);
   const [lastCheck, setLastCheck] = useStoredState("lastUpdateCheck", 0, isTime);
 
   const run = async (first: UpdateTask, work: () => Promise<void>) => {
@@ -109,5 +105,5 @@ export function useUpdates(onAiInstalled: () => void): Updates {
   });
 
   const waiting = found !== null || (components?.some((c) => c.state !== "ready") ?? false);
-  return { appVersion, components, found, downloaded, task, error, lastCheck, autoCheck, setAutoCheck, check, download, restart, installAi, waiting };
+  return { appVersion, components, found, downloaded, task, error, lastCheck, check, download, restart, installAi, waiting };
 }
