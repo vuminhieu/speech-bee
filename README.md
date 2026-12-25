@@ -148,7 +148,7 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Xong là có tệp ngay cạnh video gốc, tên `… (tiếng Việt).mp4`, `… (vietsub).mp4` hoặc `… (lồng tiếng).mp4`, không ghi đè tệp có sẵn. Bấm để mở thư mục, xem video, hoặc lưu thêm bản ở nơi khác.
 - Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức (mặc định là **Vừa**), hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
-- Sửa lời từng câu, nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
+- Sửa lời từng câu ngay trong ô chữ (Enter để lưu và sang câu sau, Esc để bỏ chữ vừa gõ), nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
 - Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì bấm **Nghe lại theo bảng tên** trong **Tùy chọn**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
 - Lọc nhanh câu cần xem và câu đã rút gọn cho kịp hình.
 - Sửa lời, đổi giọng hay tùy chọn sau khi đã có video thì hiện nút **Tạo lại video**: AI chỉ đọc lại câu đã sửa, rồi ghi video mới. Mỗi lần được chọn **Lưu thành tệp mới** (bản cũ giữ nguyên) hoặc **Ghi đè bản cũ**.
