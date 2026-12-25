@@ -2,6 +2,12 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.4.3
+
+- Sửa lời sau khi đã có video thì hiện nút Tạo lại video: AI chỉ đọc lại những câu bạn đã sửa, rồi ghi video mới.
+- Mỗi lần tạo lại, bạn chọn lưu thành tệp mới và giữ bản cũ, hoặc ghi đè bản cũ.
+- Đổi giọng đọc hay tùy chọn khác cũng tạo lại được bằng nút này.
+
 ## 0.4.2
 
 - Ba màn có tên mới: Text to Speech, Speech to Text, VietSub và Thuyết Minh.
