@@ -4,14 +4,16 @@ import { memo } from "react";
 import { Button } from "@/components/ui/button";
 import { useSavedText } from "@/hooks/use-saved-text";
 import { isShortened, lineProblem, readText, timeOf } from "@/lib/dub-lines";
-import type { DubLine, LineChange } from "@/lib/dubbing-api";
+import type { DubbingLanguage, DubLine, LineChange } from "@/lib/dubbing-api";
 import { clock } from "@/lib/format";
 
 interface Props {
   index: number;
   line: DubLine;
   current: boolean;
-  /** The translation is not approved yet, so the English can be corrected too. */
+  /** What `line.en` is written in. */
+  language: DubbingLanguage;
+  /** The translation is not approved yet, so the original can be corrected too. */
   reviewing: boolean;
   /** False when the video only gets subtitles. */
   readAloud: boolean;
@@ -28,9 +30,10 @@ const BOX =
   "focus-visible:border-ring focus-visible:ring-ring/50 hover:border-border -ml-2 block field-sizing-content w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-0.5 outline-none focus-visible:ring-3";
 
 /** One sentence. Only visible rows are drawn, because a film has more than a thousand. */
-export const DubLineRow = memo(function DubLineRow({ index, line, current, reviewing, readAloud, tooLong, preview, onSeek, onChange, onPreview }: Props) {
+export const DubLineRow = memo(function DubLineRow({ index, line, language, current, reviewing, readAloud, tooLong, preview, onSeek, onChange, onPreview }: Props) {
   const vietnamese = useSavedText(readText(line), (vi) => onChange({ index, vi }));
-  const english = useSavedText(line.en, (en) => onChange({ index, en }), true);
+  const lang = language === "chinese" ? "zh" : "en";
+  const original = useSavedText(line.en, (en) => onChange({ index, en }), true);
   const { text } = vietnamese;
   const problem = lineProblem(line, readAloud);
   const SkipIcon = readAloud ? UserSoundIcon : SubtitlesSlashIcon;
@@ -53,16 +56,16 @@ export const DubLineRow = memo(function DubLineRow({ index, line, current, revie
       <div className="min-w-0 flex-1">
         {reviewing ? (
           <textarea
-            aria-label={`Lời Anh câu ${number}`}
-            lang="en"
+            aria-label={`Lời gốc câu ${number}`}
+            lang={lang}
             rows={1}
-            value={english.text}
-            onChange={(e) => english.setText(e.target.value)}
-            onBlur={() => void english.save()}
+            value={original.text}
+            onChange={(e) => original.setText(e.target.value)}
+            onBlur={() => void original.save()}
             className={cn(BOX, "text-muted-foreground text-[0.8125rem]")}
           />
         ) : (
-          <p className="selectable text-muted-foreground text-[0.8125rem] [overflow-wrap:anywhere]">{line.en}</p>
+          <p lang={lang} className="selectable text-muted-foreground text-[0.8125rem] [overflow-wrap:anywhere]">{line.en}</p>
         )}
         <textarea
           aria-label={`Lời Việt câu ${number}`}

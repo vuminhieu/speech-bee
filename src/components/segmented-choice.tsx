@@ -8,7 +8,8 @@ interface Props<Id extends string> {
   /** Leaves the label to screen readers. */
   labelHidden?: boolean;
   options: { id: Id; name: string }[];
-  value: Id;
+  /** Null while nothing is chosen. */
+  value: Id | null;
   onChange: (value: Id) => void;
   className?: string;
 }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::dubbing::tools::TOOLS;
+use crate::dubbing::tools::{CHINESE_TOOLS, TOOLS};
 use sha2::{Digest, Sha256};
 use tauri::async_runtime::block_on;
 
@@ -50,11 +50,14 @@ fn everything_is_missing_at_first() {
     let status = TOOLS.status(Path::new("nowhere"));
     assert!(status.missing.len() == 6 && status.missing.iter().any(|name| name.contains("ffmpeg")), "{status:?}");
     assert!(status.total_bytes > 13_000_000_000 && status.done_bytes == 0);
+    // Kept apart, so that English videos do not need them.
+    let chinese = CHINESE_TOOLS.status(Path::new("nowhere"));
+    assert!(chinese.missing.len() == 3 && (1_000_000_000..1_100_000_000).contains(&chinese.total_bytes), "{chinese:?}");
 }
 
 #[test]
 fn the_list_is_safe_to_install() {
-    for file in TOOLS.0.iter().flat_map(|component| &component.files) {
+    for file in TOOLS.0.iter().chain(&CHINESE_TOOLS.0).flat_map(|component| &component.files) {
         assert!(file.size > 0 && file.sha256.len() == 64, "{}", file.to);
         for path in [Some(&file.to), file.unpack.as_ref().map(|unpack| &unpack.to)].into_iter().flatten() {
             // The uninstaller deletes these, so none may be a folder that holds other things too.
@@ -79,8 +82,21 @@ fn a_file_goes_to_its_place() {
     // Already downloaded, so nothing asks the network.
     downloaded(&temp, b"model");
     let (_keep, never) = watch::channel(false);
-    assert!(block_on(tools.install(&temp.0, Path::new("nowhere"), never, |_| {})).unwrap());
+    assert!(block_on(tools.install(&Tools(Vec::new()), &temp.0, Path::new("nowhere"), never, |_| {})).unwrap());
     assert!(tools.status(&temp.0).missing.is_empty() && !temp.0.join(WORK).exists());
+}
+
+#[test]
+fn a_paused_download_of_the_other_list_stays() {
+    let temp = Temp::new();
+    let (tools, other) = (list(&sum(b"model"), 5, ""), list(&sum(b"0123456789"), 10, ""));
+    downloaded(&temp, b"model");
+    temp.write(&format!("{WORK}/{}.part", sum(b"0123456789")), "0123");
+    temp.write(&format!("{WORK}/cũ.part"), "cũ");
+    let (_keep, never) = watch::channel(false);
+    assert!(block_on(tools.install(&other, &temp.0, Path::new("nowhere"), never, |_| {})).unwrap());
+    assert_eq!(other.status(&temp.0).done_bytes, 4);
+    assert_eq!(fs::read_dir(temp.0.join(WORK)).unwrap().count(), 1);
 }
 
 #[test]
@@ -93,7 +109,7 @@ fn progress_never_falls_behind_what_was_downloaded_before() {
     downloaded(&temp, b"much larger");
     let (_keep, never) = watch::channel(false);
     let seen = std::cell::RefCell::new(Vec::new());
-    assert!(block_on(tools.install(&temp.0, Path::new("nowhere"), never, |p| seen.borrow_mut().push((p.done_bytes, p.total_bytes)))).unwrap());
+    assert!(block_on(tools.install(&Tools(Vec::new()), &temp.0, Path::new("nowhere"), never, |p| seen.borrow_mut().push((p.done_bytes, p.total_bytes)))).unwrap());
     assert_eq!(seen.into_inner(), [(16, 16), (16, 16)]);
 }
 
@@ -114,7 +130,7 @@ fn an_archive_replaces_an_older_version_and_gets_the_runtime() {
     assert_eq!(tools.status(&temp.0).missing.len(), 1);
     downloaded(&temp, &archive);
     let (_keep, never) = watch::channel(false);
-    assert!(block_on(tools.install(&temp.0, &temp.0.join("ứng dụng"), never, |_| {})).unwrap());
+    assert!(block_on(tools.install(&Tools(Vec::new()), &temp.0, &temp.0.join("ứng dụng"), never, |_| {})).unwrap());
     let read = |name: &str| fs::read_to_string(temp.0.join("engines/tool").join(name)).ok();
     assert_eq!((read("tool.exe").as_deref(), read("vcruntime140.dll").as_deref(), read("extra.exe")), (Some("tool.exe"), Some("thư viện"), None));
     assert!(tools.status(&temp.0).missing.is_empty());
@@ -134,7 +150,7 @@ fn real_archives_are_unpacked() {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
     let temp = Temp::new();
     fs::create_dir_all(temp.0.join(WORK)).unwrap();
-    for file in TOOLS.0.iter().flat_map(|component| &component.files).filter(|file| file.unpack.is_some()) {
+    for file in TOOLS.0.iter().chain(&CHINESE_TOOLS.0).flat_map(|component| &component.files).filter(|file| file.unpack.is_some()) {
         let archive = temp.0.join(WORK).join(&file.sha256);
         fs::copy(source.join(&file.to), &archive).unwrap();
         put_in_place(file, &archive, &temp.0, &source.join("engines/vieneu")).unwrap();

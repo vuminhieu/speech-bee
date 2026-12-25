@@ -1,6 +1,6 @@
 //! Installs the tools and models for dubbing from inside the app. They are 14 GB, far more than an installer can hold.
 
-use super::computer;
+use super::{computer, project::Language};
 use crate::{
     commands::blocking,
     paths::DataRoot,
@@ -18,6 +18,24 @@ use tauri::{ipc::Channel, AppHandle, Manager, State};
 use tokio::sync::{watch, Mutex};
 
 pub static TOOLS: LazyLock<Tools> = LazyLock::new(|| Tools::new(include_str!("../../../dubbing-components.json")));
+
+/// What Chinese videos need on top. Kept apart, so that nobody has to download it for English ones.
+pub static CHINESE_TOOLS: LazyLock<Tools> = LazyLock::new(|| Tools::new(include_str!("../../../dubbing-chinese-components.json")));
+
+fn tools_for(language: Language) -> &'static Tools {
+    match language {
+        Language::English => &TOOLS,
+        Language::Chinese => &CHINESE_TOOLS,
+    }
+}
+
+/// Fails when the models for this language are not all there.
+pub fn check_models(root: &DataRoot, language: Language) -> Result<(), String> {
+    if language == Language::Chinese && !CHINESE_TOOLS.status(root.path()).missing.is_empty() {
+        return Err("Chưa tải mô hình cho video tiếng Trung. Hãy tải trong màn Lồng tiếng video rồi thử lại.".into());
+    }
+    Ok(())
+}
 
 const REPORT_EVERY_MS: u64 = 500;
 
@@ -43,17 +61,17 @@ pub struct DubbingTools {
 }
 
 #[tauri::command]
-pub async fn dubbing_tools(app: AppHandle) -> Result<DubbingTools, String> {
+pub async fn dubbing_tools(app: AppHandle, language: Language) -> Result<DubbingTools, String> {
     blocking(move || {
         let root = app.state::<DataRoot>();
-        Ok(DubbingTools { status: TOOLS.status(root.path()), shortcoming: computer::shortcoming() })
+        Ok(DubbingTools { status: tools_for(language).status(root.path()), shortcoming: computer::shortcoming() })
     })
     .await
 }
 
 /// Returns false when cancelled. What has arrived is kept for the next time.
 #[tauri::command]
-pub async fn install_dubbing_tools(app: AppHandle, root: State<'_, DataRoot>, installer: State<'_, Installer>, on_progress: Channel<Progress>) -> Result<bool, String> {
+pub async fn install_dubbing_tools(app: AppHandle, root: State<'_, DataRoot>, installer: State<'_, Installer>, language: Language, on_progress: Channel<Progress>) -> Result<bool, String> {
     let _busy = installer.busy.try_lock().map_err(|_| "Phần lồng tiếng đang được cài rồi.")?;
     installer.cancelled.send_replace(false);
     let program = tauri::process::current_binary(&app.env()).map_err(|e| e.to_string())?;
@@ -68,10 +86,23 @@ pub async fn install_dubbing_tools(app: AppHandle, root: State<'_, DataRoot>, in
             let _ = on_progress.send(progress);
         }
     };
-    TOOLS.install(root.path(), runtime, installer.cancelled.subscribe(), report).await
+    let other = if language == Language::Chinese { &TOOLS } else { &CHINESE_TOOLS };
+    tools_for(language).install(other, root.path(), runtime, installer.cancelled.subscribe(), report).await
 }
 
 #[tauri::command]
 pub fn cancel_dubbing_tools(installer: State<Installer>) {
     installer.cancelled.send_replace(true);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_models_are_noticed_for_chinese_only() {
+        let root = DataRoot::at(std::path::Path::new("nowhere"));
+        assert!(check_models(&root, Language::English).is_ok());
+        assert!(check_models(&root, Language::Chinese).unwrap_err().contains("tiếng Trung"));
+    }
 }

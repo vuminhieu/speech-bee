@@ -92,3 +92,23 @@ fn twenty_minutes_give_about_two_hundred_lines() {
     let all = |mut parts: Vec<&str>| { parts.retain(|p| !p.is_empty()); parts.join(" ") };
     assert_eq!(all(lines.iter().map(|l| l.en.as_str()).collect()), all(words.iter().map(|w| w.text.as_str()).collect()));
 }
+
+/// Chinese characters of 0.2 seconds each.
+fn said_in_chinese(text: &str) -> Vec<Word> {
+    let word = |(i, text)| Word { text, start: 0.2 * i as f64, end: 0.2 * (i + 1) as f64 };
+    han::pieces(text).into_iter().enumerate().map(word).collect()
+}
+
+#[test]
+fn chinese_sentences_end_at_their_own_marks() {
+    let text = "妈，我回来了。你还知道回来？你看看现在都几点了！公司临时加班，我不是给您发微信了吗？我没看见。";
+    assert_eq!(texts(&said_in_chinese(text)), ["妈，我回来了。", "你还知道回来？", "你看看现在都几点了！", "公司临时加班，我不是给您发微信了吗？", "我没看见。"]);
+    // A long one ends at a comma, and words of other languages keep their spaces.
+    let lines = texts(&said_in_chinese(&format!("{}用 Claude Code 写", "很长的一句话没有停顿，".repeat(6))));
+    assert!(lines.len() == 2 && lines[0].ends_with('，') && lines[1].ends_with("用Claude Code写"), "{lines:?}");
+}
+
+#[test]
+fn an_unfinished_chinese_sentence_ends_too() {
+    assert_eq!(texts(&said_in_chinese("我真的不知道……你先走吧。")), ["我真的不知道……", "你先走吧。"]);
+}

@@ -65,7 +65,28 @@ pub struct Video {
     pub speech_track: usize,
     /// That track has a single channel.
     pub is_mono: bool,
+    /// All of them, in order.
+    pub sounds: Vec<Sound>,
     pub container: Container,
+}
+
+#[derive(Clone, Debug)]
+pub struct Sound {
+    /// As the file names it; empty when it does not.
+    pub language: String,
+    pub is_mono: bool,
+}
+
+impl Video {
+    /// Takes the first sound track marked as one of `wanted`, otherwise the first that is not marked as one of
+    /// `unwanted`, otherwise the first.
+    pub fn with_speech_in(mut self, wanted: &[&str], unwanted: &[&str]) -> Self {
+        let marked = |sound: &Sound, codes: &[&str]| codes.contains(&sound.language.to_ascii_lowercase().as_str());
+        let found = self.sounds.iter().position(|sound| marked(sound, wanted)).or_else(|| self.sounds.iter().position(|sound| !marked(sound, unwanted)));
+        self.speech_track = found.unwrap_or(0);
+        self.is_mono = self.sounds.get(self.speech_track).is_some_and(|sound| sound.is_mono);
+        self
+    }
 }
 
 #[derive(Deserialize)]
@@ -147,10 +168,10 @@ impl Ffmpeg {
         }
         let container = Container::of(&probed.format).ok_or("Chỉ nhận video MP4, MOV, MKV hoặc WebM.")?;
         let seconds = probed.format.duration.and_then(|d| d.parse().ok()).ok_or("Không đọc được thời lượng của video này.")?;
-        let speech_track = sounds.iter().position(|s| ["eng", "en"].contains(&s.tags.language.as_str())).unwrap_or(0);
         let start = probed.format.start_time.and_then(|s| s.parse().ok()).unwrap_or(0.0);
-        let is_mono = sounds[speech_track].channels == Some(1);
-        Ok(Video { path: path.to_path_buf(), start, seconds, speech_track, is_mono, container })
+        let sounds = sounds.iter().map(|s| Sound { language: s.tags.language.clone(), is_mono: s.channels == Some(1) }).collect();
+        let video = Video { path: path.to_path_buf(), start, seconds, speech_track: 0, is_mono: false, sounds, container };
+        Ok(video.with_speech_in(&["eng", "en"], &[]))
     }
 
     /// Writes the sound track with the speech as a 16-bit WAV file that starts together with the video, whichever time that is.

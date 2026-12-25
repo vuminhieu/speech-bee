@@ -1,6 +1,10 @@
 //! What the translator is asked, and how its answers are read.
 
-use super::project::{Kind, Line, Name};
+use super::{
+    han::{has_han, units},
+    names::spellings,
+    project::{Kind, Language, Line, Name, Project},
+};
 use std::ops::Range;
 
 /// Lines around a group that show the translator what is being talked about.
@@ -8,14 +12,31 @@ const LINES_BEFORE: usize = 6;
 const LINES_AFTER: usize = 4;
 
 /// What kind of video it is, and what the user added to that.
-pub fn background(kind: Kind, notes: &str, names: &[Name]) -> String {
-    let style = match kind {
+pub fn background(project: &Project) -> String {
+    let style = match project.kind {
         Kind::Film => "Dialogue of a film for Vietnamese voice-over. Use natural spoken Vietnamese and consistent forms of address.",
         Kind::Talk => "A talk or presentation for Vietnamese voice-over. Use clear Vietnamese that is easy to follow when read aloud.",
     };
+    let (source, names) = match project.language {
+        Language::English => ("", written_names(&project.names)),
+        Language::Chinese => (CHINESE, translated_names(&project.names)),
+    };
+    [style, source, project.notes.trim(), &names].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+const CHINESE: &str = "The source is Chinese, written down by a machine, so some characters may be homophones of the right ones. \
+    Write names of people and places in Sino-Vietnamese (Hán Việt), never in pinyin. Translate idioms by their meaning.";
+
+fn written_names(names: &[Name]) -> String {
     let names: Vec<_> = names.iter().map(|n| n.name.trim()).filter(|name| !name.is_empty()).collect();
-    let names = if names.is_empty() { String::new() } else { format!("Names, always written exactly like this: {}.", names.join(", ")) };
-    [style, notes.trim(), &names].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n")
+    if names.is_empty() { String::new() } else { format!("Names, always written exactly like this: {}.", names.join(", ")) }
+}
+
+/// In the words the authors of the model use for terms.
+fn translated_names(names: &[Name]) -> String {
+    let named = names.iter().filter(|name| !name.name.trim().is_empty());
+    let pairs: Vec<_> = named.flat_map(|name| spellings(name).map(|chinese| format!("{chinese} translates to {}", name.name.trim()))).collect();
+    if pairs.is_empty() { String::new() } else { format!("Reference the following translations: {}.", pairs.join("; ")) }
 }
 
 /// Asks for several lines at once, numbered from 1 for the whole video.
@@ -46,6 +67,11 @@ pub fn single(background: &str, line: &Line) -> String {
     )
 }
 
+/// For when the answer to `single` was partly left in Chinese.
+pub fn single_without_chinese(background: &str, line: &Line) -> String {
+    format!("Every word has to be translated: the answer must not contain any Chinese characters.\n{}", single(background, line))
+}
+
 /// Asks for another wording of `current`, the translation of `line`, that takes less time to say.
 pub fn shorter(background: &str, line: &Line, current: &str, words: usize) -> String {
     format!(
@@ -67,7 +93,7 @@ pub fn read_shorter(answer: &str, line: &Line, current: &str) -> Option<String> 
     let known: Vec<_> = split(&line.en).chain(split(&line.vi)).collect();
     let is_new = split(text).filter(is_abbreviation).any(|word| !known.contains(&word));
     let is_shorter = text.split_whitespace().count() < current.split_whitespace().count();
-    (is_shorter && !is_new && text.contains(char::is_alphanumeric)).then(|| text.to_owned())
+    (is_shorter && !is_new && !has_han(text) && text.contains(char::is_alphanumeric)).then(|| text.to_owned())
 }
 
 /// The translations for `range`, or `None` when one is missing, came twice or cannot be right.
@@ -93,8 +119,9 @@ pub fn read_single(answer: &str, source: &str) -> Option<String> {
     is_plausible(text, source).then(|| text.to_owned())
 }
 
-/// Models sometimes do not stop: a short line comes back as a paragraph.
+/// Models sometimes do not stop: a short line comes back as a paragraph. They also leave single Chinese characters as
+/// they are, which nobody could read aloud.
 fn is_plausible(text: &str, source: &str) -> bool {
-    let words = |text: &str| text.split_whitespace().count();
-    !text.is_empty() && (words(text) <= 40 || words(text) <= 4 * words(source))
+    let words = text.split_whitespace().count();
+    !text.is_empty() && !has_han(text) && (words <= 40 || words <= 4 * units(source))
 }

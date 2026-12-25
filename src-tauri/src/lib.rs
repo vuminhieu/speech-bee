@@ -122,6 +122,7 @@ pub fn run() -> ExitCode {
             dubbing::commands::read_dubbing_again,
             dubbing::commands::change_dubbing_lines,
             dubbing::commands::change_dubbing_settings,
+            dubbing::commands::change_dubbing_language,
             dubbing::commands::approve_dubbing,
             dubbing::commands::move_dubbing_video,
             dubbing::commands::delete_dubbing,

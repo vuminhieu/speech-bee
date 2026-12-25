@@ -28,3 +28,9 @@ test("a voice that has to be read before the export is announced", () => {
   assert.equal(voiceLeft({ finished, lines: [line("a")] }, "both"), null);
   assert.equal(voiceLeft({ finished: [...finished, "read"], lines }, "both"), null);
 });
+
+test("listening to Chinese takes longer, and nothing else does", () => {
+  const [english, chinese] = [workSeconds(1000, "both", false), workSeconds(1000, "both", false, "chinese")];
+  assert.ok(Math.abs(chinese.untilReview - english.untilReview - 174) < 1);
+  assert.ok(Math.abs(chinese.all - chinese.untilReview - (english.all - english.untilReview)) < 1e-9);
+});

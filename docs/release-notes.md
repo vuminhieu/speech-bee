@@ -2,6 +2,14 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.4.0
+
+- Lồng tiếng và vietsub cho video tiếng Trung: đưa video vào rồi chọn Tiếng Anh hoặc Tiếng Trung. Lần đầu làm tiếng Trung cần tải thêm khoảng 1 GB.
+- Ghi trước tên riêng bằng chữ Hán để máy nghe và dịch đúng hơn.
+- Các màn chia hai khung rộng hơn, kéo vạch giữa để đổi cỡ. Thu gọn được thanh bên.
+- Đổi được cỡ chữ trong Cài đặt.
+- Sửa lỗi dấu câu khi chép lời bằng VietNote sau khi dùng viet-asr.
+
 ## 0.3.1
 
 - Lồng tiếng video dùng được ở bản cài: mở màn Lồng tiếng video, bấm Tải và cài một lần. Cần tải khoảng 14 GB, tạm dừng và tải tiếp được.

@@ -58,19 +58,20 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 
 ### Lồng tiếng video
 
-- Đưa vào video tiếng Anh (MP4, MOV, MKV, WebM), nhận lại chính video đó bằng tiếng Việt. Chọn một trong ba loại lúc bắt đầu, đổi lại được khi xuất:
+- Đưa vào video **tiếng Anh hoặc tiếng Trung** (MP4, MOV, MKV, WebM), chọn tiếng gốc, nhận lại chính video đó bằng tiếng Việt. Chọn một trong ba loại lúc bắt đầu, đổi lại được khi xuất:
   - **Cả hai:** giọng Việt trên lời gốc nhỏ, kèm phụ đề.
   - **Vietsub:** giữ nguyên tiếng gốc, thêm phụ đề Việt. Mất khoảng một phần ba thời gian, vì không phải đọc.
   - **Lồng tiếng:** giọng Việt trên lời gốc nhỏ, không có phụ đề.
 - Đổi loại thì ứng dụng chỉ làm phần còn thiếu, không chép lời hay dịch lại.
 - **Giữ nguyên hình gốc**, không nén lại, không cắt. Khi có giọng Việt, tệp chỉ có một luồng tiếng là bản tiếng Việt, vì Windows Media Player phát nhầm tiếng gốc khi có hai luồng.
 - Phụ đề là lớp rời kèm tệp `.srt`, hoặc **in vào hình** để luôn hiện khi đăng lên mạng. In vào hình thì hình phải nén lại, và không có tệp `.srt`.
-- **Dừng để duyệt bản dịch** trước khi đọc hoặc ghi phụ đề: sửa câu Việt, hoặc sửa câu Anh máy nghe sai rồi dịch lại một lượt những câu đó. Câu có thể quá dài được đánh dấu. Bỏ chọn trước khi bắt đầu nếu muốn chạy một mạch.
+- **Dừng để duyệt bản dịch** trước khi đọc hoặc ghi phụ đề: sửa câu Việt, hoặc sửa câu gốc máy nghe sai rồi dịch lại một lượt những câu đó. Câu có thể quá dài được đánh dấu. Bỏ chọn trước khi bắt đầu nếu muốn chạy một mạch.
 - Thấy tiến độ theo phần trăm và thời gian còn lại; ở tab khác hay thu nhỏ ứng dụng vẫn thấy.
 - Xong là có tệp ngay cạnh video gốc, tên `… (tiếng Việt).mp4`, `… (vietsub).mp4` hoặc `… (lồng tiếng).mp4`, không ghi đè tệp có sẵn. Bấm để mở thư mục, xem video, hoặc lưu thêm bản ở nơi khác.
 - Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức, hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
 - Sửa lời từng câu, nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
+- Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì bấm **Nghe lại theo bảng tên** trong **Tùy chọn**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
 - Lọc nhanh câu cần xem và câu đã rút gọn cho kịp hình.
 - Sửa lời xong thì xuất lại để tệp có thay đổi mới.
 - Dừng hoặc tắt ứng dụng lúc nào cũng được, lần sau làm tiếp.
@@ -83,6 +84,7 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 1. Máy cần card NVIDIA 12 GB, 32 GB RAM và khoảng 18 GB trống ở ổ đang cài Speech Bee.
 2. Mở màn **Lồng tiếng video**, bấm **Tải và cài**. Ứng dụng tải khoảng 14 GB, tự kiểm tra và cài.
 3. Để ứng dụng mở tới khi xong. Tạm dừng, mất mạng hoặc tắt máy thì lần sau bấm **Tải tiếp**.
+4. Lần đầu chọn **Tiếng Trung**, ứng dụng mời tải thêm khoảng 1 GB. Chỉ làm video tiếng Anh thì không cần.
 
 ### Dung lượng
 
@@ -146,7 +148,7 @@ Lần biên dịch Rust đầu tiên mất vài phút. Script tải bỏ qua nh�
 | `npm run typecheck` | Kiểm tra kiểu TypeScript |
 | `npm run build` | Kiểm tra kiểu và build giao diện |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo đúng phiên bản đã ghim |
-| `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng video cho mã nguồn, khoảng 14 GB. Bản cài có nút tải trong app |
+| `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng video cho mã nguồn, khoảng 14 GB. Thêm `-- --chinese` để tải cả phần tiếng Trung. Bản cài có nút tải trong app |
 | `npm test` | Test script tải và phần tính toán của giao diện |
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
@@ -192,6 +194,7 @@ Chi tiết nằm trong [hướng dẫn phát triển](docs/development-guide.md)
 ├── src-tauri/           Phần Rust, cấu hình Tauri và test
 ├── ai-components.json   Phiên bản engine và mô hình đang dùng
 ├── dubbing-components.json  Công cụ và mô hình lồng tiếng
+├── dubbing-chinese-components.json  Phần chỉ video tiếng Trung cần
 ├── scripts/             Tải mô hình, kiểm tra bản mới, tạo khóa ký, đóng gói
 ├── samples/texts/       Văn bản mẫu
 ├── tools/stt-bench/     Công cụ so tốc độ và độ chính xác khi chép lời
@@ -255,6 +258,7 @@ Cài đè lên bản cũ vẫn giữ các giọng đã tạo và dữ liệu đ�
 - Chưa hủy được khi đang tạo giọng hoặc chép lời.
 - Chép lời nạp cả tệp âm thanh vào RAM, khoảng 700 MB cho mỗi giờ ở 48 kHz.
 - Dấu câu do VietNote thêm đôi khi sai, nhất là dấu phẩy.
+- Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Chữ in trong hình không được dịch, và phụ đề Việt có thể đè lên phụ đề Trung in sẵn.
 - Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, hãy ghi chú nhân vật. Tên riêng có thể chép sai. Chỉ có một giọng cho cả video.
 - Phụ đề có sẵn trong tệp MP4, MOV không được giữ khi chọn **Lồng tiếng** hoặc in phụ đề vào hình, vì trình phát sẽ tự bật nó.
 
@@ -281,6 +285,9 @@ Mã nguồn của Speech Bee chưa có giấy phép phát hành. Các thành ph�
 | [Hy-MT3-30B-A3B](https://huggingface.co/tencent/Hy-MT3-30B-A3B-GGUF), dịch lời | Apache-2.0 |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
 | [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) của NVIDIA, chép lời tiếng Anh | CC BY 4.0 |
+| [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), chép lời tiếng Trung | Apache-2.0 |
+| [forced-alignment-chinese](https://github.com/lars76/forced-alignment-chinese), mốc thời gian tiếng Trung | MIT |
+| [Silero VAD](https://github.com/snakers4/silero-vad), tìm chỗ có tiếng nói | MIT |
 | [ffmpeg](https://ffmpeg.org), chạy ở tiến trình riêng | GPL-3.0 |
 | UVR-MDX-NET Inst HQ 3, tách lời | **Không rõ, chỉ dùng nội bộ** |
 

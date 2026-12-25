@@ -1,7 +1,7 @@
 use super::*;
 use crate::dubbing::{
     fit::{Placed, FASTEST},
-    project::{Kind, Line},
+    project::{Name, Kind, Line},
 };
 use std::{cell::{Cell, RefCell}, time::Instant};
 
@@ -186,6 +186,7 @@ fn a_moved_video_is_named_and_can_be_pointed_to_again() {
 /// `SPEECH_BEE_VIDEO=<file> cargo test --lib -- --ignored --nocapture real_video`
 ///
 /// `SPEECH_BEE_KIND=talk` for a presentation, `SPEECH_BEE_NOTES` for the translator, `SPEECH_BEE_LAST=translate` to stop early.
+/// `SPEECH_BEE_LANGUAGE=chinese` for a Chinese one, and then `SPEECH_BEE_NAMES="林晓雨=Lâm Hiểu Vũ;..."`.
 #[test]
 #[ignore = "needs a video and the downloaded dubbing tools"]
 fn real_video() {
@@ -204,6 +205,9 @@ fn real_video() {
         project.output = Some(projects.join(format!("{id}.mp4")));
         project.id = id;
         project.notes = variable("SPEECH_BEE_NOTES").unwrap_or_default();
+        project.language = variable("SPEECH_BEE_LANGUAGE").map_or(Language::English, |name| serde_json::from_value(name.into()).unwrap());
+        let names = variable("SPEECH_BEE_NAMES").unwrap_or_default();
+        project.names = names.split(';').filter_map(|name| name.split_once('=')).map(|(heard, name)| Name { name: name.into(), heard: heard.into() }).collect();
         project
     };
     let last = variable("SPEECH_BEE_LAST").map_or(Step::Write, |name| serde_json::from_value(name.into()).unwrap());

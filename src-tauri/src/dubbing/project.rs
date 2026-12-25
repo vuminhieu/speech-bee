@@ -1,6 +1,7 @@
 //! One video being dubbed, kept on disk so that the work can go on after the app was closed.
 
 use super::{exports::Export, fit::Placed, write_video::is_same_file};
+use crate::ffmpeg::Video;
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
@@ -17,6 +18,35 @@ const VERSION: u32 = 1;
 pub enum Kind {
     Film,
     Talk,
+}
+
+/// What is spoken in the video.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Language {
+    /// What every dubbing was made from before there was a choice.
+    #[default]
+    English,
+    Chinese,
+}
+
+impl Language {
+    /// In messages.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::English => "tiếng Anh",
+            Self::Chinese => "tiếng Trung",
+        }
+    }
+
+    /// Films may have a sound track for each language.
+    pub fn choose_track(self, video: Video) -> Video {
+        const ENGLISH: &[&str] = &["eng", "en"];
+        match self {
+            Self::English => video.with_speech_in(ENGLISH, &[]),
+            Self::Chinese => video.with_speech_in(&["chi", "zho", "zh", "cmn"], ENGLISH),
+        }
+    }
 }
 
 /// What happens to the original voices while a line is read in Vietnamese.
@@ -92,9 +122,9 @@ impl Step {
 /// A name in the video.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Name {
-    /// How it is really written.
+    /// How it is really written. For a Chinese video: how it is written in Vietnamese.
     pub name: String,
-    /// What the recogniser makes of it, separated by commas.
+    /// What the recogniser makes of it, separated by commas. For a Chinese video: how it is written in Chinese.
     #[serde(default)]
     pub heard: String,
 }
@@ -105,6 +135,7 @@ pub struct Line {
     /// Seconds from the start of the video.
     pub start: f64,
     pub end: f64,
+    /// What is said, in the language of the video. Saved projects know it by this name.
     pub en: String,
     /// What the recogniser made of it, when names in `en` were corrected.
     #[serde(default)]
@@ -157,6 +188,8 @@ pub struct Project {
     /// Given by the user, and only shown in the app.
     #[serde(default)]
     pub name: Option<String>,
+    #[serde(default)]
+    pub language: Language,
     pub kind: Kind,
     /// What the user tells the translator: who is who, how names are written.
     pub notes: String,
@@ -212,6 +245,7 @@ impl Project {
             id: uuid::Uuid::new_v4().simple().to_string(),
             video,
             name: None,
+            language: Language::English,
             kind,
             notes: String::new(),
             names: Vec::new(),
@@ -349,7 +383,7 @@ impl Project {
         Ok(())
     }
 
-    /// Before the approval, lines whose English was corrected are translated when the work goes on.
+    /// Before the approval, lines whose original words were corrected are translated when the work goes on.
     pub fn translate_missing(&mut self) {
         if self.waits_for_review() && self.lines.iter().any(Line::needs_translation) {
             self.undo(&[Step::Translate]);

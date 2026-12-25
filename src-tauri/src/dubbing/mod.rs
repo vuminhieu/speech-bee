@@ -1,9 +1,10 @@
-//! Makes a Vietnamese version of an English video.
+//! Makes a Vietnamese version of an English or Chinese video.
 
 pub mod commands;
 mod edit;
 pub mod exports;
 mod fit;
+mod han;
 pub mod job;
 pub mod library;
 pub mod llama_server;
@@ -19,7 +20,9 @@ pub mod studio;
 pub mod tools;
 mod computer;
 mod subtitles;
+mod timing;
 pub mod transcribe;
+mod transcribe_chinese;
 pub mod translate;
 mod translate_prompt;
 mod write_video;

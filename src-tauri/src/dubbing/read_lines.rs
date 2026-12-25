@@ -77,7 +77,7 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
         on_share: impl Fn(f64),
     ) -> Result<(), String> {
         fs::create_dir_all(self.folder.join(READINGS)).map_err(unwritable)?;
-        let background = prompt::background(project.kind, &project.notes, &project.names);
+        let background = prompt::background(project);
         let mut track = Track::new(&self.folder.join(VOICE_TRACK), video_seconds)?;
         let mut free_from = 0.0;
         let mut used = String::new();

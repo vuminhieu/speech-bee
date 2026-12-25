@@ -4,13 +4,15 @@ use super::{
     exports::{mark, Export, WRITTEN_SUBTITLES},
     job::Job,
     llama_server::LlamaServer,
-    project::{Adds, Project, Source, Step},
+    project::{Adds, Language, Project, Source, Step},
     read_lines::{ReadLines, Reader, READINGS, VOICE_TRACK},
     remove_voice::remove_voice,
     sentences::sentences,
     sound::{self, Sources},
     subtitles,
     transcribe::transcribe,
+    transcribe_chinese::transcribe_chinese,
+    tools::check_models,
     translate::translate,
     write_video::{check_copy, write_video, Parts},
 };
@@ -65,6 +67,11 @@ impl Studio {
         self.ffmpeg.probe(video)
     }
 
+    /// The video of a project, with the sound track in its language.
+    fn video(&self, project: &Project) -> Result<Video, String> {
+        self.probe(&project.video).map(|video| project.language.choose_track(video))
+    }
+
     /// Looks into a video the user chose and refuses what could not be exported in the end. Leaves a frame of it at `picture`.
     pub fn look_at(&self, video: &Path, picture: &Path) -> Result<Video, String> {
         let video = self.probe(video)?;
@@ -96,7 +103,7 @@ impl Studio {
     /// Looks whether the video is still the one the project was made from. Its sound is taken out again when the file
     /// changed, and another film is refused.
     pub fn check_source(&self, project: &mut Project) -> Result<(), String> {
-        let seconds = self.probe(&project.video)?.seconds;
+        let seconds = self.video(project)?.seconds;
         let file = fs::metadata(&project.video).and_then(|file| Ok((file.len(), file.modified()?)));
         let (bytes, modified) = file.map_err(|e| format!("Không đọc được {}: {e}", project.video.display()))?;
         let found = Source { seconds, bytes, modified };
@@ -163,7 +170,7 @@ impl Studio {
                 Step::Listen => self.listen(project, job, on_share)?,
                 Step::Translate => block_on(translate(project, &self.translator, job, save, on_share))?,
                 Step::Read => {
-                    let video = self.probe(&project.video)?;
+                    let video = self.video(project)?;
                     let voice = project.voice.clone();
                     let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, voice: &voice, job };
                     let folder = self.projects.join(&project.id);
@@ -173,7 +180,7 @@ impl Studio {
                 Step::RemoveVoice => {
                     // Both do not fit onto the graphics card together.
                     block_on(self.translator.stop());
-                    let video = self.probe(&project.video)?;
+                    let video = self.video(project)?;
                     self.background(project, &video, job, on_share)?;
                 }
                 Step::Mix => self.mix(project, job, on_share).map(drop)?,
@@ -208,7 +215,7 @@ impl Studio {
     }
 
     fn mix(&self, project: &Project, job: &Job, on_share: impl Fn(f64)) -> Result<PathBuf, String> {
-        let video = self.probe(&project.video)?;
+        let video = self.video(project)?;
         let folder = self.projects.join(&project.id);
         let original = self.original_sound(project, &video, job)?;
         let background = self.background(project, &video, job, |_| {})?;
@@ -221,7 +228,7 @@ impl Studio {
     }
 
     fn write(&self, project: &mut Project, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
-        let video = self.probe(&project.video)?;
+        let video = self.video(project)?;
         let folder = self.projects.join(&project.id);
         let adds = project.adds;
         let mut dubbed = folder.join(DUBBED);
@@ -262,18 +269,23 @@ impl Studio {
     }
 
     fn listen(&self, project: &mut Project, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
+        check_models(&self.root, project.language)?;
         /// Taking the sound out of the video is quick compared with listening to it.
         const EXTRACTING: f64 = 0.1;
-        let video = self.probe(&project.video)?;
+        let video = self.video(project)?;
         let folder = self.projects.join(&project.id);
         fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
         let wav = folder.join("speech.wav");
         self.ffmpeg.extract_audio(&video, 16_000, 1, &wav, job, |share| on_share(EXTRACTING * share))?;
-        let words = transcribe(&self.root, &wav, job, |share| on_share(EXTRACTING + (1.0 - EXTRACTING) * share));
+        let on_heard = |share| on_share(EXTRACTING + (1.0 - EXTRACTING) * share);
+        let words = match project.language {
+            Language::English => transcribe(&self.root, &wav, job, on_heard),
+            Language::Chinese => transcribe_chinese(&self.root, &wav, &project.names, job, on_heard),
+        };
         let _ = fs::remove_file(&wav);
         project.lines = sentences(&words?);
         if project.lines.is_empty() {
-            return Err("Không nghe thấy lời nói tiếng Anh trong video này.".into());
+            return Err(format!("Không nghe thấy lời nói {} trong video này. Hãy xem lại tiếng gốc đã chọn.", project.language.label()));
         }
         Ok(())
     }

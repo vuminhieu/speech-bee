@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { ArrowLeftIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
 import { AudioFilePicker } from "@/components/audio-file-picker";
+import { DubChineseTools } from "@/components/dub-chinese-tools";
 import { DubDone } from "@/components/dub-done";
 import { DubEditor } from "@/components/dub-editor";
+import { DubLanguageSwitch } from "@/components/dub-language-switch";
 import { DubProgress } from "@/components/dub-progress";
 import { DubTools } from "@/components/dub-tools";
 import { DubSetup, VIDEO_EXTENSIONS } from "@/components/dub-setup";
@@ -31,7 +33,8 @@ interface Props {
 
 export function DubScreen({ active, voices, usualVoice, onPercent, onInstallPercent, onWaiting, changes }: Props) {
   const dubbing = useDubbing();
-  const tools = useDubbingTools();
+  const tools = useDubbingTools("english");
+  const chineseTools = useDubbingTools("chinese");
   /** Where the editor puts its buttons, next to the title. */
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [renaming, setRenaming] = useState(false);
@@ -40,7 +43,8 @@ export function DubScreen({ active, voices, usualVoice, onPercent, onInstallPerc
   const { current, running, finished, error } = dubbing;
   const done = running ? percent(running.progress?.share ?? 0) : null;
   useEffect(() => onPercent(done), [onPercent, done]);
-  const installed = tools.progress ? percent(tools.progress.doneBytes / tools.progress.totalBytes) : null;
+  const installing = tools.progress ?? chineseTools.progress;
+  const installed = installing ? percent(installing.doneBytes / installing.totalBytes) : null;
   useEffect(() => onInstallPercent(installed), [onInstallPercent, installed]);
   const waiting = running === null && current !== null && current.waitsForReview;
   useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
@@ -51,6 +55,9 @@ export function DubScreen({ active, voices, usualVoice, onPercent, onInstallPerc
   const resting = running === null && !finished;
   // Before the translation is finished there is nothing to correct yet.
   const unfinished = current !== null && (current.nextStep === "listen" || current.nextStep === "translate");
+
+  // They may have been removed since it was started.
+  const lacksModels = current?.language === "chinese" && current.nextStep === "listen" && chineseTools.needed;
 
   if (tools.needed) return <DubTools tools={tools} />;
 
@@ -100,19 +107,28 @@ export function DubScreen({ active, voices, usualVoice, onPercent, onInstallPerc
           />
         </div>
       )}
-      {!running && !current && <DubSetup active={active} dubbing={dubbing} voices={voices} usualVoice={usualVoice} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
+      {!running && !current && <DubSetup active={active} dubbing={dubbing} chineseTools={chineseTools} voices={voices} usualVoice={usualVoice} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
       {!running && current && unfinished && current.videoFound && (
         <div className="px-7">
           <p className="mb-4">{current.nextStep === "listen" ? "Video này chưa được chép lời." : "Bản dịch chưa xong."} Phần đã làm vẫn được giữ.</p>
-          <Button size="lg" onClick={() => void dubbing.run(current.id)}>
+          {lacksModels && (
+            <div className="mb-4 max-w-md">
+              <DubChineseTools tools={chineseTools} />
+            </div>
+          )}
+          <Button size="lg" disabled={lacksModels} onClick={() => void dubbing.run(current.id)}>
             <PlayIcon weight="fill" /> Làm tiếp
           </Button>
+          {/* A wrong choice is mostly noticed when nothing was understood. */}
+          <div className="mt-8 max-w-md border-t pt-4">
+            <DubLanguageSwitch project={current} chineseTools={chineseTools} onListen={(language) => void dubbing.listenAgain(current.id, language, current)} />
+          </div>
         </div>
       )}
       {current && !unfinished && (
         // Stays there while it works, so that the place in the table and all choices are kept.
         <div className="min-h-0 flex-1" hidden={!resting}>
-          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} voices={voices.voices} />
+          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} />
         </div>
       )}
     </div>

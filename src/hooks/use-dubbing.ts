@@ -3,12 +3,14 @@ import { toast } from "sonner";
 import {
   approveDubbing,
   cancelDubbing,
+  changeDubbingLanguage,
   changeDubbingLines,
   changeDubbingSettings,
   createDubbing,
   deleteDubbing,
   deleteDubbingAndVideos,
   type Dubbing,
+  type DubbingLanguage,
   type DubbingProgress,
   type DubbingSettings,
   type DubLine,
@@ -39,6 +41,7 @@ export interface RunningDubbing {
   stopsForReview: boolean;
   /** Without a voice there are fewer steps. */
   adds: VideoAdds;
+  language: DubbingLanguage;
 }
 
 /** What the running work is for. */
@@ -108,12 +111,12 @@ export function useDubbing() {
     return next;
   }, [show]);
 
-  const work = async (start: (onProgress: (progress: DubbingProgress) => void) => Promise<Dubbing | null>, id: string, purpose: Purpose, adds = newest.current?.adds ?? "both") => {
+  const work = async (start: (onProgress: (progress: DubbingProgress) => void) => Promise<Dubbing | null>, id: string, purpose: Purpose, adds = newest.current?.adds ?? "both", language = newest.current?.language ?? "english") => {
     if (busy.current) return null;
     busy.current = true;
     stopped.current = false;
     stopPlayback();
-    setRunning({ progress: null, secondsLeft: null, cancelling: false, adds, ...purpose });
+    setRunning({ progress: null, secondsLeft: null, cancelling: false, adds, language, ...purpose });
     setError(null);
     try {
       // A change that could not be saved would be missing from the result.
@@ -165,7 +168,7 @@ export function useDubbing() {
         await readDubbingAgain(id);
         return stopped.current ? null : runDubbing(id, false, onProgress);
       }, id, SOUND),
-    /** Only the lines whose English was corrected. */
+    /** Only the lines whose original words were corrected. */
     translateMissing: (id: string) => work((onProgress) => runDubbing(id, false, onProgress), id, TRANSLATION),
     /** Goes on to the video. One that was exported before only gets its new sound, and the user exports it again. */
     approve: (id: string) => {
@@ -180,11 +183,11 @@ export function useDubbing() {
       );
     },
     edit: () => setFinished(false),
-    create: async (video: string, settings: DubbingSettings, stopForReview: boolean) => {
+    create: async (video: string, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean) => {
       lost.current = false;
       setError(null);
       try {
-        const dubbing = await createDubbing(video, settings, stopForReview);
+        const dubbing = await createDubbing(video, language, settings, stopForReview);
         show(dubbing);
         await run(dubbing.id);
       } catch (e) {
@@ -246,6 +249,12 @@ export function useDubbing() {
         await changeDubbingSettings(id, settings, true);
         return stopped.current ? null : runDubbing(id, false, onProgress);
       }, id, TRANSLATION),
+    /** Everything from the beginning, in this language and with these names. */
+    listenAgain: (id: string, language: DubbingLanguage, settings: DubbingSettings) =>
+      work(async (onProgress) => {
+        await changeDubbingLanguage(id, language, settings);
+        return stopped.current ? null : runDubbing(id, false, onProgress);
+      }, id, TRANSLATION, settings.adds, language),
     moveVideo: (id: string, video: string) => update(() => moveDubbingVideo(id, video)),
     exportVideo: (id: string, adds: VideoAdds, burnSubtitles: boolean) => work((onProgress) => exportDubbing(id, adds, burnSubtitles, onProgress), id, VIDEO, adds),
     cancel: () => {
