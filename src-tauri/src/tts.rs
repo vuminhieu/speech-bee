@@ -148,8 +148,13 @@ impl TtsEngine {
         Ok(self.voice_file(id).is_file())
     }
 
+    /// The engine keeps a file here for each voice the user made.
+    pub fn own_voices(&self) -> PathBuf {
+        self.root.path().join("engines").join("vieneu").join("voices")
+    }
+
     fn voice_file(&self, id: &str) -> PathBuf {
-        self.root.path().join("engines").join("vieneu").join("voices").join(format!("{id}.json"))
+        self.own_voices().join(format!("{id}.json"))
     }
 
     /// The engine has no command for it, but looks into the files of cloned voices whenever it lists them.
@@ -221,7 +226,7 @@ async fn send(request: RequestBuilder) -> Result<Response, String> {
 }
 
 /// The id becomes part of a URL and of a file name; cloned ids only use these characters.
-fn check_voice_id(id: &str) -> Result<(), String> {
+pub(crate) fn check_voice_id(id: &str) -> Result<(), String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
         return Err("Mã giọng không hợp lệ.".into());
     }
@@ -234,17 +239,22 @@ fn rename_voice_file(file: &Path, name: &str) -> Result<(), String> {
     let saved = fs::read_to_string(file).map_err(|e| failed(&e))?;
     let mut voice: BTreeMap<String, Box<RawValue>> = serde_json::from_str(&saved).map_err(|e| failed(&e))?;
     voice.insert("name".into(), to_raw_value(name).map_err(|e| failed(&e))?);
+    let contents = serde_json::to_vec(&voice).map_err(|e| failed(&e))?;
+    write_voice_file(file, &contents).map_err(|e| failed(&e))
+}
+
+/// Either the whole file is written or the one before stays as it was.
+pub(crate) fn write_voice_file(file: &Path, contents: &[u8]) -> std::io::Result<()> {
     let new = file.with_extension("json.new");
-    let write = || -> std::io::Result<()> {
+    let write = || {
         let mut out = fs::File::create(&new)?;
-        out.write_all(&serde_json::to_vec(&voice)?)?;
+        out.write_all(contents)?;
         out.sync_all()?;
         drop(out);
         fs::rename(&new, file)
     };
-    write().map_err(|e| {
+    write().inspect_err(|_| {
         let _ = fs::remove_file(&new);
-        failed(&e)
     })
 }
 

@@ -1,6 +1,7 @@
 //! Commands the UI can call.
 
 use super::{
+    name_sets::{NameSet, NameSetInput},
     readings::{ReadingDetails, ReadingList},
     settings::Settings,
     transcripts::{SavedTranscript, TranscriptList},
@@ -102,6 +103,33 @@ pub async fn delete_word(app: AppHandle, id: String) -> Result<WordList, String>
         let store = app.state::<Store>();
         store.delete_word(&id)?;
         Ok(store.word_list())
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn list_name_sets(app: AppHandle) -> Result<Vec<NameSet>, String> {
+    blocking(move || app.state::<Store>().name_sets()).await
+}
+
+/// Takes the place of the one with the same name and language. Returns the new list.
+#[tauri::command]
+pub async fn save_name_set(app: AppHandle, set: NameSetInput) -> Result<Vec<NameSet>, String> {
+    blocking(move || {
+        let store = app.state::<Store>();
+        store.save_name_set(set)?;
+        store.name_sets()
+    })
+    .await
+}
+
+/// Returns the new list.
+#[tauri::command]
+pub async fn delete_name_set(app: AppHandle, id: String) -> Result<Vec<NameSet>, String> {
+    blocking(move || {
+        let store = app.state::<Store>();
+        store.delete_name_set(&id)?;
+        store.name_sets()
     })
     .await
 }

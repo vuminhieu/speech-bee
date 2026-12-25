@@ -1,10 +1,12 @@
 use super::{
     readings::NewReading,
-    settings::{Motion, Settings, TextSize, Theme},
+    name_sets::NameSetInput,
+    settings::{DubbingChoices, Motion, Settings, TextSize, Theme},
     *,
 };
 use crate::{
     commands::clip_in,
+    dubbing::project::{Adds, Kind as VideoKind, Language, Name, OriginalVoice},
     pronunciation::WordInput,
     stt::{Segment, SttModel, Transcript},
     tts::{to_voice_list, VoiceList},
@@ -518,9 +520,11 @@ fn settings_are_kept_one_by_one() {
     temp.open().save_settings(Settings { text_size: Some(TextSize::Large), ..Settings::default() }).unwrap();
     let store = temp.open();
     temp.open().save_settings(Settings { motion: Some(Motion::Full), ..Settings::default() }).unwrap();
-    let kept = Settings { theme: Some(Theme::System), auto_update_check: Some(false), dubbing_voice: Some("mai_anh".into()), text_size: Some(TextSize::Large), motion: Some(Motion::Full) };
+    let choices = DubbingChoices { kind: VideoKind::Talk, original_voice: OriginalVoice::Removed, adds: Adds::Voice, burn_subtitles: false };
+    temp.open().save_settings(Settings { dubbing_choices: Some(choices), ..Settings::default() }).unwrap();
+    let kept = Settings { theme: Some(Theme::System), auto_update_check: Some(false), dubbing_voice: Some("mai_anh".into()), text_size: Some(TextSize::Large), motion: Some(Motion::Full), dubbing_choices: Some(choices) };
     assert_eq!(store.settings(), kept);
-    assert_eq!(serde_json::to_string(&store.settings()).unwrap(), r#"{"theme":"system","autoUpdateCheck":false,"dubbingVoice":"mai_anh","textSize":"large","motion":"full"}"#);
+    assert_eq!(serde_json::to_string(&store.settings()).unwrap(), r#"{"theme":"system","autoUpdateCheck":false,"dubbingVoice":"mai_anh","textSize":"large","motion":"full","dubbingChoices":{"kind":"talk","originalVoice":"removed","adds":"voice","burnSubtitles":false}}"#);
     store.with(|db| Ok(db.execute("UPDATE settings SET value = '\"purple\"' WHERE key IN ('theme', 'textSize', 'motion')", [])?)).unwrap();
     assert_eq!(store.settings(), Settings { theme: None, text_size: None, motion: None, ..kept });
 }
@@ -576,4 +580,81 @@ fn without_a_database_all_voices_are_still_listed() {
     let list = store.with_voice_choices(voices());
     assert!(list.voices.len() == 3 && list.voices.iter().all(|voice| !voice.hidden));
     assert!(store.mark_voice("mai_anh", Some(true), None).is_err() && store.name_voice("mai_anh", None).is_err());
+}
+
+const OWN_VOICE: &str = r#"{"format": 1, "name": "Kênh cũ", "speaker_emb": [0.10000000149011612, -3.4e-7, 1e0]}"#;
+
+#[test]
+fn own_voices_come_back_letter_by_letter_in_another_folder() {
+    let temp = Temp::new();
+    let store = temp.open();
+    let (before, after) = (temp.0.join("before"), temp.0.join("after/voices"));
+    fs::create_dir(&before).unwrap();
+    fs::write(before.join("giong_1.json"), OWN_VOICE).unwrap();
+    fs::write(before.join("giong_2.json"), "{").unwrap();
+    fs::write(before.join("not a voice.json"), OWN_VOICE).unwrap();
+    store.match_own_voices(&before).unwrap();
+    store.match_own_voices(&after).unwrap();
+    assert_eq!(fs::read_to_string(after.join("giong_1.json")).unwrap(), OWN_VOICE);
+    assert_eq!(fs::read_dir(&after).unwrap().count(), 1);
+}
+
+#[test]
+fn a_changed_voice_is_kept_and_a_damaged_one_is_repaired() {
+    let temp = Temp::new();
+    let store = temp.open();
+    let file = temp.0.join("giong_1.json");
+    fs::write(&file, OWN_VOICE).unwrap();
+    store.keep_own_voice(&temp.0, "giong_1").unwrap();
+    let renamed = OWN_VOICE.replace("Kênh cũ", "Kênh mới");
+    fs::write(&file, &renamed).unwrap();
+    store.match_own_voices(&temp.0).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), renamed);
+    fs::write(&file, &renamed[..30]).unwrap();
+    assert!(store.keep_own_voice(&temp.0, "giong_1").is_err());
+    store.match_own_voices(&temp.0).unwrap();
+    assert_eq!(fs::read_to_string(&file).unwrap(), renamed);
+    assert!(store.keep_own_voice(&temp.0, "../giong_1").is_err());
+}
+
+#[test]
+fn a_deleted_voice_does_not_come_back() {
+    let temp = Temp::new();
+    let store = temp.open();
+    let file = temp.0.join("giong_1.json");
+    fs::write(&file, OWN_VOICE).unwrap();
+    store.match_own_voices(&temp.0).unwrap();
+    fs::remove_file(&file).unwrap();
+    store.forget_voice("giong_1").unwrap();
+    store.match_own_voices(&temp.0).unwrap();
+    assert!(!file.exists());
+}
+
+fn name_set(name: &str, language: Language, notes: &str) -> NameSetInput {
+    let row = |name: &str, heard: &str| Name { name: name.into(), heard: heard.into() };
+    NameSetInput { name: name.into(), language, names: vec![row("Dyle", "Dial, Dahl"), row(" ", "")], notes: notes.into() }
+}
+
+#[test]
+fn name_sets_are_kept_and_replaced_by_name() {
+    let temp = Temp::new();
+    temp.open().save_name_set(name_set("Đội  đặc nhiệm", Language::English, "một")).unwrap();
+    let store = temp.open();
+    store.save_name_set(name_set("Đội đặc nhiệm", Language::Chinese, "hai")).unwrap();
+    store.save_name_set(name_set("ĐỘI ĐẶC NHIỆM", Language::English, " ba ")).unwrap();
+    let sets = store.name_sets().unwrap();
+    assert_eq!(sets.len(), 2);
+    let english = sets.iter().find(|set| set.language == Language::English).unwrap();
+    assert!(english.name == "ĐỘI ĐẶC NHIỆM" && english.notes == "ba" && english.names.len() == 1 && english.names[0].heard == "Dial, Dahl");
+    store.delete_name_set(&english.id).unwrap();
+    assert_eq!(store.name_sets().unwrap()[0].notes, "hai");
+}
+
+#[test]
+fn a_name_set_needs_a_name_and_something_in_it() {
+    let temp = Temp::new();
+    let store = temp.open();
+    assert!(store.save_name_set(name_set(" ", Language::English, "một")).is_err());
+    assert!(store.save_name_set(NameSetInput { names: Vec::new(), ..name_set("Phim", Language::English, " ") }).is_err());
+    store.save_name_set(NameSetInput { names: Vec::new(), ..name_set("Phim", Language::English, "chỉ ghi chú") }).unwrap();
 }

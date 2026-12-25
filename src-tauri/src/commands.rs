@@ -224,7 +224,15 @@ pub async fn clone_voice(
     })
     .await?;
     let id = format!("giong_{}", &uuid::Uuid::new_v4().simple().to_string()[..10]);
-    tts.clone_voice(&id, name, wav).await
+    let voice = tts.clone_voice(&id, name, wav).await?;
+    keep_own_voice(&app, tts.own_voices(), id).await;
+    Ok(voice)
+}
+
+/// The voice itself is fine when this fails, and the next start tries again.
+async fn keep_own_voice(app: &AppHandle, folder: PathBuf, id: String) {
+    let app = app.clone();
+    let _ = blocking(move || app.state::<Store>().keep_own_voice(&folder, &id)).await;
 }
 
 /// Without a name, a voice of the engine gets its own one back.
@@ -233,7 +241,9 @@ pub async fn rename_voice(app: AppHandle, activity: State<'_, Activity>, tts: St
     let _busy = activity.begin().await;
     let name = checked_name(&name)?;
     if tts.is_own(&id)? {
-        return tts.rename_voice(&id, &name.ok_or("Hãy đặt tên cho giọng.")?);
+        tts.rename_voice(&id, &name.ok_or("Hãy đặt tên cho giọng.")?)?;
+        keep_own_voice(&app, tts.own_voices(), id).await;
+        return Ok(());
     }
     blocking(move || app.state::<Store>().name_voice(&id, name.as_deref())).await
 }

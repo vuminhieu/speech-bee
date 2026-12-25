@@ -16,6 +16,7 @@ import { hasVoice, workSeconds } from "@/lib/dub-result";
 import { type DubbingLanguage, type DubbingSettings, fileUrl, LANGUAGE_NAMES, lookAtVideo, type VideoLook } from "@/lib/dubbing-api";
 import { baseName, errorMessage, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
+import type { DubbingChoices } from "@/lib/settings";
 import { roughDuration } from "@/lib/speech-estimate";
 import { dubbingVoice } from "@/lib/voice-list";
 
@@ -32,6 +33,9 @@ interface Props {
   voices: Voices;
   /** Id of the voice the user chose for new dubbings. */
   usualVoice: string | null;
+  /** What the last new dubbing was started with. */
+  usualChoices: DubbingChoices;
+  onChoices: (choices: DubbingChoices) => void;
   stopForReview: boolean;
   onStopForReview: (stop: boolean) => void;
 }
@@ -43,9 +47,9 @@ interface Chosen {
   error: string | null;
 }
 
-export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, stopForReview, onStopForReview }: Props) {
+export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
   const [video, setVideo] = useState<Chosen | null>(null);
-  const [chosen, setChosen] = useState<DubbingSettings>({ kind: "film", notes: "", names: [], voice: "", originalVoice: "quiet", adds: "both", burnSubtitles: true });
+  const [chosen, setChosen] = useState<DubbingSettings>({ ...usualChoices, notes: "", names: [], voice: "" });
   /** Null until it is chosen, for each video anew: with the wrong one the whole work is for nothing. */
   const [language, setLanguage] = useState<DubbingLanguage | null>(null);
   const [creating, setCreating] = useState(false);
@@ -69,6 +73,8 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, st
   const start = async () => {
     if (!video || !language) return;
     setCreating(true);
+    const { kind, originalVoice, adds, burnSubtitles } = settings;
+    onChoices({ kind, originalVoice, adds, burnSubtitles });
     await dubbing.create(video.path, language, settings, stopForReview);
     setCreating(false);
   };
@@ -89,7 +95,7 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, st
         side={
           <div className="flex min-h-0 flex-1 flex-col">
             <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-5">
-              <DubSettings language={language ?? "english"} settings={settings} voices={voices.voices} onChange={(part) => setChosen((previous) => ({ ...previous, ...part }))} />
+              <DubSettings language={language} settings={settings} voices={voices.voices} onChange={(part) => setChosen((previous) => ({ ...previous, ...part }))} />
             </div>
             <div className="border-t px-5 py-4">
               <label className="mb-3 flex cursor-pointer gap-3">

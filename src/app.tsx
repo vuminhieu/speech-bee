@@ -166,6 +166,8 @@ export function App() {
                 homePresses={homePresses.dub ?? 0}
                 voices={voices}
                 usualVoice={settings.dubbingVoice}
+                usualChoices={settings.dubbingChoices}
+                onChoices={settings.keepDubbingChoices}
                 onPercent={setDubPercent}
                 onInstallPercent={setInstallPercent}
                 onWaiting={setDubWaiting}
