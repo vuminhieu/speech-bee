@@ -2,6 +2,11 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { Clip } from "@/lib/api";
 
+/** What is spoken in the video. */
+export type DubbingLanguage = "english" | "chinese";
+export const LANGUAGE_NAMES: Record<DubbingLanguage, string> = { english: "Tiếng Anh", chinese: "Tiếng Trung" };
+/** Within a sentence. */
+export const languageName = (language: DubbingLanguage) => LANGUAGE_NAMES[language].replace("Tiếng", "tiếng");
 export type DubbingKind = "film" | "talk";
 /** How well the original voice is heard under the new one. The levels are in `src-tauri/src/dubbing/project.rs`. */
 export type OriginalVoice = "clear" | "quiet" | "faint" | "removed";
@@ -10,9 +15,9 @@ export type VideoAdds = "both" | "subtitles" | "voice";
 export type DubbingStep = "listen" | "translate" | "read" | "removeVoice" | "mix" | "write";
 
 export interface VideoName {
-  /** How it is really written. */
+  /** How it is really written. For a Chinese video: how it is written in Vietnamese. */
   name: string;
-  /** What the recogniser makes of it, separated by commas. */
+  /** What the recogniser makes of it, separated by commas. For a Chinese video: how it is written in Chinese. */
   heard: string;
 }
 
@@ -32,6 +37,7 @@ export interface DubLine {
   /** Seconds from the start of the video. */
   start: number;
   end: number;
+  /** What is said, in the language of the video. */
   en: string;
   /** The full translation. */
   vi: string;
@@ -46,6 +52,7 @@ export interface DubLine {
 
 export interface Dubbing extends DubbingSettings {
   id: string;
+  language: DubbingLanguage;
   video: string;
   /** Given by the user. */
   name: string | null;
@@ -63,7 +70,7 @@ export interface Dubbing extends DubbingSettings {
   lines: DubLine[];
   /** The user approved the translation, or never wanted to be asked. Nothing is read before. */
   approved: boolean;
-  /** The translation is finished but not approved. English lines can be corrected only now. */
+  /** The translation is finished but not approved. The original lines can be corrected only now. */
   waitsForReview: boolean;
   /** Null once the video is written and nothing changed since. A trimmed dubbing can be exported and still have steps left. */
   nextStep: DubbingStep | null;
@@ -174,22 +181,25 @@ export interface DubbingTools {
 
 export type ToolsProgress = Pick<DubbingTools, "totalBytes" | "doneBytes">;
 
-/** Rust commands in `src-tauri/src/dubbing/tools.rs`. */
-export const dubbingTools = () => invoke<DubbingTools>("dubbing_tools");
+/** Rust commands in `src-tauri/src/dubbing/tools.rs`. English is what every dubbing needs, Chinese what comes on top of it. */
+export const dubbingTools = (language: DubbingLanguage) => invoke<DubbingTools>("dubbing_tools", { language });
 export const cancelDubbingTools = () => invoke<void>("cancel_dubbing_tools");
 
 /** Resolves to false when it was stopped. The next call goes on from there. */
-export function installDubbingTools(onProgress: (progress: ToolsProgress) => void) {
+export function installDubbingTools(language: DubbingLanguage, onProgress: (progress: ToolsProgress) => void) {
   const channel = new Channel<ToolsProgress>();
   channel.onmessage = onProgress;
-  return invoke<boolean>("install_dubbing_tools", { onProgress: channel });
+  return invoke<boolean>("install_dubbing_tools", { language, onProgress: channel });
 }
 export const listDubbings = () => invoke<DubbingSummary[]>("list_dubbings");
 /** Fails when the video cannot be dubbed, and says why. */
 export const lookAtVideo = (video: string) => invoke<VideoLook>("look_at_video", { video });
 /** With `stopForReview` the work stops after the translation, until it is approved. */
-export const createDubbing = (video: string, settings: DubbingSettings, stopForReview: boolean) =>
-  invoke<Dubbing>("create_dubbing", { video, settings, stopForReview });
+export const createDubbing = (video: string, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean) =>
+  invoke<Dubbing>("create_dubbing", { video, language, settings, stopForReview });
+/** Forgets all lines. The next run listens again and stops after the translation. */
+export const changeDubbingLanguage = (id: string, language: DubbingLanguage, settings: DubbingSettings) =>
+  invoke<Dubbing>("change_dubbing_language", { id, language, settings });
 export const openDubbing = (id: string) => invoke<Dubbing>("open_dubbing", { id });
 export const changeDubbingLines = (id: string, changes: LineChange[]) => invoke<Dubbing>("change_dubbing_lines", { id, changes });
 export const changeDubbingSettings = (id: string, settings: DubbingSettings, translateAgain: boolean) =>

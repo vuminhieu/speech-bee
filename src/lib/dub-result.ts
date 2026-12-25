@@ -1,5 +1,5 @@
 /** What the user can get from a video, and how long each takes. */
-import type { DubbingStep, DubLine, VideoAdds } from "@/lib/dubbing-api";
+import type { DubbingLanguage, DubbingStep, DubLine, VideoAdds } from "@/lib/dubbing-api";
 
 export const RESULTS: { id: VideoAdds; name: string; about: string }[] = [
   { id: "both", name: "Cả hai", about: "Giọng Việt trên lời gốc nhỏ, kèm phụ đề." },
@@ -16,15 +16,19 @@ const DRAWING = 0.18;
 /** Working time for each second of video with all steps, measured with a film of 113 minutes. */
 const WORK_PER_SECOND = 0.56;
 
+/** Of the same unit. The recogniser for Chinese is larger and has no use for the graphics card. */
+const LISTENING_TO_CHINESE = 0.36;
+
 /** Same rule as `Project::needs` in `src-tauri/src/dubbing/project.rs`. */
 export function stepsFor(adds: VideoAdds): DubbingStep[] {
   return hasVoice(adds) ? ["listen", "translate", "read", "removeVoice", "mix", "write"] : ["listen", "translate", "write"];
 }
 
 /** Rough seconds of work for a video of this length. */
-export function workSeconds(videoSeconds: number, adds: VideoAdds, burnSubtitles: boolean): { all: number; untilReview: number } {
+export function workSeconds(videoSeconds: number, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage = "english"): { all: number; untilReview: number } {
   const draws = hasSubtitles(adds) && burnSubtitles;
-  const time = (step: DubbingStep) => videoSeconds * WORK_PER_SECOND * (step === "write" && draws ? DRAWING : SHARES[step]);
+  const share = (step: DubbingStep) => (step === "write" && draws ? DRAWING : step === "listen" && language === "chinese" ? LISTENING_TO_CHINESE : SHARES[step]);
+  const time = (step: DubbingStep) => videoSeconds * WORK_PER_SECOND * share(step);
   return { all: stepsFor(adds).reduce((sum, step) => sum + time(step), 0), untilReview: time("listen") + time("translate") };
 }
 

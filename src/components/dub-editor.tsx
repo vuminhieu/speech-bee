@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { DubExport } from "@/components/dub-export";
+import { DubLanguageSwitch } from "@/components/dub-language-switch";
 import { DubLineRow } from "@/components/dub-line-row";
 import { DubPlayer, type PlayerHandle } from "@/components/dub-player";
 import { DubReplace } from "@/components/dub-replace";
@@ -12,6 +13,7 @@ import { SplitView } from "@/components/split-view";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import type { DubbingState } from "@/hooks/use-dubbing";
+import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import { useClipPreview } from "@/hooks/use-clip-preview";
 import type { Voice } from "@/lib/api";
 import { hasVoice } from "@/lib/dub-result";
@@ -39,11 +41,12 @@ interface Props {
   actions: HTMLElement | null;
   project: Dubbing;
   dubbing: DubbingState;
+  chineseTools: DubbingToolsState;
   voices: Voice[];
 }
 
-export function DubEditor({ actions, project, dubbing, voices }: Props) {
-  const { id, kind, notes, names, voice, originalVoice, adds, burnSubtitles, waitsForReview: reviewing } = project;
+export function DubEditor({ actions, project, dubbing, chineseTools, voices }: Props) {
+  const { id, language, kind, notes, names, voice, originalVoice, adds, burnSubtitles, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
   const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
   const lines = useMemo(() => linesFor(adds, project.lines, videoSeconds), [adds, project.lines, videoSeconds]);
@@ -178,6 +181,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
                   (line, index) =>
                     (passes(line, filter, tooLong[index]) || held === `dub-line-${index}`) && (
                       <DubLineRow
+                        language={language}
                         key={index}
                         index={index}
                         line={line}
@@ -208,7 +212,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
               <p className="font-medium">{untranslated > 0 ? `${untranslated.toLocaleString("vi-VN")} câu chờ dịch lại` : "Bản dịch chờ bạn duyệt"}</p>
               <p>
                 {untranslated > 0
-                  ? "Sửa hết các câu tiếng Anh cần sửa rồi dịch lại một lượt, hoặc tự viết câu tiếng Việt."
+                  ? "Sửa hết các câu gốc cần sửa rồi dịch lại một lượt, hoặc tự viết câu tiếng Việt."
                   : `Sửa lời ở bảng bên cạnh, chữ được lưu ngay. ${
                       noVoice
                         ? "Giọng đọc của video này không còn, hãy chọn giọng khác trong “Tùy chọn” rồi mới duyệt."
@@ -251,7 +255,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
       <Dialog open={open === "settings"} onOpenChange={(isOpen) => !isOpen && closeSettings()}>
         <DialogContent title="Tùy chọn">
           <DialogDescription className="sr-only">Video nhận được, cách đọc và cách dịch</DialogDescription>
-          <DubSettings settings={settings} voices={voices} onChange={changeSettings} />
+          <DubSettings language={language} settings={settings} voices={voices} onChange={changeSettings} />
           <Button
             className="mt-5 w-full"
             size="lg"
@@ -265,6 +269,16 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
             <TranslateIcon /> Dịch lại theo tên và ghi chú
           </Button>
           <p className="text-muted-foreground mt-2 text-sm">Câu bạn đã tự sửa được giữ nguyên. Dịch xong sẽ dừng để bạn duyệt.</p>
+          <div className="mt-5 border-t pt-4">
+            <DubLanguageSwitch
+              project={project}
+              chineseTools={chineseTools}
+              onListen={(language) => {
+                setOpen(null);
+                void dubbing.listenAgain(id, language, settings);
+              }}
+            />
+          </div>
         </DialogContent>
       </Dialog>
     </>

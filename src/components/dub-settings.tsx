@@ -8,7 +8,7 @@ import { VoicePreviewButton } from "@/components/voice-preview-button";
 import { useVoicePreview } from "@/hooks/use-voice-preview";
 import type { Voice } from "@/lib/api";
 import { hasVoice } from "@/lib/dub-result";
-import type { DubbingKind, DubbingSettings, OriginalVoice } from "@/lib/dubbing-api";
+import type { DubbingKind, DubbingLanguage, DubbingSettings, OriginalVoice } from "@/lib/dubbing-api";
 import { describeVoice, groupedVoices } from "@/lib/voice-list";
 
 const KINDS: { id: DubbingKind; name: string }[] = [
@@ -27,6 +27,8 @@ const SELECT =
   "border-input focus-visible:border-ring focus-visible:ring-ring/50 bg-popover h-9 w-full min-w-0 rounded-lg border px-2 outline-none focus-visible:ring-3";
 
 interface Props {
+  /** What is spoken in the video. */
+  language: DubbingLanguage;
   settings: DubbingSettings;
   voices: Voice[];
   /** Gets only what changed. */
@@ -34,7 +36,7 @@ interface Props {
 }
 
 /** Everything the user decides about a dubbing besides its lines. */
-export function DubSettings({ settings, voices, onChange }: Props) {
+export function DubSettings({ language, settings, voices, onChange }: Props) {
   const id = useId();
   const { preview, toggle } = useVoicePreview();
   const voice = voices.find((voice) => voice.id === settings.voice);
@@ -76,7 +78,7 @@ export function DubSettings({ settings, voices, onChange }: Props) {
         />
         <p className="text-muted-foreground mt-1.5 text-sm">Lời gốc luôn nhỏ hơn giọng Việt. Nhạc và tiếng động không đổi.</p>
       </div>
-      <DubNames names={settings.names} onChange={(names) => onChange({ names })} />
+      <DubNames language={language} names={settings.names} onChange={(names) => onChange({ names })} />
       <div>
         <Label htmlFor={`${id}-notes`} className="mb-1.5">
           Ghi chú cho máy dịch
@@ -85,7 +87,7 @@ export function DubSettings({ settings, voices, onChange }: Props) {
           id={`${id}-notes`}
           className="max-h-40 min-h-16"
           value={settings.notes}
-          placeholder="Ví dụ: Peter gọi Reggie là em, xưng anh."
+          placeholder={language === "chinese" ? "Ví dụ: Hiểu Vũ gọi Trần Mặc là anh, xưng em." : "Ví dụ: Peter gọi Reggie là em, xưng anh."}
           onChange={(e) => onChange({ notes: e.target.value })}
         />
         <p className="text-muted-foreground mt-1.5 text-sm">Ghi ai là ai để xưng hô đúng, và cách dịch thuật ngữ.</p>

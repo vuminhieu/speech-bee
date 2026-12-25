@@ -4,13 +4,13 @@ import { AnimatePresence, m } from "motion/react";
 import { SPRING_GENTLE, StudioProgress } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import type { RunningDubbing } from "@/hooks/use-dubbing";
-import { type DubbingStep, fileUrl } from "@/lib/dubbing-api";
+import { type DubbingStep, fileUrl, languageName } from "@/lib/dubbing-api";
 import { stepsFor } from "@/lib/dub-result";
 import { percent } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
 
 const STEPS: { id: DubbingStep | "review"; name: string }[] = [
-  { id: "listen", name: "Chép lời tiếng Anh" },
+  { id: "listen", name: "Chép lời" },
   { id: "translate", name: "Dịch sang tiếng Việt" },
   { id: "read", name: "Đọc và khớp thời gian" },
   { id: "removeVoice", name: "Tách lời gốc khỏi nhạc nền" },
@@ -27,10 +27,11 @@ interface Props {
 }
 
 export function DubProgress({ running, picture, onCancel }: Props) {
-  const { progress, secondsLeft, cancelling, writing, stopsForReview, adds } = running;
+  const { progress, secondsLeft, cancelling, writing, stopsForReview, adds, language } = running;
   const steps = stopsForReview ? STEPS_TO_REVIEW : STEPS.filter((step) => stepsFor(adds).some((id) => id === step.id) && (step.id !== "write" || writing));
+  const nameOf = ({ id, name }: (typeof STEPS)[number]) => (id === "listen" ? `${name} ${languageName(language)}` : name);
   const now = steps.findIndex((step) => step.id === progress?.step);
-  const doing = cancelling ? "Đang dừng…" : now < 0 ? "Đang chuẩn bị…" : `Bước ${now + 1}/${steps.length}: ${steps[now].name}`;
+  const doing = cancelling ? "Đang dừng…" : now < 0 ? "Đang chuẩn bị…" : `Bước ${now + 1}/${steps.length}: ${nameOf(steps[now])}`;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)] gap-9 overflow-y-auto px-7 pt-1 pb-7">
       <div>
@@ -54,7 +55,7 @@ export function DubProgress({ running, picture, onCancel }: Props) {
       </div>
       <div>
         <p className="sr-only" role="status">
-          {now >= 0 && steps[now].name}
+          {now >= 0 && nameOf(steps[now])}
         </p>
         <ol className="grid gap-3">
           {steps.map((step, index) => (
@@ -71,7 +72,7 @@ export function DubProgress({ running, picture, onCancel }: Props) {
               >
                 {index < now ? <CheckIcon weight="bold" aria-label="Xong" /> : index + 1}
               </span>
-              <span className={cn("mr-auto", index === now && "font-medium")}>{step.name}</span>
+              <span className={cn("mr-auto", index === now && "font-medium")}>{nameOf(step)}</span>
               {index === now && progress && <span className="text-sm tabular-nums">{percent(progress.stepShare)}%</span>}
             </li>
           ))}
@@ -90,7 +91,7 @@ export function DubProgress({ running, picture, onCancel }: Props) {
                     transition={SPRING_GENTLE}
                     className="border-t py-2 first:border-t-0 first:pt-0"
                   >
-                    <span className="text-muted-foreground block text-xs">{en}</span>
+                    <span lang={language === "chinese" ? "zh" : "en"} className="text-muted-foreground block text-xs">{en}</span>
                     <span className="text-sm font-medium">{vi}</span>
                   </m.li>
                 ))}
