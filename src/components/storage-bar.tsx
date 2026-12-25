@@ -17,7 +17,7 @@ interface Props {
 export function StorageBar({ segments, total }: Props) {
   const nonEmpty = segments.filter((s) => s.bytes > 0);
   return (
-    <div className="mb-5">
+    <div>
       <div
         role="img"
         aria-label={`Tổng dung lượng ${fileSize(total)}`}

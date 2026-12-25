@@ -10,10 +10,21 @@ interface Props {
   label: string;
   /** What the pane on the right shows. */
   side: ReactNode;
-  /** Where the pane goes when the screen is too narrow for both. */
-  narrow: "hide" | "after";
+  /**
+   * Where the pane goes when the screen is too narrow for both. With "around" its children stand
+   * directly beside the content and choose their place with `order-first` and `order-last`.
+   */
+  narrow: "hide" | "before" | "after" | "around";
   children: ReactNode;
 }
+
+/** Either the content scrolls in itself, or both parts scroll as one page. */
+const NARROW = {
+  hide: { root: "", content: "min-h-0 flex-1", pane: "hidden" },
+  around: { root: "flex-col", content: "min-h-0 flex-1", pane: "contents" },
+  before: { root: "flex-col overflow-y-auto @min-[62rem]/screen:overflow-visible", content: "@min-[62rem]/screen:overflow-y-auto", pane: "order-first @min-[62rem]/screen:order-none" },
+  after: { root: "flex-col overflow-y-auto @min-[62rem]/screen:overflow-visible", content: "@min-[62rem]/screen:overflow-y-auto", pane: "" },
+};
 
 const rootPixels = () => Number.parseFloat(getComputedStyle(document.documentElement).fontSize);
 
@@ -52,9 +63,9 @@ export function SplitView({ id, label, side, narrow, children }: Props) {
     <div
       ref={root}
       style={{ "--pane": `${width}rem` } as CSSProperties}
-      className={cn("flex h-full @min-[62rem]/screen:flex-row", narrow === "after" && "flex-col overflow-y-auto @min-[62rem]/screen:overflow-visible")}
+      className={cn("flex h-full @min-[62rem]/screen:flex-row", NARROW[narrow].root)}
     >
-      <div className={cn("min-w-0 @min-[62rem]/screen:min-h-0 @min-[62rem]/screen:flex-1", narrow === "hide" ? "min-h-0 flex-1" : "@min-[62rem]/screen:overflow-y-auto")}>
+      <div className={cn("min-w-0 @min-[62rem]/screen:min-h-0 @min-[62rem]/screen:flex-1", NARROW[narrow].content)}>
         {children}
       </div>
       <div
@@ -88,7 +99,7 @@ export function SplitView({ id, label, side, narrow, children }: Props) {
       <aside
         ref={pane}
         aria-label={label}
-        className={cn("shrink-0 @min-[62rem]/screen:block @min-[62rem]/screen:w-[min(var(--pane),42cqw)] @min-[62rem]/screen:overflow-y-auto", narrow === "hide" && "hidden")}
+        className={cn("shrink-0 @min-[62rem]/screen:block @min-[62rem]/screen:w-[min(var(--pane),42cqw)] @min-[62rem]/screen:overflow-y-auto", NARROW[narrow].pane)}
       >
         {side}
       </aside>
