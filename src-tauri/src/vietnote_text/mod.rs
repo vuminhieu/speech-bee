@@ -19,6 +19,17 @@ mod tests {
     use super::*;
     use std::path::Path;
 
+    /// Going to viet-asr and back lets go of the model in between.
+    #[test]
+    #[ignore = "needs the downloaded models"]
+    fn can_be_loaded_again() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        for _ in 0..2 {
+            let mut punctuator = Punctuator::load(&root.join("models/stt/vietnote-78m/punct"), &crate::paths::onnx_runtime_in(root), 4).unwrap();
+            assert!(finish(&["xin chào các bạn".to_owned()], &mut punctuator).unwrap()[0].starts_with("Xin chào"));
+        }
+    }
+
     /// Needs the downloaded models: `cargo test -- --ignored`.
     #[test]
     #[ignore = "needs the downloaded models"]
