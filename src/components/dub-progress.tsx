@@ -1,5 +1,7 @@
 import { CheckIcon, FilmSlateIcon, SpinnerIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
+import { AnimatePresence, m } from "motion/react";
+import { SPRING_GENTLE, StudioProgress } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import type { RunningDubbing } from "@/hooks/use-dubbing";
 import { type DubbingStep, fileUrl } from "@/lib/dubbing-api";
@@ -41,11 +43,7 @@ export function DubProgress({ running, picture, onCancel }: Props) {
             <p className="text-muted-foreground text-sm tabular-nums">{secondsLeft === null ? "Đang tính thời gian còn lại…" : `Còn ${roughDuration(secondsLeft)}`}</p>
           </div>
         </div>
-        <progress
-          aria-label="Tiến độ lồng tiếng"
-          className="[&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary mb-3 block h-3 w-full overflow-hidden rounded-full"
-          value={progress?.share ?? 0}
-        />
+        <StudioProgress value={progress?.share ?? 0} label="Tiến độ lồng tiếng" size="lg" className="mb-3.5" />
         <div className="flex items-start gap-4">
           <p className="text-muted-foreground mr-auto text-sm">Có thể dừng hoặc đóng ứng dụng, lần sau làm tiếp từ chỗ này.</p>
           <Button variant="outline" size="lg" disabled={cancelling} onClick={onCancel}>
@@ -62,8 +60,12 @@ export function DubProgress({ running, picture, onCancel }: Props) {
             <li key={step.id} aria-current={index === now ? "step" : undefined} className={cn("flex items-center gap-3.5", index !== now && "text-muted-foreground")}>
               <span
                 className={cn(
-                  "hexagon grid h-8.5 w-7.5 shrink-0 place-items-center text-sm font-semibold",
-                  index === now ? "bg-primary text-primary-foreground" : index < now ? "bg-accent text-accent-foreground" : "bg-muted",
+                  "hexagon grid h-8.5 w-7.5 shrink-0 place-items-center text-sm font-semibold transition-transform duration-200",
+                  index === now
+                    ? "bg-primary text-primary-foreground scale-105 shadow-(--shadow-primary)"
+                    : index < now
+                      ? "bg-success-soft text-success"
+                      : "bg-muted",
                 )}
               >
                 {index < now ? <CheckIcon weight="bold" aria-label="Xong" /> : index + 1}
@@ -74,15 +76,24 @@ export function DubProgress({ running, picture, onCancel }: Props) {
           ))}
         </ol>
         {progress !== null && progress.latest.length > 0 && (
-          <section aria-label="Vừa dịch xong" className="mt-7">
-            <h2 className="mb-1 text-base">Vừa dịch xong</h2>
-            <ul>
-              {progress.latest.map(({ en, vi }, index) => (
-                <li key={index} className="border-t py-2">
-                  <span className="text-muted-foreground block text-sm">{en}</span>
-                  {vi}
-                </li>
-              ))}
+          <section aria-label="Vừa dịch xong" className="bg-background/50 mt-7 rounded-2xl border p-4">
+            <h2 className="mb-2 text-sm font-semibold tracking-wide uppercase opacity-75">Vừa dịch xong</h2>
+            <ul className="grid gap-1">
+              <AnimatePresence initial={false}>
+                {progress.latest.map(({ en, vi }, index) => (
+                  <m.li
+                    key={`${en}-${index}`}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0 }}
+                    transition={SPRING_GENTLE}
+                    className="border-t py-2 first:border-t-0 first:pt-0"
+                  >
+                    <span className="text-muted-foreground block text-xs">{en}</span>
+                    <span className="text-sm font-medium">{vi}</span>
+                  </m.li>
+                ))}
+              </AnimatePresence>
             </ul>
           </section>
         )}

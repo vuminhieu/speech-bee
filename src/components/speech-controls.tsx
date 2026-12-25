@@ -2,6 +2,7 @@ import { SpeakerHighIcon, SpinnerIcon, TextAlignLeftIcon, XIcon } from "@phospho
 import { cn } from "cn";
 import { useEffect, useRef } from "react";
 import { HoneycombProgress } from "@/components/honeycomb-progress";
+import { Kbd } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
@@ -11,11 +12,13 @@ import { MAX_SPEECH_CHARS, roughDuration, speechSeconds } from "@/lib/speech-est
 export const MIN_SPEED = 0.5;
 export const MAX_SPEED = 2;
 
+const SPEED_PRESETS = [0.75, 1, 1.25, 1.5];
+
 /** Shorter texts are heard so soon that an estimate only distracts. */
 const ESTIMATE_FROM_CHARS = 200;
 
 // The same rows while reading, so nothing jumps when it starts or ends.
-const FRAME = "border-t px-4 py-2.5 short:py-1.5";
+const FRAME = "bg-background/45 border-t px-4 py-2.5 short:py-1.5";
 const INFO_ROW = "mb-1.5 flex h-7 items-center gap-3 text-sm tabular-nums short:mb-0.5";
 const MAIN_BUTTON = "h-11 px-5 text-base";
 
@@ -38,7 +41,7 @@ interface Props {
 export function SpeechControls({ chars, isSelection, blocked, running, speed, onSpeedChange, onSpeak, onSpeakFromCursor, onCancel }: Props) {
   const tooLong = chars > MAX_SPEECH_CHARS;
   const count = `${isSelection ? "Đã chọn " : ""}${chars.toLocaleString("vi-VN")} ký tự`;
-  const estimate = chars >= ESTIMATE_FROM_CHARS ? `, nghe ${roughDuration(speechSeconds(chars, speed))}` : "";
+  const estimate = chars >= ESTIMATE_FROM_CHARS ? ` · nghe ${roughDuration(speechSeconds(chars, speed))}` : "";
   const limit = `Quá ${MAX_SPEECH_CHARS.toLocaleString("vi-VN")} ký tự mỗi lần đọc. Hãy bôi đen phần cần đọc.`;
 
   const mainButton = useRef<HTMLButtonElement>(null);
@@ -55,7 +58,7 @@ export function SpeechControls({ chars, isSelection, blocked, running, speed, on
     return (
       <div className={FRAME}>
         <div className={INFO_ROW}>
-          <span className="truncate">{partLabel(running)}</span>
+          <span className="truncate font-medium">{partLabel(running)}</span>
           <span className="sr-only" aria-live="polite">
             {`Đã đọc ${Math.floor(progress.share * 4) * 25}%`}
           </span>
@@ -74,7 +77,7 @@ export function SpeechControls({ chars, isSelection, blocked, running, speed, on
   return (
     <div className={FRAME}>
       <div className={INFO_ROW}>
-        <span id="speak-hint" className={cn("truncate", tooLong ? "text-destructive" : "text-muted-foreground")}>
+        <span id="speak-hint" className={cn("truncate", tooLong ? "text-destructive font-medium" : "text-muted-foreground")}>
           {tooLong ? limit : (blocked ?? count + estimate)}
         </span>
         {onSpeakFromCursor && !running && (
@@ -83,31 +86,51 @@ export function SpeechControls({ chars, isSelection, blocked, running, speed, on
           </Button>
         )}
       </div>
-      <div className="flex items-center gap-4">
-        <Label htmlFor="speed" className="text-muted-foreground font-normal">
+      <div className="flex items-center gap-3">
+        <Label htmlFor="speed" className="text-muted-foreground shrink-0 font-normal">
           Tốc độ
         </Label>
         <Slider
           id="speed"
           aria-label="Tốc độ đọc"
-          className="max-w-36 min-w-12 flex-1"
+          className="max-w-32 min-w-12 flex-1"
           min={MIN_SPEED}
           max={MAX_SPEED}
           step={0.05}
           value={[speed]}
           onValueChange={([value]) => onSpeedChange(value)}
         />
-        <span className="w-10 text-sm tabular-nums">{speed.toLocaleString("vi-VN")}×</span>
+        <span className="w-10 shrink-0 text-sm font-medium tabular-nums">{speed.toLocaleString("vi-VN")}×</span>
+        <div className="hidden items-center gap-1 xl:flex" role="group" aria-label="Mốc tốc độ nhanh">
+          {SPEED_PRESETS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              onClick={() => onSpeedChange(preset)}
+              className={cn(
+                "focus-visible:ring-ring/50 cursor-pointer rounded-md px-1.5 py-0.5 text-xs tabular-nums transition-colors duration-150 outline-none focus-visible:ring-3",
+                Math.abs(speed - preset) < 0.01 ? "bg-accent text-accent-foreground font-medium" : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              {preset.toLocaleString("vi-VN")}×
+            </button>
+          ))}
+        </div>
         <Button
           ref={mainButton}
-          className={cn(MAIN_BUTTON, "ml-auto")}
+          className={cn(MAIN_BUTTON, "ml-auto gap-2")}
           title="Ctrl + Enter"
           disabled={running !== null || blocked !== null || tooLong}
           onClick={onSpeak}
           aria-describedby="speak-hint"
         >
           {running ? <SpinnerIcon className="size-5 animate-spin" /> : <SpeakerHighIcon weight="fill" className="size-5" />}
-          {running ? "Đang tạo giọng" : isSelection ? "Đọc phần chọn" : "Đọc"}
+          <span>{running ? "Đang tạo giọng" : isSelection ? "Đọc phần chọn" : "Đọc"}</span>
+          {!running && (
+            <Kbd className="border-primary-foreground/20 bg-primary-foreground/10 text-primary-foreground/85 hidden shadow-none sm:inline-flex">
+              Ctrl+↵
+            </Kbd>
+          )}
         </Button>
       </div>
     </div>

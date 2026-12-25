@@ -66,16 +66,26 @@ export function VoicesScreen({ active, voices }: Props) {
         />
       </section>
 
-      <section className="min-h-0 overflow-y-auto border-l p-5 pt-7">
-        <h2 className="mb-3 text-lg">Giọng của tôi</h2>
+      <section className="bg-background/35 min-h-0 overflow-y-auto border-l p-5 pt-7">
+        <div className="mb-4 flex items-baseline justify-between">
+          <h2 className="text-lg">Giọng của tôi</h2>
+          {own.length > 0 && <span className="text-muted-foreground text-xs tabular-nums">{own.length} giọng</span>}
+        </div>
         {own.length === 0 && (
-          <p className="text-muted-foreground text-sm">Giọng bạn tạo sẽ nằm ở đây và trong bảng chọn giọng khi đọc văn bản.</p>
+          <p className="text-muted-foreground rounded-xl border border-dashed p-4 text-sm">
+            Giọng bạn tạo sẽ nằm ở đây và trong bảng chọn giọng khi đọc văn bản.
+          </p>
         )}
-        <ul>
+        <ul className="grid gap-2">
           {own.map((voice) => (
-            <li key={voice.id} className="flex items-center gap-1 border-b py-2 last:border-0">
-              <span className="hexagon mr-2 h-7 w-6 shrink-0 bg-(--region-own)" aria-hidden />
-              <span className="mr-auto min-w-0 truncate" title={voice.name}>{voice.name}</span>
+            <li
+              key={voice.id}
+              className="bg-surface-elevated studio-surface flex items-center gap-1 rounded-xl border px-3 py-2 transition-colors duration-150"
+            >
+              <span className="hexagon mr-2 h-7.5 w-6.5 shrink-0 bg-(--region-own)" aria-hidden />
+              <span className="mr-auto min-w-0 truncate font-medium" title={voice.name}>
+                {voice.name}
+              </span>
               <VoicePreviewButton compact voice={voice} preview={preview} onToggle={(id, playing) => void toggle(id, playing)} />
               <Button variant="ghost" size="icon" aria-label={`Đổi tên ${voice.name}`} title="Đổi tên" onClick={() => setRenaming(voice)}>
                 <PencilSimpleIcon />

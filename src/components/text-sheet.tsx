@@ -109,26 +109,26 @@ export function TextSheet({ active, textarea, draft, onEdit, onReplace, onSelect
   const clear = () => onReplace({ text: "", fileName: null }, "Đã xóa văn bản");
 
   return (
-    <div className="bg-popover border-input focus-within:border-ring relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border transition-colors">
-      <div role="toolbar" aria-label="Công cụ văn bản" className="flex items-center gap-1 border-b px-2 py-1.5 short:py-0.5">
-        <Button variant="ghost" onClick={() => void browse()} title="Mở tệp Word hoặc .txt">
+    <div className="bg-popover border-border/90 focus-within:border-ring focus-within:shadow-[0_0_0_3px_var(--ring-soft)] studio-surface relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border transition-[border-color,box-shadow] duration-200">
+      <div role="toolbar" aria-label="Công cụ văn bản" className="bg-background/45 flex items-center gap-1 border-b px-2.5 py-1.5 short:py-0.5">
+        <Button variant="ghost" size="sm" onClick={() => void browse()} title="Mở tệp Word hoặc .txt">
           <FolderOpenIcon /> Mở tệp
         </Button>
-        <Button variant="ghost" onClick={() => void paste()}>
+        <Button variant="ghost" size="sm" onClick={() => void paste()}>
           <ClipboardTextIcon /> Dán
         </Button>
-        <Button variant="ghost" disabled={draft.text === ""} onClick={clear}>
+        <Button variant="ghost" size="sm" disabled={draft.text === ""} onClick={clear}>
           <TrashIcon /> Xóa
         </Button>
         {onToggleExpanded && (
-          <Button variant="ghost" className="ml-auto" aria-pressed={expanded} onClick={onToggleExpanded}>
+          <Button variant="ghost" size="sm" className="ml-auto" aria-pressed={expanded} onClick={onToggleExpanded}>
             {expanded ? <ArrowsInSimpleIcon /> : <ArrowsOutSimpleIcon />} {expanded ? "Thu gọn" : "Mở rộng"}
           </Button>
         )}
       </div>
 
       {shownNotice && (
-        <div role={shownNotice.isError ? "alert" : "status"} className="flex items-center gap-3 border-b px-4 py-1.5 text-sm">
+        <div role={shownNotice.isError ? "alert" : "status"} className="bg-accent/40 flex items-center gap-3 border-b px-4 py-2 text-sm">
           <p className={cn("mr-auto min-w-0 break-words", shownNotice.isError && "text-destructive")}>{shownNotice.message}</p>
           {shownNotice.original && (
             <Button variant="outline" size="sm" onClick={() => onReplace(shownNotice.original!, "Đã trả về chữ gốc trong tệp")}>
@@ -148,14 +148,16 @@ export function TextSheet({ active, textarea, draft, onEdit, onReplace, onSelect
         aria-label="Văn bản cần đọc"
         spellCheck={false}
         placeholder="Gõ, dán, hoặc thả tệp Word hay .txt vào đây…"
-        className="field-sizing-fixed min-h-0 flex-1 resize-none rounded-none border-0 bg-transparent px-4 py-3 text-lg leading-relaxed shadow-none focus-visible:ring-0 md:text-lg dark:bg-transparent"
+        className="field-sizing-fixed min-h-0 flex-1 resize-none rounded-none border-0 bg-transparent px-4 py-3.5 text-lg leading-relaxed shadow-none focus-visible:ring-0 md:text-lg dark:bg-transparent"
       />
       {children}
 
       {hovering && (
-        <div className="bg-accent text-accent-foreground border-ring absolute inset-0 grid place-content-center justify-items-center gap-2 rounded-xl border-2 border-dashed">
-          <FileTextIcon weight="duotone" className="size-10" />
-          <p className="font-medium">Thả tệp vào đây</p>
+        <div className="bg-accent/95 text-accent-foreground border-ring absolute inset-0 z-20 grid place-content-center justify-items-center gap-2.5 rounded-2xl border-2 border-dashed backdrop-blur-[2px]">
+          <span className="hexagon bg-primary text-primary-foreground grid h-14 w-12 place-items-center shadow-(--shadow-primary)">
+            <FileTextIcon weight="duotone" className="size-7" />
+          </span>
+          <p className="font-heading text-base font-semibold">Thả tệp Word hoặc .txt vào đây</p>
         </div>
       )}
     </div>

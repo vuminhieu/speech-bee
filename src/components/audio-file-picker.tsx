@@ -21,7 +21,17 @@ interface Props {
   className?: string;
 }
 
-export function AudioFilePicker({ active, disabled = false, label, hint, onPick, extensions = EXTENSIONS, fileKind = "Âm thanh", icon: FileIcon = FileAudioIcon, className }: Props) {
+export function AudioFilePicker({
+  active,
+  disabled = false,
+  label,
+  hint,
+  onPick,
+  extensions = EXTENSIONS,
+  fileKind = "Âm thanh",
+  icon: FileIcon = FileAudioIcon,
+  className,
+}: Props) {
   const [rejected, setRejected] = useState<string | null>(null);
   const pick = (path: string) => {
     setRejected(null);
@@ -40,12 +50,19 @@ export function AudioFilePicker({ active, disabled = false, label, hint, onPick,
       disabled={disabled}
       onClick={() => void browse()}
       className={cn(
-        "border-input hover:bg-accent/50 focus-visible:ring-ring/50 flex w-full items-center gap-4 rounded-xl border-2 border-dashed px-5 py-5 text-left transition-colors outline-none focus-visible:ring-3 disabled:opacity-50",
-        hovering && "border-ring bg-accent",
+        "group bg-background/60 border-border hover:border-ring/70 hover:bg-accent/35 focus-visible:ring-ring/50 flex w-full cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed px-5 py-5 text-left transition-[background-color,border-color,transform,box-shadow] duration-200 outline-none focus-visible:ring-3 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50",
+        hovering && "border-ring bg-accent/80 scale-[1.01] shadow-(--shadow-elevated)",
         className,
       )}
     >
-      <FileIcon weight="duotone" className="text-ring size-9 shrink-0" />
+      <span
+        className={cn(
+          "hexagon bg-accent/80 text-ring grid h-12 w-11 shrink-0 place-items-center transition-transform duration-200 group-hover:scale-105",
+          hovering && "bg-primary text-primary-foreground scale-110",
+        )}
+      >
+        <FileIcon weight="duotone" className="size-6" />
+      </span>
       <span className="min-w-0">
         <span className="block font-medium">{hovering ? "Thả tệp vào đây" : label}</span>
         {rejected !== null && (

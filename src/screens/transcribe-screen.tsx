@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AudioFilePicker } from "@/components/audio-file-picker";
+import { StudioProgress } from "@/components/motion-primitives";
 import { RenameDialog } from "@/components/rename-dialog";
 import { TaskError } from "@/components/task-error";
 import { TranscriptLine } from "@/components/transcript-line";
@@ -128,16 +129,19 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
           hint="WAV, MP3, M4A, MP4, FLAC, OGG"
           onPick={(path) => void run({ path, model })}
         />
-        <fieldset className="grid gap-1" disabled={busy}>
+        <fieldset className="grid gap-2" disabled={busy}>
           <legend className="sr-only">Bộ nhận dạng</legend>
           {MODELS.map(({ id, name, hint }) => {
             const missing = status !== null && !status.sttInstalled.includes(id);
+            const activeModel = model === id;
             return (
               <label
                 key={id}
                 className={cn(
-                  "has-focus-visible:ring-ring/50 flex cursor-pointer items-center gap-3 rounded-lg px-3 py-1.5 has-focus-visible:ring-3",
-                  model === id ? "bg-accent text-accent-foreground" : "hover:bg-muted",
+                  "has-focus-visible:ring-ring/50 flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 transition-[background-color,border-color,box-shadow] duration-150 has-focus-visible:ring-3",
+                  activeModel
+                    ? "bg-accent/85 text-accent-foreground border-ring/40 shadow-2xs"
+                    : "bg-background/45 border-border/80 hover:bg-muted/70",
                   missing && "cursor-not-allowed opacity-50",
                 )}
               >
@@ -145,12 +149,17 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
                   type="radio"
                   name="model"
                   className="accent-ring size-4"
-                  checked={model === id}
+                  checked={activeModel}
                   disabled={missing}
                   onChange={() => setModel(id)}
                 />
-                <span>
-                  <span className="block font-medium">{name}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2 font-medium">
+                    {name}
+                    <span className="bg-background/70 text-muted-foreground rounded-full px-2 py-0.5 text-[0.7rem] font-normal">
+                      {id === "vietNote" ? "Khuyên dùng" : "Nhẹ"}
+                    </span>
+                  </span>
                   <span className="block text-sm opacity-80">{missing ? "Chưa tải mô hình này" : hint}</span>
                 </span>
               </label>
@@ -161,12 +170,14 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
 
       <div className="mt-6 flex min-h-0 flex-1 flex-col border-t pt-5">
         {busy && job && (
-          <div className="mb-5">
-            <p className="mb-2">{progress === 0 ? `Đang mở “${baseName(job.path)}”…` : `Đang chép “${baseName(job.path)}”, ${Math.round(progress * 100)}%`}</p>
-            <progress
-              className="[&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary h-2 w-full overflow-hidden rounded-full"
-              value={progress === 0 ? undefined : progress}
-            />
+          <div className="bg-surface-elevated studio-surface mb-5 rounded-xl border p-4">
+            <div className="mb-2 flex items-baseline justify-between gap-3">
+              <p className="truncate font-medium">
+                {progress === 0 ? `Đang mở “${baseName(job.path)}”…` : `Đang chép “${baseName(job.path)}”`}
+              </p>
+              {progress > 0 && <span className="text-ring text-sm font-semibold tabular-nums">{Math.round(progress * 100)}%</span>}
+            </div>
+            <StudioProgress value={progress === 0 ? null : progress} label={`Tiến độ chép ${baseName(job.path)}`} size="md" />
           </div>
         )}
         {error && job && (

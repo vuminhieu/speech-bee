@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { useState } from "react";
 import { toast } from "sonner";
 import { DownloadDeleteDialog } from "@/components/download-delete-dialog";
+import { StudioProgress } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import type { ActiveDownload } from "@/hooks/use-downloads";
 import { type Download, type DownloadProgress, playDownload, showDownload } from "@/lib/download-api";
@@ -52,9 +53,12 @@ export function DownloadRow({ download, active, onStart, onStop, onRemove, onDel
   const open = (opening: Promise<void>) => void opening.catch((e) => toast.error(errorMessage(e)));
 
   return (
-    <li aria-label={name} className="flex items-start gap-4 border-t py-4 first:border-t-0">
+    <li aria-label={name} className="hover:bg-muted/40 flex items-start gap-4 rounded-xl border-t px-3 py-4 transition-colors duration-150 first:border-t-0">
       <span
-        className={cn("hexagon mt-0.5 grid h-10 w-9 shrink-0 place-items-center", isDone ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground")}
+        className={cn(
+          "hexagon mt-0.5 grid h-10 w-9 shrink-0 place-items-center transition-colors duration-200",
+          isDone ? "bg-success-soft text-success" : active ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+        )}
       >
         {isDone ? <CheckIcon weight="bold" className="size-5" /> : <SiteIcon weight="fill" className="size-5" />}
       </span>
@@ -62,13 +66,14 @@ export function DownloadRow({ download, active, onStart, onStop, onRemove, onDel
         <p className="selectable truncate font-medium" title={name}>
           {name}
         </p>
-        {facts && <p className="text-muted-foreground text-sm tabular-nums">{facts.filter(Boolean).join(", ")}</p>}
+        {facts && <p className="text-muted-foreground text-sm tabular-nums">{facts.filter(Boolean).join(" · ")}</p>}
         {active ? (
-          <div className="mt-2 flex items-center gap-3">
-            <progress
-              aria-label={`Tiến độ tải ${name}`}
-              className="[&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary block h-2 min-w-24 flex-1 overflow-hidden rounded-full"
-              value={share}
+          <div className="mt-2.5 flex items-center gap-3">
+            <StudioProgress
+              value={active.progress === null || active.progress.step === "reading" ? null : share}
+              label={`Tiến độ tải ${name}`}
+              size="md"
+              className="min-w-24 flex-1"
             />
             <span className="w-11 shrink-0 text-right font-semibold tabular-nums">{percent(share)}%</span>
             <span className="text-muted-foreground w-88 shrink-0 truncate text-sm tabular-nums">{doing(active)}</span>

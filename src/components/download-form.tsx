@@ -30,7 +30,7 @@ export function DownloadForm({ folder, onAdd, onChooseFolder }: Props) {
   };
 
   return (
-    <form onSubmit={(event) => void submit(event)} className="mb-8">
+    <form onSubmit={(event) => void submit(event)} className="bg-background/50 studio-surface mb-8 rounded-2xl border p-5">
       <Label htmlFor="download-links" className="mb-2 text-base">
         Link video YouTube hoặc bài viết X
       </Label>

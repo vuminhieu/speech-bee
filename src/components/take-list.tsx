@@ -1,6 +1,7 @@
 import { ArrowUUpLeftIcon, DownloadSimpleIcon, PauseIcon, PencilSimpleIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
+import { AudioBars } from "@/components/audio-bars";
 import { Button } from "@/components/ui/button";
 import { type Take, takeSettings } from "@/hooks/use-readings";
 import { clock, excerpt, shortTime } from "@/lib/format";
@@ -83,7 +84,13 @@ function TakeRow({ take, openId, playing, onToggle, onSave, onRemove, onRename }
   }, [open]);
 
   return (
-    <li ref={item} className={cn("flex items-center rounded-lg", open ? "bg-accent text-accent-foreground" : "hover:bg-muted")}>
+    <li
+      ref={item}
+      className={cn(
+        "flex items-center rounded-xl transition-colors duration-150",
+        open ? "bg-accent text-accent-foreground shadow-2xs" : "hover:bg-muted/80",
+      )}
+    >
       <button
         type="button"
         data-take
@@ -91,13 +98,14 @@ function TakeRow({ take, openId, playing, onToggle, onSave, onRemove, onRename }
         aria-label={`${sounding ? "Tạm dừng" : "Phát"} ${name}`}
         aria-current={open || undefined}
         onClick={() => onToggle(take)}
-        className="focus-visible:ring-ring/50 flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg pl-3 text-left text-sm tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-inset disabled:opacity-60"
+        className="focus-visible:ring-ring/50 flex h-9.5 min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-xl pl-3 text-left text-sm tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-inset disabled:opacity-60"
       >
-        {sounding ? <PauseIcon weight="fill" className="size-4 shrink-0" /> : <PlayIcon weight="fill" className="size-4 shrink-0" />}
+        {sounding ? <PauseIcon weight="fill" className="text-ring size-4 shrink-0" /> : <PlayIcon weight="fill" className="size-4 shrink-0" />}
         <span className="min-w-0 flex-1 truncate font-medium" title={take.name ?? take.voiceName}>
           {take.name ?? take.voiceName}
           {take.name && <span className="ml-2 font-normal opacity-80">{take.voiceName}</span>}
         </span>
+        {sounding && <AudioBars active className="text-ring mr-1 shrink-0" />}
         <span className="w-10 shrink-0 text-right">{take.speed.toLocaleString("vi-VN")}×</span>
         {!take.hasSound && <span className="shrink-0">Mất tệp âm thanh</span>}
         {take.unsaved && <span className="shrink-0">Chưa lưu</span>}

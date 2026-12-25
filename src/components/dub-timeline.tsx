@@ -37,19 +37,26 @@ export function DubTimeline({ lines, seconds, onSeek }: Props) {
   };
   return (
     <div aria-hidden>
-      <div ref={bar} onPointerDown={jump} className="bg-background relative h-9 cursor-pointer overflow-hidden rounded-lg">
+      <div ref={bar} onPointerDown={jump} className="bg-background/90 relative h-10 cursor-pointer overflow-hidden rounded-xl border shadow-[inset_0_1px_2px_rgb(0_0_0/0.05)]">
         {shown.map((line) => {
           const { from, to } = timeOf(line);
           const isNow = from <= seconds && seconds < to;
           return (
             <span
               key={line.start}
-              className={cn("absolute inset-y-2 rounded-sm", colorOf(line), isNow && "ring-primary ring-2")}
+              className={cn(
+                "absolute inset-y-2 rounded-sm transition-[transform,box-shadow] duration-150",
+                colorOf(line),
+                isNow && "ring-primary z-10 scale-y-110 ring-2",
+              )}
               style={{ left: place(from), width: `${Math.max(0.4, (100 * (to - from)) / SHOWN)}%` }}
             />
           );
         })}
-        <span className="bg-foreground absolute inset-y-0 w-0.5" style={{ left: place(seconds) }} />
+        <span
+          className="bg-primary absolute inset-y-0 z-20 w-[2.5px] shadow-[0_0_8px_var(--primary)]"
+          style={{ left: place(seconds) }}
+        />
       </div>
       <p className="text-muted-foreground mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
         {KINDS.map(({ name, color }) => (

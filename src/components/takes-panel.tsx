@@ -113,9 +113,10 @@ export function TakesPanel({ readings, openId, setOpenId, currentText, onReuseTe
         />
       )}
       {open && (
-        <div className="bg-background mt-2 shrink-0 rounded-xl px-4 py-2.5 short:mt-1 short:py-1.5">
-          <p className="mb-1 truncate text-sm short:hidden" title={open.excerpt}>
-            <span className="font-medium">{open.name ?? takeSettings(open)}</span> <span className="text-muted-foreground">{open.excerpt}</span>
+        <div className="bg-surface-elevated studio-elevated mt-2.5 shrink-0 rounded-2xl border px-4 py-3 short:mt-1.5 short:py-2">
+          <p className="mb-1.5 truncate text-sm short:hidden" title={open.excerpt}>
+            <span className="font-medium">{open.name ?? takeSettings(open)}</span>{" "}
+            <span className="text-muted-foreground">· {open.excerpt}</span>
           </p>
           <div className="min-h-11">
             {clip?.id === open.id && (

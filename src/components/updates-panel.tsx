@@ -1,5 +1,6 @@
 import { CheckCircleIcon } from "@phosphor-icons/react";
 import { useState } from "react";
+import { StudioProgress } from "@/components/motion-primitives";
 import { TaskError } from "@/components/task-error";
 import {
   AlertDialog,
@@ -141,11 +142,7 @@ function Progress({ label, share, cancellable }: { label: string; share: number 
     <div className="flex items-center gap-4">
       <div className="flex-1">
         <p className="mb-2">{share === null ? `${label}…` : `${label}, ${Math.round(share * 100)}%`}</p>
-        <progress
-          aria-label={label}
-          className="[&::-webkit-progress-bar]:bg-muted [&::-webkit-progress-value]:bg-primary h-2 w-full overflow-hidden rounded-full"
-          value={share ?? undefined}
-        />
+        <StudioProgress value={share} label={label} size="md" />
       </div>
       {cancellable && (
         <Button variant="outline" onClick={() => void cancelDownload()}>

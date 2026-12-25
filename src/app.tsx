@@ -1,4 +1,5 @@
 import { DownloadSimpleIcon, FilmSlateIcon, GearSixIcon, HardDrivesIcon, MicrophoneStageIcon, SpeakerHighIcon, SubtitlesIcon } from "@phosphor-icons/react";
+import { domMax, LazyMotion, MotionConfig } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { type NavItem, Sidebar } from "@/components/sidebar";
 import { Toaster } from "@/components/ui/sonner";
@@ -21,13 +22,15 @@ import { VoicesScreen } from "@/screens/voices-screen";
 type ScreenId = "speak" | "transcribe" | "download" | "dub" | "voices" | "storage" | "settings";
 
 const SCREENS: NavItem<ScreenId>[] = [
-  { id: "speak", label: "Đọc văn bản", icon: SpeakerHighIcon },
-  { id: "transcribe", label: "Chép lời từ tệp", icon: SubtitlesIcon },
-  { id: "download", label: "Tải video", icon: DownloadSimpleIcon },
-  { id: "dub", label: "Lồng tiếng video", icon: FilmSlateIcon },
-  { id: "voices", label: "Giọng của tôi", icon: MicrophoneStageIcon },
-  { id: "storage", label: "Dung lượng", icon: HardDrivesIcon },
+  { id: "speak", label: "Đọc văn bản", icon: SpeakerHighIcon, group: "create", shortcut: "1" },
+  { id: "transcribe", label: "Chép lời từ tệp", icon: SubtitlesIcon, group: "create", shortcut: "2" },
+  { id: "dub", label: "Lồng tiếng video", icon: FilmSlateIcon, group: "create", shortcut: "3" },
+  { id: "voices", label: "Giọng của tôi", icon: MicrophoneStageIcon, group: "create", shortcut: "4" },
+  { id: "download", label: "Tải video", icon: DownloadSimpleIcon, group: "tools", shortcut: "5" },
+  { id: "storage", label: "Dung lượng", icon: HardDrivesIcon, group: "tools", shortcut: "6" },
 ];
+
+const SHORTCUT_ORDER: ScreenId[] = ["speak", "transcribe", "dub", "voices", "download", "storage", "settings"];
 
 export function App() {
   const [screen, setScreen] = useState<ScreenId>("speak");
@@ -68,12 +71,29 @@ export function App() {
   }, [engineMissing]);
 
   // A hidden screen offers no way to pause, so its sound stops with it.
-  const navigate = (next: ScreenId) => {
-    if (next !== screen) stopPlayback();
-    // Settled now: it must not jump when a new version is found while the user looks at another one.
-    if (next === "settings") setSettingsTab(settingsTab ?? (updates.waiting ? "updates" : "appearance"));
-    setScreen(next);
-  };
+  const navigate = useCallback(
+    (next: ScreenId) => {
+      if (next !== screen) stopPlayback();
+      // Settled now: it must not jump when a new version is found while the user looks at another one.
+      if (next === "settings") setSettingsTab((prev) => prev ?? (updates.waiting ? "updates" : "appearance"));
+      setScreen(next);
+    },
+    [screen, updates.waiting],
+  );
+
+  // Desktop ergonomics: Ctrl+1..7 jumps cleanly between screens.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      const index = Number(event.key) - 1;
+      const target = SHORTCUT_ORDER[index];
+      if (!target) return;
+      event.preventDefault();
+      navigate(target);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [navigate]);
 
   const items = SCREENS.map((item) => {
     if (item.id === "download") return { ...item, percent: downloadPercent };
@@ -81,67 +101,85 @@ export function App() {
   });
 
   return (
-    <div className="flex h-full">
-      <Sidebar
-        items={items}
-        last={{ id: "settings", label: "Cài đặt", icon: GearSixIcon, notice: updates.waiting ? "Có bản mới" : undefined }}
-        current={screen}
-        onNavigate={navigate}
-      />
-      {/* Screens stay mounted so typed text and results survive navigation. */}
-      <main className="bg-card my-2 mr-2 min-w-0 flex-1 overflow-hidden rounded-xl border">
-        <div className="h-full" hidden={screen !== "speak"}>
-          <SpeakScreen active={screen === "speak"} voices={voices} readings={readings} />
-        </div>
-        <div className="h-full" hidden={screen !== "transcribe"}>
-          <TranscribeScreen active={screen === "transcribe"} status={status} transcripts={transcripts} />
-        </div>
-        <div className="h-full" hidden={screen !== "download"}>
-          <DownloadScreen
-            onPercent={setDownloadPercent}
-            changes={storageChanges}
-            onDub={
-              dubPercent === null
-                ? (path) => {
-                    setToDub(path);
-                    navigate("dub");
-                  }
-                : null
-            }
-          />
-        </div>
-        <div className="h-full" hidden={screen !== "dub"}>
-          <DubScreen active={screen === "dub"} voices={voices} onPercent={setDubPercent} onWaiting={setDubWaiting} given={toDub} onTaken={forgetToDub} changes={storageChanges + wordChanges} />
-        </div>
-        <div className="h-full" hidden={screen !== "voices"}>
-          <VoicesScreen active={screen === "voices"} voices={voices} />
-        </div>
-        <div className="h-full" hidden={screen !== "storage"}>
-          <StorageScreen
-            active={screen === "storage"}
-            dubbing={dubPercent !== null}
-            onChanged={() => {
-              setStorageChanges((count) => count + 1);
-              void readings.reload();
-              void transcripts.reload();
+    <MotionConfig reducedMotion="user">
+      <LazyMotion features={domMax}>
+        <div className="flex h-full">
+          <Sidebar
+            items={items}
+            last={{
+              id: "settings",
+              label: "Cài đặt",
+              icon: GearSixIcon,
+              shortcut: "7",
+              notice: updates.waiting ? "Có bản mới" : undefined,
             }}
+            current={screen}
+            onNavigate={navigate}
           />
+          {/* Screens stay mounted so typed text and results survive navigation. */}
+          <main className="bg-card studio-surface relative my-2.5 mr-2.5 min-w-0 flex-1 overflow-hidden rounded-2xl border">
+            <div className={screen === "speak" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "speak"}>
+              <SpeakScreen active={screen === "speak"} voices={voices} readings={readings} />
+            </div>
+            <div className={screen === "transcribe" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "transcribe"}>
+              <TranscribeScreen active={screen === "transcribe"} status={status} transcripts={transcripts} />
+            </div>
+            <div className={screen === "download" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "download"}>
+              <DownloadScreen
+                onPercent={setDownloadPercent}
+                changes={storageChanges}
+                onDub={
+                  dubPercent === null
+                    ? (path) => {
+                        setToDub(path);
+                        navigate("dub");
+                      }
+                    : null
+                }
+              />
+            </div>
+            <div className={screen === "dub" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "dub"}>
+              <DubScreen
+                active={screen === "dub"}
+                voices={voices}
+                onPercent={setDubPercent}
+                onWaiting={setDubWaiting}
+                given={toDub}
+                onTaken={forgetToDub}
+                changes={storageChanges + wordChanges}
+              />
+            </div>
+            <div className={screen === "voices" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "voices"}>
+              <VoicesScreen active={screen === "voices"} voices={voices} />
+            </div>
+            <div className={screen === "storage" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "storage"}>
+              <StorageScreen
+                active={screen === "storage"}
+                dubbing={dubPercent !== null}
+                onChanged={() => {
+                  setStorageChanges((count) => count + 1);
+                  void readings.reload();
+                  void transcripts.reload();
+                }}
+              />
+            </div>
+            <div className={screen === "settings" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "settings"}>
+              <SettingsScreen
+                tab={settingsTab ?? "appearance"}
+                onTab={(tab) => {
+                  stopPlayback();
+                  setSettingsTab(tab);
+                }}
+                settings={settings}
+                words={words}
+                updates={updates}
+                voice={voices.selected}
+              />
+            </div>
+          </main>
+          <Toaster theme={settings.shownTheme} position="top-center" />
         </div>
-        <div className="h-full" hidden={screen !== "settings"}>
-          <SettingsScreen
-            tab={settingsTab ?? "appearance"}
-            onTab={(tab) => {
-              stopPlayback();
-              setSettingsTab(tab);
-            }}
-            settings={settings}
-            words={words}
-            updates={updates}
-            voice={voices.selected}
-          />
-        </div>
-      </main>
-      <Toaster theme={settings.shownTheme} position="top-center" />
-    </div>
+      </LazyMotion>
+    </MotionConfig>
   );
 }

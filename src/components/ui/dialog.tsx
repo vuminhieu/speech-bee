@@ -18,10 +18,10 @@ function DialogContent({
   const opener = React.useRef<Element | null>(null)
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[3px] duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
       <DialogPrimitive.Content
         className={cn(
-          "bg-popover text-popover-foreground ring-foreground/10 fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-full max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl ring-1 outline-none data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+          "bg-popover text-popover-foreground studio-elevated fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-full max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border outline-none duration-200 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
         onOpenAutoFocus={() => {
@@ -33,7 +33,7 @@ function DialogContent({
         }}
         {...props}
       >
-        <div className="flex items-center justify-between px-5 pt-4 pb-2">
+        <div className="flex items-center justify-between border-b px-5 py-3.5">
           <DialogPrimitive.Title className="font-heading text-lg font-semibold tracking-tight">{title}</DialogPrimitive.Title>
           <DialogPrimitive.Close asChild>
             <Button variant="ghost" size="icon" aria-label="Đóng">
@@ -41,7 +41,7 @@ function DialogContent({
             </Button>
           </DialogPrimitive.Close>
         </div>
-        <div className="min-h-0 overflow-y-auto px-5 pt-2 pb-5">{children}</div>
+        <div className="min-h-0 overflow-y-auto px-5 py-4">{children}</div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   )

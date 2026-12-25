@@ -14,14 +14,21 @@ export function HoneycombProgress({ progress }: { progress: SpeechProgress }) {
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(progress.share * 100)}
-      className="flex min-w-0 flex-1 gap-0.5"
+      className="flex min-w-0 flex-1 items-center gap-0.5"
     >
-      {Array.from({ length: cells }, (_, i) => (
-        <span
-          key={i}
-          className={cn("hexagon h-5 max-w-[1.1rem] flex-1 transition-colors duration-200", i < filled ? "bg-ring" : "bg-muted", i === filled && "animate-pulse bg-input")}
-        />
-      ))}
+      {Array.from({ length: cells }, (_, i) => {
+        const done = i < filled;
+        const current = i === filled;
+        return (
+          <span
+            key={i}
+            className={cn(
+              "hexagon h-5.5 max-w-[1.2rem] flex-1 transition-[background-color,transform] duration-200",
+              done ? "bg-primary scale-100" : current ? "bg-ring/65 scale-105 animate-pulse" : "bg-muted scale-95",
+            )}
+          />
+        );
+      })}
     </div>
   );
 }

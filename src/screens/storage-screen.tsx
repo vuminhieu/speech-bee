@@ -1,9 +1,12 @@
 import { BroomIcon, FolderOpenIcon, TrashIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
+import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { TRIM_MEANS } from "@/components/dub-trim-dialog";
+import { SPRING_GENTLE } from "@/components/motion-primitives";
 import { SegmentedChoice } from "@/components/segmented-choice";
+import { StorageBar } from "@/components/storage-bar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -84,14 +87,32 @@ export function StorageScreen({ active, dubbing, onChanged }: Props) {
       </div>
       {usage?.notice && <p className="text-destructive mb-4 text-sm">{usage.notice}</p>}
       {usage && (
-        <dl className="mb-6 flex flex-wrap gap-x-10 gap-y-3">
-          <Figure name="Tổng cộng" bytes={total} strong />
-          {KINDS.map(({ id, name }) => (
-            <Figure key={id} name={name} bytes={sum(items.filter((item) => item.kind === id))} />
-          ))}
-          {usage.unlistedBytes > 0 && <Figure name="Âm thanh không có trong danh sách" bytes={usage.unlistedBytes} />}
-          {usage.freeBytes !== null && <Figure name="Ổ đĩa còn trống" bytes={usage.freeBytes} />}
-        </dl>
+        <div className="bg-background/50 studio-surface mb-5 rounded-2xl border p-4">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-4">
+            <div>
+              <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Tổng dung lượng Speech Bee</p>
+              <p className="font-heading text-2xl font-semibold tabular-nums">{total === 0 ? "0" : fileSize(total)}</p>
+            </div>
+            {usage.freeBytes !== null && (
+              <div className="text-right">
+                <p className="text-muted-foreground text-xs">Ổ đĩa còn trống</p>
+                <p className="text-base font-medium tabular-nums">{fileSize(usage.freeBytes)}</p>
+              </div>
+            )}
+          </div>
+          <StorageBar
+            total={total}
+            segments={[
+              { id: "reading", label: "Bản đọc", bytes: sum(items.filter((i) => i.kind === "reading")), color: "bg-primary" },
+              { id: "transcript", label: "Bản chép lời", bytes: sum(items.filter((i) => i.kind === "transcript")), color: "bg-shortened" },
+              { id: "dubbing", label: "Lồng tiếng", bytes: sum(items.filter((i) => i.kind === "dubbing")), color: "bg-(--ring)" },
+              { id: "download", label: "Video đã tải", bytes: sum(items.filter((i) => i.kind === "download")), color: "bg-success" },
+              ...(usage.unlistedBytes > 0
+                ? [{ id: "unlisted", label: "Khác", bytes: usage.unlistedBytes, color: "bg-input" }]
+                : []),
+            ]}
+          />
+        </div>
       )}
       <div className="mb-3 flex flex-wrap items-center gap-4">
         <SegmentedChoice label="Loại" labelHidden options={FILTERS} value={filter} onChange={setFilter} />
@@ -129,23 +150,34 @@ export function StorageScreen({ active, dubbing, onChanged }: Props) {
           );
         })}
       </ul>
-      <div className={cn("-mx-7 flex items-center gap-2.5 px-7", picked.length > 0 && "border-t py-3")}>
+      <div className="relative -mx-7">
         {/* Always there, because screen readers only announce changes in it. */}
-        <p className="mr-auto" role="status">
+        <p className="sr-only" role="status">
           {picked.length > 0 && `Đã chọn ${picked.length.toLocaleString("vi-VN")} mục, ${fileSize(sum(picked))}`}
         </p>
-        {picked.length > 0 && (
-          <>
-            {trimmable.length > 0 && (
-              <Button variant="outline" disabled={working} onClick={() => ask({ trim: true, items: trimmable })}>
-                <BroomIcon /> Dọn tệp nặng, lấy lại {fileSize(sum(trimmable, "freeableBytes"))}
+        <AnimatePresence>
+          {picked.length > 0 && (
+            <m.div
+              initial={{ y: 20, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: 20, opacity: 0 }}
+              transition={SPRING_GENTLE}
+              className="bg-surface-elevated studio-elevated flex items-center gap-2.5 border-t px-7 py-3"
+            >
+              <p className="mr-auto font-medium tabular-nums">
+                Đã chọn {picked.length.toLocaleString("vi-VN")} mục · {fileSize(sum(picked))}
+              </p>
+              {trimmable.length > 0 && (
+                <Button variant="outline" disabled={working} onClick={() => ask({ trim: true, items: trimmable })}>
+                  <BroomIcon /> Dọn tệp nặng, lấy lại {fileSize(sum(trimmable, "freeableBytes"))}
+                </Button>
+              )}
+              <Button variant="destructive" disabled={working} onClick={() => ask({ trim: false, items: picked })}>
+                <TrashIcon /> Xóa
               </Button>
-            )}
-            <Button variant="destructive" disabled={working} onClick={() => ask({ trim: false, items: picked })}>
-              <TrashIcon /> Xóa
-            </Button>
-          </>
-        )}
+            </m.div>
+          )}
+        </AnimatePresence>
       </div>
 
       <AlertDialog open={asking} onOpenChange={setAsking}>
@@ -185,11 +217,4 @@ function consequences(items: StorageItem[]): string {
     .join(" ");
 }
 
-function Figure({ name, bytes, strong = false }: { name: string; bytes: number; strong?: boolean }) {
-  return (
-    <div>
-      <dt className="text-muted-foreground text-sm">{name}</dt>
-      <dd className={cn("tabular-nums", strong ? "text-xl font-semibold" : "text-lg")}>{bytes === 0 ? "0" : fileSize(bytes)}</dd>
-    </div>
-  );
-}
+

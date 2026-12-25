@@ -1,7 +1,9 @@
 import { CheckIcon, CopyIcon, FilmSlateIcon, FolderOpenIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
+import { m } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { DubExport } from "@/components/dub-export";
+import { SPRING_POP } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import { type Dubbing, fileUrl, playDubbedVideo, showDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage, fileName, fileSize } from "@/lib/format";
@@ -26,21 +28,30 @@ export function DubDone({ project, onEdit, onExport }: Props) {
         onClick={() => open(playDubbedVideo(id))}
         className="group focus-visible:ring-ring/50 relative grid aspect-video max-h-[60vh] w-full place-items-center overflow-hidden rounded-xl bg-black text-white/60 outline-none focus-visible:ring-3"
       >
-        {picture ? <img src={fileUrl(picture)} alt="" className="absolute inset-0 size-full object-contain" /> : <FilmSlateIcon className="size-12" />}
-        <span className="relative grid size-16 place-items-center rounded-full bg-black/60 text-white group-hover:bg-black/80">
+        {picture ? (
+          <img src={fileUrl(picture)} alt="" className="absolute inset-0 size-full object-contain transition-transform duration-300 group-hover:scale-[1.02]" />
+        ) : (
+          <FilmSlateIcon className="size-12" />
+        )}
+        <span className="relative grid size-16 place-items-center rounded-full bg-black/60 text-white backdrop-blur-xs transition-[background-color,transform] duration-200 group-hover:scale-110 group-hover:bg-black/80">
           <PlayIcon weight="fill" className="size-7" />
         </span>
       </button>
       <div className="min-w-0">
         <div className="mb-5 flex items-center gap-3">
-          <span className="hexagon bg-primary text-primary-foreground grid h-10 w-9 shrink-0 place-items-center">
+          <m.span
+            initial={{ scale: 0.6, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={SPRING_POP}
+            className="hexagon bg-primary text-primary-foreground grid h-11 w-10 shrink-0 place-items-center shadow-(--shadow-primary)"
+          >
             <CheckIcon weight="bold" className="size-5" />
-          </span>
+          </m.span>
           <h2 className="text-xl" role="status">
             Đã lồng tiếng xong
           </h2>
         </div>
-        <dl className="mb-6 grid gap-3">
+        <dl className="bg-background/60 mb-6 grid gap-3 rounded-2xl border p-4">
           <Fact name="Tên tệp">
             <span className="font-medium">{fileName(output)}</span>
             {outputBytes !== null && <span className="text-muted-foreground">, {fileSize(outputBytes)}</span>}

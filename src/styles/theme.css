@@ -11,41 +11,53 @@
 @custom-variant short (@media (max-height: 700px));
 
 /*
- * Every colour, font and corner radius of the app is defined here.
- * Change these values to re-theme it; components only use the names.
+ * Tactile Honey Studio Design System
+ * Every colour, elevation, font and corner radius of the app is defined here.
+ * Components consume semantic tokens only; light and dark themes stay WCAG AA compliant.
  */
 :root {
   color-scheme: light;
-  --background: #eef2f0;
-  --foreground: #1d2624;
-  --card: #fbfdfc;
+  --background: #e9efec;
+  --foreground: #192220;
+  --card: #fafcfb;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
   --primary: #f2b01e;
-  --primary-foreground: #2a1e02;
-  --secondary: #dfe6e3;
+  --primary-foreground: #261a02;
+  --secondary: #dde5e2;
   --secondary-foreground: var(--foreground);
   --muted: #dfe6e3;
-  --muted-foreground: #56645f;
-  --accent: #fdeec4;
-  --accent-foreground: #4a3503;
-  --destructive: #b3372b;
-  --border: #d2dbd7;
-  --input: #82918b;
+  --muted-foreground: #52615c;
+  --accent: #fdefc8;
+  --accent-foreground: #473202;
+  --destructive: #b53528;
+  --success: #1b7f56;
+  --success-soft: #d9f2e6;
+  --border: #cfd9d4;
+  --input: #80908a;
   --ring: #a87406;
+  --ring-soft: rgb(242 176 30 / 0.22);
+
+  /* Layered surface depth & tinted shadows */
+  --surface-elevated: #ffffff;
+  --surface-highlight: rgb(255 255 255 / 0.78);
+  --shadow-surface: 0 1px 2px rgb(25 34 32 / 0.05), 0 8px 24px -12px rgb(25 34 32 / 0.08);
+  --shadow-elevated: 0 2px 6px rgb(25 34 32 / 0.06), 0 14px 32px -12px rgb(25 34 32 / 0.14);
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 2px 8px -2px rgb(168 116 6 / 0.35);
+
   /* Waveform bars: at least 3:1 against each other and the surface behind. */
-  --wave: #7d8c86;
-  --wave-played: #4a3503;
+  --wave: #7a8a84;
+  --wave-played: #473202;
   /* Lines of a dubbed video that were worded shorter. */
-  --shortened: #2f7597;
+  --shortened: #276e91;
   --radius: 0.75rem;
 
   /* Voice cells, tinted by region. */
-  --region-north: #cfe3ee;
-  --region-central: #e6d9ec;
-  --region-south: #cfe8d3;
-  --region-own: #fbdfca;
+  --region-north: #cbe1ed;
+  --region-central: #e5d6ec;
+  --region-south: #cbe7d0;
+  --region-own: #fbdcc4;
 
   --font-body: "Be Vietnam Pro", sans-serif;
   --font-display: "Bricolage Grotesque Variable", "Be Vietnam Pro", sans-serif;
@@ -53,29 +65,40 @@
 
 .dark {
   color-scheme: dark;
-  --background: #141a19;
-  --foreground: #e6ecea;
-  --card: #1c2422;
-  --popover: #232d2a;
+  --background: #111615;
+  --foreground: #e8eeec;
+  --card: #18201e;
+  --popover: #1f2926;
   --primary: #f5ba34;
-  --primary-foreground: #2a1e02;
-  --secondary: #2a3532;
-  --muted: #2a3532;
-  --muted-foreground: #9aaaa4;
-  --accent: #43350f;
-  --accent-foreground: #fde7ab;
+  --primary-foreground: #241902;
+  --secondary: #25302d;
+  --muted: #242f2c;
+  --muted-foreground: #96a7a1;
+  --accent: #3f310e;
+  --accent-foreground: #fde8ae;
   --destructive: #f08a7d;
-  --border: #2d3935;
-  --input: #6a7a74;
+  --success: #4cc992;
+  --success-soft: #1a3a2d;
+  --border: #2a3632;
+  --input: #62736d;
   --ring: #f5ba34;
-  --wave: #62726c;
-  --wave-played: #ffcf5c;
-  --shortened: #6fb1d1;
+  --ring-soft: rgb(245 186 52 / 0.2);
 
-  --region-north: #26404f;
-  --region-central: #43324c;
-  --region-south: #274431;
-  --region-own: #553a26;
+  /* Layered surface depth & tinted shadows */
+  --surface-elevated: #212c29;
+  --surface-highlight: rgb(255 255 255 / 0.06);
+  --shadow-surface: 0 1px 2px rgb(0 0 0 / 0.28), 0 12px 28px -12px rgb(0 0 0 / 0.45);
+  --shadow-elevated: 0 4px 12px rgb(0 0 0 / 0.34), 0 18px 40px -12px rgb(0 0 0 / 0.58);
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.32), 0 4px 14px -3px rgb(245 186 52 / 0.32);
+
+  --wave: #60706a;
+  --wave-played: #ffd15e;
+  --shortened: #6eb3d4;
+
+  --region-north: #243f4f;
+  --region-central: #412f4a;
+  --region-south: #24432f;
+  --region-own: #543823;
 }
 
 @theme inline {
@@ -94,10 +117,13 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-shortened: var(--shortened);
+  --color-surface-elevated: var(--surface-elevated);
   --font-sans: var(--font-body);
   --font-heading: var(--font-display);
   --radius-sm: calc(var(--radius) - 4px);
@@ -110,7 +136,7 @@
   * {
     @apply border-border outline-ring/50;
     scrollbar-width: thin;
-    scrollbar-color: var(--input) transparent;
+    scrollbar-color: color-mix(in oklch, var(--input), transparent 30%) transparent;
   }
   html,
   body,
@@ -137,11 +163,80 @@
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
 }
 
+@utility studio-surface {
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-surface);
+}
+
+@utility studio-elevated {
+  box-shadow: inset 0 1px 0 var(--surface-highlight), var(--shadow-elevated);
+}
+
+/* GPU-safe keyframes (transform & opacity only) */
+@keyframes studio-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes studio-indeterminate {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(80%) scaleX(0.55);
+  }
+  100% {
+    transform: translateX(260%) scaleX(0.35);
+  }
+}
+
+@keyframes eq-bar {
+  0%,
+  100% {
+    transform: scaleY(0.28);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes screen-enter {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-studio-shimmer {
+  animation: studio-shimmer 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-studio-indeterminate {
+  animation: studio-indeterminate 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.animate-eq-bar {
+  transform-origin: bottom;
+  animation: eq-bar 0.72s ease-in-out infinite;
+}
+
+.animate-screen-enter {
+  animation: screen-enter 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
   ::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }
