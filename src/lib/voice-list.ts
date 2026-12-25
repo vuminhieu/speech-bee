@@ -35,6 +35,17 @@ export function findVoices(voices: Voice[], { search, scope, region, gender, sty
   );
 }
 
+/** The voice to show details of: the one looked at while it is in the list, else the one in use, else the first. */
+export function shownVoice(found: Voice[], viewed: string | null, inUse: string | undefined): Voice | undefined {
+  return found.find((voice) => voice.id === viewed) ?? found.find((voice) => voice.id === inUse) ?? found[0];
+}
+
+/** What takes the place of a voice that goes away: the next one, or the one before the last. */
+export function neighbour(found: Voice[], id: string): Voice | undefined {
+  const index = found.findIndex((voice) => voice.id === id);
+  return index < 0 ? undefined : (found[index + 1] ?? found[index - 1]);
+}
+
 /** The voices to choose from: favorites first, without hidden ones unless one is in use. */
 export function offeredVoices(voices: Voice[], inUse: string | undefined): Voice[] {
   const offered = voices.filter((voice) => !voice.hidden || voice.id === inUse);
@@ -63,6 +74,12 @@ export function describeVoice(voice: Voice): string {
   if (voice.custom) return "Giọng của tôi";
   const gender = voice.gender === "female" ? "Giọng nữ" : voice.gender === "male" ? "Giọng nam" : "Giọng có sẵn";
   return [gender, voice.region && `miền ${voice.region}`, voice.style && STYLES[voice.style]].filter(Boolean).join(", ");
+}
+
+/** The same for tight places, where the word "giọng" goes without saying. */
+export function describeBriefly(voice: Voice): string {
+  const words = describeVoice(voice).replace(/^Giọng /, "");
+  return words[0].toUpperCase() + words.slice(1);
 }
 
 export function voiceTint(voice: Voice): string {

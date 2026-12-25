@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Voice } from "./api.ts";
-import { describeVoice, dubbingVoice, findVoices, groupedVoices, NO_FILTER, offeredVoices } from "./voice-list.ts";
+import { describeBriefly, describeVoice, dubbingVoice, findVoices, groupedVoices, neighbour, NO_FILTER, offeredVoices, shownVoice } from "./voice-list.ts";
 
 const preset = (id: string, name: string, part: Partial<Voice> = {}): Voice => ({
   id,
@@ -65,4 +65,23 @@ test("only what is known about a voice is said", () => {
   assert.equal(describeVoice(maiAnh), "Giọng nữ, miền Bắc, tin tức");
   assert.equal(describeVoice({ ...maiAnh, gender: null, region: null, style: null }), "Giọng có sẵn");
   assert.equal(describeVoice(own), "Giọng của tôi");
+});
+
+test("the details show the voice looked at while it is in the list", () => {
+  assert.equal(shownVoice(all, "hai_dang", "mai_anh"), haiDang);
+  assert.equal(shownVoice([own, maiAnh], "hai_dang", "mai_anh"), maiAnh);
+  assert.equal(shownVoice([own, haiDang], null, "mai_anh"), own);
+  assert.equal(shownVoice([], "hai_dang", "mai_anh"), undefined);
+});
+
+test("the next voice takes the place of one that goes away", () => {
+  assert.equal(neighbour(all, "mai_anh"), haiDang);
+  assert.equal(neighbour(all, "thai_son"), haiDang);
+  assert.equal(neighbour([own], own.id), undefined);
+  assert.equal(neighbour(all, "gone"), undefined);
+});
+
+test("tight places leave out what goes without saying", () => {
+  assert.equal(describeBriefly(maiAnh), "Nữ, miền Bắc, tin tức");
+  assert.equal(describeBriefly(preset("x", "X", { gender: null, region: null, style: null })), "Có sẵn");
 });
