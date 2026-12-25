@@ -70,10 +70,12 @@ struct Sound {
 
 /// What the screen shows of a video before it is dubbed.
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct VideoLook {
     seconds: f64,
     bytes: u64,
     picture: Option<PathBuf>,
+    is_hdr: bool,
 }
 
 /// A line that was just translated.
@@ -150,7 +152,7 @@ pub async fn look_at_video(app: AppHandle, video: PathBuf) -> Result<VideoLook, 
         let look = app.state::<Studio>().look_at(&video, &picture)?;
         let _ = app.asset_protocol_scope().allow_file(&video);
         let bytes = fs::metadata(&video).map(|file| file.len()).unwrap_or(0);
-        Ok(VideoLook { seconds: look.seconds, bytes, picture: Some(picture).filter(|path| path.is_file()) })
+        Ok(VideoLook { seconds: look.seconds, bytes, is_hdr: look.is_hdr, picture: Some(picture).filter(|path| path.is_file()) })
     })
     .await
 }
@@ -169,6 +171,7 @@ pub async fn create_dubbing(app: AppHandle, video: PathBuf, language: Language, 
         fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
         let made = app.state::<Studio>().look_at(&project.video, &folder.join(PICTURE)).and_then(|_| {
             project.change_settings(settings, false);
+            app.state::<Studio>().check_drawing(&project, Step::Write, &Job::default())?;
             project.save(projects)
         });
         if made.is_err() {
@@ -400,6 +403,11 @@ fn work(
     let mut project = Project::open(&app.state::<Library>().projects, id)?;
     prepare(&mut project);
     project.translate_missing();
+    // Also when the work will stop for the review: nobody should correct a thousand lines in vain.
+    match app.state::<Studio>().check_drawing(&project, last, job) {
+        Err(_) if job.is_cancelled() => return Ok(None),
+        checked => checked?,
+    }
     let last = project.last_allowed(last);
     if undo_missing(&app.state::<Library>().projects.join(id), &mut project) {
         // Nothing may be left to do, and then nothing else saves it.
@@ -407,7 +415,7 @@ fn work(
     }
     let steps = project.steps_until(last);
     let language = project.language;
-    let draws_subtitles = project.adds.subtitles() && project.burn_subtitles;
+    let draws_subtitles = project.draws_subtitles();
     // More often than the screen can show would only slow it down.
     let sent = Cell::new(None);
     let latest = RefCell::new(Vec::new());

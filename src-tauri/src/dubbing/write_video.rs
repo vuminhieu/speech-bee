@@ -2,7 +2,7 @@
 
 use super::job::Job;
 use crate::ffmpeg::{Container, Ffmpeg, Video};
-use std::path::Path;
+use std::{ffi::OsString, path::Path};
 
 pub struct Parts<'a> {
     pub video: &'a Video,
@@ -49,6 +49,42 @@ fn copyable_subtitles(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) 
 /// Notices a video that could not be exported before hours of work go into it. `folder` is for a file that is removed again.
 pub fn check_copy(ffmpeg: &Ffmpeg, video: &Video, folder: &Path) -> Result<(), String> {
     copyable_subtitles(ffmpeg, video, folder, &Job::default()).map(|_| ())
+}
+
+/// Turns HDR colours into the ones every screen and website shows. White letters would otherwise be as bright as HDR
+/// allows, and the picture would lose the fine steps HDR needs: the encoder below only writes 8 bits.
+/// The last two options keep red from turning orange, which the ones ffmpeg chooses itself do.
+const TO_USUAL_COLOURS: &str =
+    "libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p:gamut_mode=relative:tonemapping=bt.2390";
+
+/// Options that encode the picture again, after `filters`.
+fn encode(video: &Video, filters: &[&str]) -> Vec<OsString> {
+    let filters: Vec<_> = video.is_hdr.then_some(TO_USUAL_COLOURS).into_iter().chain(filters.iter().copied()).collect();
+    let mut args = Vec::new();
+    if !filters.is_empty() {
+        args.extend(["-filter:v:0".into(), filters.join(",").into()]);
+    }
+    // Times as fine as in the original. Rounded to the frame rate, some frames would share one moment.
+    args.extend("-pix_fmt yuv420p -c:v h264_nvenc -preset p7 -cq 18 -b:v 0 -fps_mode passthrough -enc_time_base:v demux".split(' ').map(Into::into));
+    if video.is_hdr {
+        args.extend("-colorspace bt709 -color_primaries bt709 -color_trc bt709".split(' ').map(Into::into));
+    }
+    args
+}
+
+/// Notices that subtitles cannot be drawn on this computer before hours of work go into the video: encodes one frame.
+pub fn check_drawing(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) -> Result<(), String> {
+    let trial = folder.join(format!("trial-{}", uuid::Uuid::new_v4().simple()));
+    let mut args = vec!["-i".into(), video.path.clone().into()];
+    args.extend("-map 0:V:0 -frames:v 1".split(' ').map(Into::into));
+    args.extend(encode(video, &[]));
+    args.extend(["-f", video.container.format()].map(Into::into));
+    let drawn = ffmpeg.run(&args, 0.1, &trial, job, |_| {});
+    let _ = std::fs::remove_file(&trial);
+    job.check()?;
+    drawn.map_err(|e| {
+        format!("Máy này không in được phụ đề vào hình của video. Việc này cần card NVIDIA với trình điều khiển mới. Hãy cập nhật trình điều khiển, hoặc chọn phụ đề là “Lớp rời”. ({e})")
+    })
 }
 
 /// Replaces the sound with the Vietnamese one, which already has the original in it, and adds the Vietnamese subtitles
@@ -102,10 +138,7 @@ pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_sha
     if let Some(subtitles) = burn {
         // A bare name, read from the folder ffmpeg runs in: full paths would need three kinds of quoting here.
         let name = subtitles.file_name().unwrap_or_default().to_string_lossy();
-        // Times as fine as in the original. Rounded to the frame rate, some frames would share one moment.
-        let encode = "-pix_fmt yuv420p -c:v h264_nvenc -preset p7 -cq 18 -b:v 0 -fps_mode passthrough -enc_time_base:v demux";
-        args.extend(["-filter:v:0".into(), format!("subtitles={name}").into()]);
-        args.extend(encode.split(' ').map(Into::into));
+        args.extend(encode(video, &[&format!("subtitles={name}")]));
     }
     args.extend(["-f", video.container.format()].map(Into::into));
     ffmpeg.run_in(Some(folder), &args, video.seconds, out, job, on_share)

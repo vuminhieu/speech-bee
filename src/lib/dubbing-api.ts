@@ -96,6 +96,8 @@ export interface VideoLook {
   seconds: number;
   bytes: number;
   picture: string | null;
+  /** Colours for bright screens. They become the usual ones when subtitles are drawn into the picture. */
+  isHdr: boolean;
 }
 
 export interface DubbingSummary {

@@ -17,24 +17,28 @@ fn judge(card: Option<u64>, memory: Option<u64>) -> Option<String> {
     let mut found = Vec::new();
     if let Some(card) = card.filter(|&card| card < CARD_MEMORY) {
         found.push(match shown(card) {
-            0.0 => "không có card đồ họa rời".to_owned(),
-            size => format!("card đồ họa có {size} GB bộ nhớ"),
+            0.0 => "không có card đồ họa NVIDIA".to_owned(),
+            size => format!("card NVIDIA có {size} GB bộ nhớ"),
         });
     }
     if let Some(memory) = memory.filter(|&memory| memory < MEMORY) {
         found.push(format!("có {} GB RAM", shown(memory)));
     }
-    (!found.is_empty()).then(|| format!("Máy này {}. Lồng tiếng cần card 12 GB và 32 GB RAM, nên ở đây có thể rất chậm hoặc không chạy được.", found.join(", ")))
+    (!found.is_empty()).then(|| format!("Máy này {}. Lồng tiếng cần card NVIDIA 12 GB và 32 GB RAM, nên ở đây có thể rất chậm hoặc không chạy được.", found.join(", ")))
 }
 
-/// Memory of the best graphics card.
+/// NVIDIA's number among the makers of graphics cards.
+#[cfg(windows)]
+const NVIDIA: u32 = 0x10DE;
+
+/// Memory of the best card from NVIDIA. Those of others cannot draw subtitles into a picture here.
 #[cfg(windows)]
 fn card_memory() -> Option<u64> {
     use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
     // SAFETY: plain calls without pointers of ours.
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.ok()?;
     let cards = (0..).map_while(|i| unsafe { factory.EnumAdapters1(i) }.ok());
-    Some(cards.filter_map(|card| unsafe { card.GetDesc1() }.ok()).map(|about| about.DedicatedVideoMemory as u64).max().unwrap_or(0))
+    Some(cards.filter_map(|card| unsafe { card.GetDesc1() }.ok()).filter(|about| about.VendorId == NVIDIA).map(|about| about.DedicatedVideoMemory as u64).max().unwrap_or(0))
 }
 
 #[cfg(windows)]
@@ -70,8 +74,8 @@ mod tests {
     #[test]
     fn a_weak_computer_is_told_what_is_missing() {
         let text = judge(Some(128 << 20), Some(16 * GIB)).unwrap();
-        assert!(text.contains("không có card đồ họa rời, có 16 GB RAM"), "{text}");
-        assert!(judge(Some(8 * GIB), Some(64 * GIB)).unwrap().contains("card đồ họa có 8 GB"));
+        assert!(text.contains("không có card đồ họa NVIDIA, có 16 GB RAM"), "{text}");
+        assert!(judge(Some(8 * GIB), Some(64 * GIB)).unwrap().contains("card NVIDIA có 8 GB"));
     }
 
     #[test]

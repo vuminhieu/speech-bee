@@ -34,6 +34,15 @@ impl Setup {
         self.ask("ffprobe", "-show_entries stream=codec_type,codec_name:stream_disposition=default:stream_tags=language -of csv=p=0", file, "")
     }
 
+    /// Red, green and blue of a small area of a frame near the end.
+    fn colour(&self, file: &Path, area: &str) -> Vec<u8> {
+        let filter = format!("crop={area},scale=1:1:in_color_matrix=bt709:out_range=pc,format=rgb24");
+        let output = std::process::Command::new(self.tools.program("ffmpeg"))
+            .args(["-v", "error", "-ss", "2.5", "-i"]).arg(file).args(["-frames:v", "1", "-vf", &filter, "-f", "rawvideo", "-"]).output().unwrap();
+        assert_eq!(output.stdout.len(), 3, "{}", String::from_utf8_lossy(&output.stderr));
+        output.stdout
+    }
+
     fn assert_same_picture(&self, film: &Path, out: &Path) {
         assert_eq!(self.picture(out), self.picture(film), "{}", film.display());
         let (got, want) = (self.frames(out), self.frames(film));
@@ -424,4 +433,60 @@ fn drawing_subtitles_keeps_the_original_sound_in_time() {
         assert!((apart(&out) - apart(&film)).abs() < 0.03, "{} and {}", apart(&out), apart(&film));
         std::fs::remove_file(&out).unwrap();
     }
+}
+
+/// A light grey picture with a red field, as an HDR video would hold it.
+fn hdr(setup: &Setup, name: &str, transfer: &str) -> PathBuf {
+    let to_hdr = "zscale=tin=bt709:min=bt709:pin=bt709:rin=tv:t=linear:npl=203,format=gbrpf32le,zscale=t=TRANSFER:m=bt2020nc:p=bt2020:r=tv:npl=203,format=yuv420p10le";
+    let filter = format!("drawbox=x=0:y=0:w=320:h=180:color=0xC02020:t=fill,format=yuv420p,setparams=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv,{}", to_hdr.replace("TRANSFER", transfer));
+    let encode = format!("-c:v libx265 -preset ultrafast -x265-params log-level=error -color_primaries bt2020 -color_trc {transfer} -colorspace bt2020nc -c:a aac");
+    setup.make(name, &format!("-f lavfi -i color=0xC0C0C0:size=640x360:rate=25:duration=3 {SOUND} -vf {filter} {encode}"))
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+fn drawing_into_an_hdr_picture_gives_the_usual_colours() {
+    let setup = Setup::new();
+    let sound = setup.make("mix.wav", "-y -f lavfi -i sine=duration=3 -ac 2 -ar 44100");
+    let subtitles = setup.folder.join("s.srt");
+    std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào\n\n").unwrap();
+    // HLG looks a little different on every screen, so there is no exact colour to expect.
+    for (name, transfer, near) in [("pq.mp4", "smpte2084", 24), ("hlg.mkv", "arib-std-b67", 40)] {
+        let film = hdr(&setup, name, transfer);
+        let video = setup.tools.probe(&film).unwrap();
+        assert!(video.is_hdr, "{name}");
+        check_drawing(&setup.tools, &video, &setup.folder, &Job::default()).unwrap();
+        let write = |burn: bool| {
+            let out = setup.folder.join(format!("out-{burn}-{name}"));
+            write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+            out
+        };
+        // On a layer of their own they leave the HDR picture alone.
+        setup.assert_same_picture(&film, &write(false));
+        let out = write(true);
+        let kind = setup.ask("ffprobe", "-select_streams v:0 -show_entries stream=pix_fmt,color_space,color_transfer,color_primaries -of default=nw=1:nk=1", &out, "");
+        assert_eq!(kind.split_whitespace().collect::<Vec<_>>(), ["yuv420p", "bt709", "bt709", "bt709"], "{name}");
+        assert_eq!(setup.frames(&out).len(), 75);
+        // Red and grey as they were before they became HDR.
+        for (area, want) in [("8:8:100:60", [0xC0, 0x20, 0x20]), ("8:8:500:60", [0xC0, 0xC0, 0xC0])] {
+            let colour = setup.colour(&out, area);
+            assert!(colour.iter().zip(want).all(|(&got, want)| (i32::from(got) - want).abs() <= near), "{name}: {colour:?} instead of {want:?}");
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+fn a_picture_that_cannot_be_drawn_on_is_noticed_early() {
+    let setup = Setup::new();
+    let look = |name: &str, size: &str| {
+        let film = setup.make(name, &format!("-f lavfi -i testsrc2=size={size}:rate=25:duration=1 {SOUND} {ENCODE}"));
+        let video = setup.tools.probe(&film).unwrap();
+        check_drawing(&setup.tools, &video, &setup.folder, &Job::default())
+    };
+    look("a.mp4", "640x360").unwrap();
+    // Smaller than what the encoder of the card takes: stands in for a computer without one.
+    let error = look("b.mp4", "64x64").unwrap_err();
+    assert!(error.contains("card NVIDIA") && error.contains("Lớp rời"), "{error}");
+    assert_eq!(setup.files(), ["a.mp4", "b.mp4"]);
 }

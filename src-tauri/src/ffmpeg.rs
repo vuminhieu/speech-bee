@@ -68,6 +68,8 @@ pub struct Video {
     /// All of them, in order.
     pub sounds: Vec<Sound>,
     pub container: Container,
+    /// Its colours are for bright screens (HDR10 or HLG), and look faded where nobody converts them.
+    pub is_hdr: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -99,6 +101,7 @@ struct Probed {
 struct ProbedStream {
     codec_type: Option<String>,
     channels: Option<u32>,
+    color_transfer: Option<String>,
     disposition: Disposition,
     #[serde(default)]
     tags: StreamTags,
@@ -145,7 +148,7 @@ impl Ffmpeg {
         let mut command = Command::new(self.program("ffprobe"));
         command
             .args(["-v", "error", "-of", "json", "-show_entries"])
-            .arg("format=format_name,start_time,duration:format_tags=major_brand:stream=codec_type,channels:stream_disposition=attached_pic:stream_tags=language")
+            .arg("format=format_name,start_time,duration:format_tags=major_brand:stream=codec_type,channels,color_transfer:stream_disposition=attached_pic:stream_tags=language")
             .arg(path)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -155,13 +158,9 @@ impl Ffmpeg {
         child.stdout.take().expect("stdout is piped").read_to_end(&mut found).map_err(cannot_run)?;
         let probed: Probed = serde_json::from_slice(&found).map_err(|_| "Không đọc được video này. Tệp có thể bị hỏng.")?;
 
-        let streams = |kind: &str| {
-            let wanted = |s: &&ProbedStream| s.codec_type.as_deref() == Some(kind) && s.disposition.attached_pic == 0;
-            probed.streams.iter().filter(wanted).count()
-        };
-        if streams("video") == 0 {
-            return Err("Tệp này không có hình.".into());
-        }
+        let is_film = |s: &&ProbedStream| s.codec_type.as_deref() == Some("video") && s.disposition.attached_pic == 0;
+        let film = probed.streams.iter().find(is_film).ok_or("Tệp này không có hình.")?;
+        let is_hdr = matches!(film.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"));
         let sounds: Vec<_> = probed.streams.iter().filter(|s| s.codec_type.as_deref() == Some("audio")).collect();
         if sounds.is_empty() {
             return Err("Video này không có tiếng.".into());
@@ -170,7 +169,7 @@ impl Ffmpeg {
         let seconds = probed.format.duration.and_then(|d| d.parse().ok()).ok_or("Không đọc được thời lượng của video này.")?;
         let start = probed.format.start_time.and_then(|s| s.parse().ok()).unwrap_or(0.0);
         let sounds = sounds.iter().map(|s| Sound { language: s.tags.language.clone(), is_mono: s.channels == Some(1) }).collect();
-        let video = Video { path: path.to_path_buf(), start, seconds, speech_track: 0, is_mono: false, sounds, container };
+        let video = Video { path: path.to_path_buf(), start, seconds, speech_track: 0, is_mono: false, sounds, container, is_hdr };
         Ok(video.with_speech_in(&["eng", "en"], &[]))
     }
 
