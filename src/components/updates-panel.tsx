@@ -2,17 +2,8 @@ import { CheckCircleIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useState } from "react";
 import { StudioProgress } from "@/components/motion-primitives";
+import { RestartDialog } from "@/components/restart-dialog";
 import { TaskError } from "@/components/task-error";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -48,7 +39,7 @@ export function UpdatesPanel({ updates, autoCheck, onAutoCheck }: Props) {
             </Button>
             <Label className="flex items-center gap-2.5">
               <Checkbox checked={autoCheck} onCheckedChange={(on) => onAutoCheck(on === true)} />
-              Tự kiểm tra mỗi ngày
+              Tự kiểm tra khi mở ứng dụng
             </Label>
           </div>
 
@@ -115,20 +106,7 @@ export function UpdatesPanel({ updates, autoCheck, onAutoCheck }: Props) {
         Khi kiểm tra và tải, ứng dụng kết nối tới GitHub và Hugging Face. Văn bản, âm thanh và giọng của bạn không được gửi đi.
       </p>
 
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Khởi động lại để cập nhật?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Việc đang chạy sẽ dừng lại. Bản đọc và lời chép đã lưu, văn bản đang nhập và giọng của bạn vẫn còn.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Để sau</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void updates.restart()}>Khởi động lại</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <RestartDialog open={confirming} onOpenChange={setConfirming} onRestart={() => void updates.restart()} />
     </div>
   );
 }

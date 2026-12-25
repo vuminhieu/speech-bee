@@ -103,7 +103,7 @@ Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 ### Cập nhật
 
 - Phần **Cập nhật** trong **Cài đặt** cho biết phiên bản của ứng dụng, bộ đọc và từng mô hình.
-- Tự kiểm tra bản mới mỗi ngày một lần, có thể tắt. Chỉ tải và cài khi bạn bấm đồng ý.
+- Tự kiểm tra bản mới mỗi lần mở ứng dụng (có thể tắt) và báo ở góc dưới trái. Muốn kiểm tra ngay thì bấm **Kiểm tra cập nhật** ở thanh bên. Chỉ tải và cài khi bạn bấm đồng ý.
 - Chỉ tải phần thay đổi. Bộ đọc mới không chạy được thì bản cũ được trả lại.
 - Giọng đã tạo và văn bản đang nhập được giữ nguyên.
 
