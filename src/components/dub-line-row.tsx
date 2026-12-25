@@ -1,6 +1,7 @@
-import { ArrowCounterClockwiseIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, SubtitlesSlashIcon, UserSoundIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, PlayIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, SubtitlesSlashIcon, UserSoundIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { memo } from "react";
+import { DubLineField } from "@/components/dub-line-field";
 import { Button } from "@/components/ui/button";
 import { useSavedText } from "@/hooks/use-saved-text";
 import { isShortened, lineProblem, readText, timeOf } from "@/lib/dub-lines";
@@ -26,9 +27,6 @@ interface Props {
   onPreview: (index: number, text: string) => void;
 }
 
-const BOX =
-  "focus-visible:border-ring focus-visible:ring-ring/50 hover:border-border -ml-2 block field-sizing-content w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-0.5 outline-none focus-visible:ring-3";
-
 /** One sentence. Only visible rows are drawn, because a film has more than a thousand. */
 export const DubLineRow = memo(function DubLineRow({ index, line, language, current, reviewing, readAloud, tooLong, preview, onSeek, onChange, onPreview }: Props) {
   const vietnamese = useSavedText(readText(line), (vi) => onChange({ index, vi }));
@@ -39,48 +37,79 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
   const SkipIcon = readAloud ? UserSoundIcon : SubtitlesSlashIcon;
   const number = index + 1;
 
+  const preserved = readAloud ? "giữ tiếng gốc" : "không có phụ đề";
+
   return (
     <li
       id={`dub-line-${index}`}
-      className={cn("group flex gap-3 rounded-lg px-2 py-2 [contain-intrinsic-size:auto_5rem] [content-visibility:auto]", current ? "bg-accent/50" : "hover:bg-muted/50")}
+      className={cn(
+        "flex gap-2.5 rounded-xl px-2 py-2.5 [contain-intrinsic-size:auto_6rem] [content-visibility:auto]",
+        current ? "bg-accent/50" : "hover:bg-muted/50 focus-within:bg-muted/50",
+      )}
     >
-      <button
-        type="button"
-        aria-label={`Xem video từ câu ${number}, ${clock(line.start)}`}
-        title="Xem đoạn này"
-        onClick={() => onSeek(Math.min(line.start, timeOf(line).from))}
-        className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 h-5 w-12 shrink-0 rounded-md text-right text-[0.8125rem] tabular-nums outline-none focus-visible:ring-3"
-      >
-        {clock(line.start)}
-      </button>
+      <div className="w-15 shrink-0">
+        <button
+          type="button"
+          aria-label={`Xem video từ câu ${number}, ${clock(line.start)}`}
+          title="Xem đoạn này"
+          onClick={() => onSeek(Math.min(line.start, timeOf(line).from))}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 flex h-5 w-full items-center gap-1 rounded-md pl-1.5 text-[0.8125rem] tabular-nums outline-none focus-visible:ring-3"
+        >
+          <PlayIcon weight="fill" className="size-2.5 shrink-0" /> {clock(line.start)}
+        </button>
+        {/* Always there: nobody looks for buttons that only appear under the mouse. */}
+        <div className="text-muted-foreground mt-1 flex">
+          <Button
+            hidden={!readAloud}
+            variant="ghost"
+            size="icon-sm"
+            title="Nghe câu này"
+            aria-label={preview === "playing" ? `Dừng câu ${number}` : `Nghe câu ${number}`}
+            disabled={preview === "loading" || !text.trim()}
+            onClick={() => onPreview(index, text)}
+          >
+            {preview === "loading" ? <SpinnerIcon className="animate-spin" /> : preview === "playing" ? <StopIcon weight="fill" /> : <SpeakerHighIcon />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title={
+              readAloud
+                ? line.skip ? "Đang giữ tiếng gốc. Bấm để đọc tiếng Việt" : "Giữ tiếng gốc ở câu này"
+                : line.skip ? "Đang không có phụ đề. Bấm để hiện lại" : "Bỏ phụ đề ở câu này"
+            }
+            aria-label={`${readAloud ? "Giữ tiếng gốc" : "Bỏ phụ đề"} câu ${number}`}
+            aria-pressed={line.skip}
+            // Before the approval, a line without a translation can still get one.
+            disabled={!line.vi && (!reviewing || line.edited)}
+            onClick={() => void onChange({ index, skip: !line.skip })}
+            className={cn(line.skip && "bg-accent text-accent-foreground")}
+          >
+            <SkipIcon weight={line.skip ? "fill" : "regular"} />
+          </Button>
+        </div>
+      </div>
       <div className="min-w-0 flex-1">
         {reviewing ? (
-          <textarea
-            aria-label={`Lời gốc câu ${number}`}
-            lang={lang}
-            rows={1}
-            value={original.text}
-            onChange={(e) => original.setText(e.target.value)}
-            onBlur={() => void original.save()}
-            className={cn(BOX, "text-muted-foreground text-[0.8125rem]")}
-          />
+          <DubLineField label={`Lời gốc câu ${number}`} field={original} lang={lang} quiet className="mb-1.5" />
         ) : (
-          <p lang={lang} className="selectable text-muted-foreground text-[0.8125rem] [overflow-wrap:anywhere]">{line.en}</p>
+          <p lang={lang} className="selectable text-muted-foreground mb-1 px-2.5 text-[0.8125rem] [overflow-wrap:anywhere]">
+            {line.en}
+          </p>
         )}
-        <textarea
-          aria-label={`Lời Việt câu ${number}`}
-          rows={1}
-          value={text}
-          onChange={(e) => vietnamese.setText(e.target.value)}
-          onBlur={() => void vietnamese.save()}
-          className={cn(BOX, "text-base", line.skip && "line-through opacity-50")}
+        <DubLineField
+          label={`Lời Việt câu ${number}`}
+          field={vietnamese}
+          edited={line.edited}
+          placeholder={line.edited || !reviewing ? `Để trống: ${preserved}` : "Tự viết câu tiếng Việt ở đây"}
+          className={cn(line.skip && "line-through opacity-60")}
         />
-        {problem && <p className="text-destructive text-[0.8125rem]">{problem}</p>}
+        {problem && <p className="text-destructive mt-1 px-2.5 text-[0.8125rem]">{problem}</p>}
         {tooLong && (
-          <p className="text-shortened text-[0.8125rem]">{line.edited ? "Có thể quá dài, sẽ phải đọc nhanh" : "Có thể quá dài, ứng dụng có thể rút gọn khi đọc"}</p>
+          <p className="text-shortened mt-1 px-2.5 text-[0.8125rem]">{line.edited ? "Có thể quá dài, sẽ phải đọc nhanh" : "Có thể quá dài, ứng dụng có thể rút gọn khi đọc"}</p>
         )}
         {isShortened(line) && (
-          <details className="text-[0.8125rem]">
+          <details className="mt-1 px-2.5 text-[0.8125rem]">
             <summary className="text-shortened focus-visible:ring-ring/50 w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-3">Đã rút gọn cho kịp hình</summary>
             <p className="text-muted-foreground flex items-start gap-2 pt-1">
               <span className="selectable min-w-0">{line.vi}</span>
@@ -90,41 +119,6 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
             </p>
           </details>
         )}
-      </div>
-      <div
-        className={cn(
-          "flex shrink-0 gap-0.5 group-focus-within:opacity-100 group-hover:opacity-100",
-          !current && !line.skip && preview === null && "opacity-0",
-        )}
-      >
-        <Button
-          hidden={!readAloud}
-          variant="ghost"
-          size="icon-sm"
-          title="Nghe câu này"
-          aria-label={preview === "playing" ? `Dừng câu ${number}` : `Nghe câu ${number}`}
-          disabled={preview === "loading" || !text.trim()}
-          onClick={() => onPreview(index, text)}
-        >
-          {preview === "loading" ? <SpinnerIcon className="animate-spin" /> : preview === "playing" ? <StopIcon weight="fill" /> : <SpeakerHighIcon />}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          title={
-            readAloud
-              ? line.skip ? "Đang giữ tiếng gốc. Bấm để đọc tiếng Việt" : "Giữ tiếng gốc ở câu này"
-              : line.skip ? "Đang không có phụ đề. Bấm để hiện lại" : "Bỏ phụ đề ở câu này"
-          }
-          aria-label={`${readAloud ? "Giữ tiếng gốc" : "Bỏ phụ đề"} câu ${number}`}
-          aria-pressed={line.skip}
-          // Before the approval, a line without a translation can still get one.
-          disabled={!line.vi && (!reviewing || line.edited)}
-          onClick={() => void onChange({ index, skip: !line.skip })}
-          className={cn(line.skip && "bg-accent text-accent-foreground")}
-        >
-          <SkipIcon weight={line.skip ? "fill" : "regular"} />
-        </Button>
       </div>
     </li>
   );

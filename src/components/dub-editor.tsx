@@ -1,4 +1,4 @@
-import { ArrowsClockwiseIcon, CheckCircleIcon, ExportIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, WaveformIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CheckCircleIcon, ExportIcon, FolderOpenIcon, MagnifyingGlassIcon, PencilSimpleIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, WaveformIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -123,8 +123,9 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
         createPortal(
           <>
             {isThere && (
-              <Button variant="outline" size="lg" onClick={() => void show()}>
-                <FolderOpenIcon /> Mở thư mục
+              <Button variant="outline" size="lg" aria-label="Mở thư mục" title="Mở thư mục" onClick={() => void show()}>
+                {/* The title of the video needs the room more. */}
+                <FolderOpenIcon /> <span className="max-[80rem]:hidden">Mở thư mục</span>
               </Button>
             )}
             <Button variant="outline" size="lg" onClick={openSettings}>
@@ -168,7 +169,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
         size={LINES}
         side={
             <div className="flex min-h-0 flex-1 flex-col pr-4 pl-4">
-              <div className="flex flex-wrap items-center gap-1.5 pb-3">
+              <div className="flex flex-wrap items-center gap-1.5">
                 {filters.map(({ id, name }) => (
                   <button
                     key={id}
@@ -186,7 +187,13 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
                     {name} {counts[id].toLocaleString("vi-VN")}
                   </button>
                 ))}
-                <Button variant="ghost" size="sm" className="ml-auto" aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
+              </div>
+              <div className="flex items-center gap-2 pt-1.5 pb-2">
+                <p className="text-muted-foreground flex min-w-0 items-start gap-1.5 text-[0.8125rem] leading-snug text-balance">
+                  <PencilSimpleIcon className="mt-0.5 size-3.5 shrink-0" />
+                  <span title="Shift+Enter: xuống dòng. Esc: bỏ chữ vừa gõ.">Bấm ô chữ để sửa, Enter sang câu sau</span>
+                </p>
+                <Button variant="ghost" size="sm" className="ml-auto shrink-0" aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
                   <MagnifyingGlassIcon /> Tìm và thay
                 </Button>
               </div>
