@@ -152,6 +152,9 @@ pub struct Line {
     pub edited: bool,
     /// Leaves the original sound as it is here.
     pub skip: bool,
+    /// Id of the voice that reads it, when it is not the one of the video.
+    #[serde(default)]
+    pub voice: Option<String>,
     /// Where the reading ended up; `None` until the line is read.
     #[serde(default)]
     pub placed: Option<Placed>,
@@ -159,7 +162,7 @@ pub struct Line {
 
 impl Line {
     pub fn new(start: f64, end: f64, en: String) -> Self {
-        Self { start, end, en, recognised: None, en_edited: false, vi: String::new(), spoken: None, edited: false, skip: false, placed: None }
+        Self { start, end, en, recognised: None, en_edited: false, vi: String::new(), spoken: None, edited: false, skip: false, voice: None, placed: None }
     }
 
     /// Still has to be translated. Lines the user emptied and those that could not be translated do not.
@@ -337,9 +340,13 @@ impl Project {
         self.adds.subtitles() && self.burn_subtitles
     }
 
-    /// A video was made of what is approved, or of what was approved before some changes.
+    pub fn voice_of<'a>(&'a self, line: &'a Line) -> &'a str {
+        line.voice.as_deref().unwrap_or(&self.voice)
+    }
+
+    /// A video was made of it, maybe before some changes. From then on only the user decides what is made anew.
     pub fn has_video(&self) -> bool {
-        self.approved && !self.exports.is_empty()
+        !self.exports.is_empty()
     }
 
     pub fn is_finished(&self, step: Step) -> bool {
@@ -394,7 +401,12 @@ impl Project {
     pub fn take_names(&mut self, names: &[Name], notes: &str) -> bool {
         let own = self.names.iter().filter(|own| !names.iter().any(|name| name.name.trim() == own.name.trim())).cloned();
         let names: Vec<_> = names.iter().cloned().chain(own).collect();
-        let notes = if notes.trim().is_empty() { self.notes.clone() } else { notes.to_owned() };
+        // Both may matter: what is said about this episode alone was written by the user too.
+        let notes = match (self.notes.trim(), notes.trim()) {
+            (own, new) if own.contains(new) => self.notes.clone(),
+            ("", new) => new.to_owned(),
+            (own, new) => format!("{new}\n{own}"),
+        };
         if names == self.names && notes == self.notes {
             return false;
         }

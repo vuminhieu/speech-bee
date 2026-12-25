@@ -3,7 +3,7 @@
 use super::{
     fit::{words_that_fit, Slot, COMFORTABLE},
     job::Job,
-    project::{Project, Step},
+    project::{Line, Project, Step},
     translate::Translator,
     translate_prompt as prompt,
 };
@@ -36,7 +36,7 @@ const REWRITE_TOKENS: u32 = 160;
 
 pub trait Reader {
     /// Returns a WAV file.
-    async fn read(&self, text: &str) -> Result<Vec<u8>, String>;
+    async fn read(&self, text: &str, voice: &str) -> Result<Vec<u8>, String>;
     /// Writes a faster copy of a WAV file with the same pitch.
     fn speed_up(&self, from: &Path, to: &Path, speed: f64) -> Result<(), String>;
 }
@@ -140,7 +140,8 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
     async fn wording(&self, project: &Project, i: usize, slot: &Slot, background: &str) -> Result<(String, Reading), String> {
         let line = &project.lines[i];
         let mut text = line.spoken.as_ref().unwrap_or(&line.vi).clone();
-        let mut reading = self.reading(&project.voice, &text).await?;
+        let voice = project.voice_of(line);
+        let mut reading = self.reading(voice, &text).await?;
         // Settled in an earlier run, or worded by the user.
         if line.spoken.is_some() || line.edited {
             return Ok((text, reading));
@@ -154,7 +155,7 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
             let answer = self.twice(|| self.translator.ask(&question, REWRITE_TOKENS)).await?;
             let Some(shorter) = prompt::read_shorter(&answer, line, &text) else { continue };
             // The longer reading is still there when this one fails.
-            let Ok(other) = self.reading(&project.voice, &shorter).await else {
+            let Ok(other) = self.reading(voice, &shorter).await else {
                 self.job.check()?;
                 continue;
             };
@@ -171,7 +172,7 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
         if let Some(reading) = Reading::open(path.clone()) {
             return Ok(reading);
         }
-        let wav = self.twice(|| self.reader.read(&text)).await?;
+        let wav = self.twice(|| self.reader.read(&text, voice)).await?;
         let samples = without_silence(&decode(&wav)?).ok_or("bộ đọc trả về âm thanh trống.")?;
         // Written under another name first: a file that was cut off must not be taken for a reading.
         let part = path.with_extension("part");
@@ -218,15 +219,15 @@ fn reading_name(file: &Path) -> Cow<'_, str> {
 pub fn reads_other_words(folder: &Path, project: &Project, words: &Words) -> bool {
     let used = fs::read_to_string(folder.join(VOICE_READINGS)).ok();
     let used: Option<HashSet<&str>> = used.as_deref().map(|names| names.lines().collect());
-    let is_old = |text: &String| {
-        let file = reading_file(folder, &project.voice, &words.spoken_form(text));
+    let is_old = |(line, text): (&Line, &String)| {
+        let file = reading_file(folder, project.voice_of(line), &words.spoken_form(text));
         match &used {
             Some(used) => !used.contains(&*reading_name(&file)),
             // Made before the app remembered it: then there is only the reading that was used.
             None => !file.is_file(),
         }
     };
-    let read = project.lines.iter().filter(|line| line.placed.is_some()).filter_map(|line| line.spoken.as_ref());
+    let read = project.lines.iter().filter(|line| line.placed.is_some()).filter_map(|line| Some((line, line.spoken.as_ref()?)));
     project.is_finished(Step::Read) && read.into_iter().any(is_old)
 }
 

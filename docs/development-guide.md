@@ -143,6 +143,7 @@ src-tauri/src/          Phần Rust
   - In phụ đề cần NVENC. `check_drawing` nén thử một khung khi tạo bản lồng tiếng và trước mỗi lần chạy, để máy không nén được bị báo sớm.
   - **Kiểu phụ đề** (`look.rs`, `src/lib/dub-look.ts`): cỡ và độ cao tính theo 1/288 chiều cao hình, như ffmpeg làm với SRT. Kiểu mặc định phải cho đúng bộ lọc cũ. `draw_sample` dùng chung bộ lọc với bước ghi video, nên hình xem trước luôn đúng.
   - **Tệp phụ đề có sẵn** (`subtitle_file.rs`): tệp tiếng Việt cho những câu có `en` rỗng. Câu như vậy không bao giờ được dịch lại.
+  - **Tách, gộp, dời câu** (`line_edit.rs`) đổi số thứ tự của mọi câu sau nó, nên giao diện bỏ các câu đang đánh dấu. Giọng riêng nằm ở `Line::voice`; luôn hỏi `Project::voice_of`, đừng dùng thẳng `project.voice`.
   - Video HDR (`smpte2084`, `arib-std-b67`) được `libplacebo` đổi về BT.709 trước khi in phụ đề. Đừng bỏ `gamut_mode` và `tonemapping`: để mặc định thì màu đỏ ngả cam. Chưa thử Dolby Vision.
   - Câu không vừa giờ được đọc sớm tối đa 0,3 giây khi trước nó không có ai nói, viết gọn lại (trừ câu từ 5 chữ trở xuống), tăng tốc tối đa 1,35 lần, rồi lấn sang khoảng lặng. Không bao giờ làm chậm hình.
   - Bản đọc được giữ theo nội dung câu nên sửa một câu chỉ đọc lại câu đó. Đổi thông số giọng trong `read_steadily` thì tăng `READING_VERSION`.

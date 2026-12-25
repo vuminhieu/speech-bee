@@ -196,8 +196,7 @@ impl Studio {
                 Step::Translate => block_on(translate(project, &self.translator, job, save, on_share))?,
                 Step::Read => {
                     let video = self.video(project)?;
-                    let voice = project.voice.clone();
-                    let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, voice: &voice, job };
+                    let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, job };
                     let folder = self.projects.join(&project.id);
                     let translator = Remembered::new(&self.translator, &folder);
                     let reading = ReadLines { reader: &reader, translator: &translator, words, folder: &folder, job };
@@ -233,8 +232,7 @@ impl Studio {
         self.check_space(&project, Step::Mix)?;
         let video = self.video(&project)?;
         let folder = self.projects.join(&project.id);
-        let voice = project.voice.clone();
-        let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, voice: &voice, job };
+        let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, job };
         let translator = Remembered::new(&self.translator, &folder);
         let reading = ReadLines { reader: &reader, translator: &translator, words, folder: &folder, job };
         let lines = project.lines.len();
@@ -481,17 +479,16 @@ fn size_of_files(folder: &Path) -> u64 {
     files.filter_map(|entry| entry.metadata().ok()).filter(|file| file.is_file()).map(|file| file.len()).sum()
 }
 
-/// The app's own speech engine, with the voice of one project.
+/// The app's own speech engine.
 struct StudioReader<'a> {
     tts: &'a TtsEngine,
     ffmpeg: &'a Ffmpeg,
-    voice: &'a str,
     job: &'a Job,
 }
 
 impl Reader for StudioReader<'_> {
-    async fn read(&self, text: &str) -> Result<Vec<u8>, String> {
-        self.tts.read_steadily(text, self.voice).await
+    async fn read(&self, text: &str, voice: &str) -> Result<Vec<u8>, String> {
+        self.tts.read_steadily(text, voice).await
     }
 
     fn speed_up(&self, from: &Path, to: &Path, speed: f64) -> Result<(), String> {

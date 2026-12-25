@@ -5,10 +5,11 @@ use super::{
     exports::{to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
     library::{Library, Summary},
+    line_edit::LineEdit,
     look::Look,
     queue_commands::leave_queue,
     queue_worker::Queue,
-    run::{call_the_user, work, DubbingProgress, Run},
+    run::{call_the_user, rest_later, work, DubbingProgress, Run},
     project::{Adds, Language, Project, Step},
     read_lines::reads_other_words,
     remake::{is_same_kind, last_video, new_place, same_place},
@@ -29,7 +30,7 @@ use std::{
     fs,
     path::PathBuf,
     sync::Arc,
-    time::{Duration, SystemTime},
+    time::SystemTime,
 };
 use tauri::{
     async_runtime::block_on,
@@ -195,6 +196,12 @@ pub async fn change_dubbing_lines(app: AppHandle, id: String, changes: Vec<LineC
     blocking(move || app.state::<Library>().change(&id, |p| p.change_lines(changes)).map(|project| shown(&app, project))).await
 }
 
+/// Cuts, joins or moves lines. All lines after it get other numbers.
+#[tauri::command]
+pub async fn edit_dubbing_line(app: AppHandle, id: String, edit: LineEdit) -> Result<Dubbing, String> {
+    blocking(move || app.state::<Library>().change(&id, |p| p.edit_line(edit)).map(|project| shown(&app, project))).await
+}
+
 #[tauri::command]
 pub async fn change_dubbing_settings(app: AppHandle, id: String, settings: Settings, translate_again: bool) -> Result<Dubbing, String> {
     let change = move |p: &mut Project| {
@@ -329,8 +336,6 @@ pub struct ReadAhead {
 /// starts over and finds what it read before. Returns whether it came to the end.
 #[tauri::command]
 pub async fn read_dubbing_ahead(app: AppHandle, id: String, on_progress: Channel<ReadAhead>) -> Result<bool, String> {
-    /// After this many seconds nobody is likely to need the translator again.
-    const REST_AFTER: Duration = Duration::from_secs(10);
     blocking(move || {
         let library = app.state::<Library>();
         // Let go of in the opposite order: who waits for the place may replace the engine right after.
@@ -344,11 +349,7 @@ pub async fn read_dubbing_ahead(app: AppHandle, id: String, on_progress: Channel
             let _ = on_progress.send(ReadAhead { done, total });
         });
         if running.job.is_cancelled() {
-            let app = app.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(REST_AFTER);
-                app.state::<Library>().while_idle(|| app.state::<Studio>().rest());
-            });
+            rest_later(&app);
             return Ok(false);
         }
         read.map(|()| true)
@@ -458,7 +459,10 @@ fn work_and_show(app: &AppHandle, run: Run, on_progress: &Channel<DubbingProgres
     let report = |progress| {
         let _ = on_progress.send(progress);
     };
-    let Some(project) = work(app, &run, report, prepare)? else { return Ok(None) };
+    let worked = work(app, &run, report, prepare);
+    // It may be one of the queue, which can go on with it now.
+    app.state::<Queue>().look();
+    let Some(project) = worked? else { return Ok(None) };
     if project.waits_for_review() {
         call_the_user(app);
     }

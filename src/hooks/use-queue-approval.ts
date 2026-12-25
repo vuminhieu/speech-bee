@@ -2,7 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { DubbingState } from "@/hooks/use-dubbing";
 import { nextToReview } from "@/lib/dub-queue";
-import { countWithoutNames, type DubQueue, shareNames, startDubbingQueue } from "@/lib/dub-queue-api";
+import { countWithoutNames, dubbingQueue, type DubQueue, shareNames, startDubbingQueue } from "@/lib/dub-queue-api";
 import { approveDubbing } from "@/lib/dubbing-api";
 import { errorMessage } from "@/lib/format";
 
@@ -17,13 +17,18 @@ export function useQueueApproval(dubbing: DubbingState, queue: DubQueue) {
     try {
       if (share) await shareNames(id);
       await approveDubbing(id);
-      await startDubbingQueue();
-      const next = nextToReview(queue, id);
+      // Names that were shared may have sent others back to the translation.
+      const now = await dubbingQueue().catch(() => queue);
+      const next = nextToReview(now, id);
       await dubbing.close();
-      toast.success(`Đã duyệt “${title}”. Hàng đợi sẽ làm nốt video này.`, {
-        duration: 12_000,
-        action: next ? { label: `Mở ${next.title}`, onClick: () => void dubbing.open(next.id) } : undefined,
-      });
+      // A queue the user stopped only goes on when they say so: it would take the graphics card for all the others too.
+      if (!now.active)
+        toast.success(`Đã duyệt “${title}”. Hàng đợi đang dừng.`, { duration: 12_000, action: { label: "Chạy tiếp", onClick: () => void startDubbingQueue() } });
+      else
+        toast.success(`Đã duyệt “${title}”. Hàng đợi sẽ làm nốt video này.`, {
+          duration: 12_000,
+          action: next ? { label: `Mở ${next.title}`, onClick: () => void dubbing.open(next.id) } : undefined,
+        });
     } catch (e) {
       toast.error(errorMessage(e));
     } finally {
@@ -37,7 +42,7 @@ export function useQueueApproval(dubbing: DubbingState, queue: DubQueue) {
     approve: async (id: string, title: string) => {
       if (busy) return;
       // What is still being typed belongs to it.
-      await dubbing.settled();
+      if (!(await dubbing.allSaved())) return;
       const count = await countWithoutNames(id).catch(() => 0);
       if (count > 0) setAsked({ id, title, count });
       else await finish(id, title, false);

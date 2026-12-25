@@ -29,7 +29,7 @@ export function linesFor(adds: VideoAdds, lines: DubLine[], videoSeconds: number
 export const readText = (line: DubLine) => line.spoken ?? line.vi;
 
 /** Same rule as `Line::needs_translation` in `src-tauri/src/dubbing/project.rs`. */
-export const needsTranslation = (line: DubLine) => !line.vi && !line.skip && !line.edited;
+export const needsTranslation = (line: DubLine) => !line.vi && !line.skip && !line.edited && line.en !== "";
 
 /** Guesses, before a line is read, whether it takes longer to say than there is time until the next one. */
 export function mayBeTooLong(line: DubLine, next: DubLine | undefined): boolean {

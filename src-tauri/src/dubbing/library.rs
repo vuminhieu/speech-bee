@@ -180,11 +180,13 @@ impl Library {
         drop(self.without_ahead(None));
     }
 
-    /// Does this while nothing runs and nothing can start, or not at all.
-    pub fn while_idle(&self, act: impl FnOnce()) {
-        if let Ok(_place) = self.put(self.slot(), "", By::Ahead, &Arc::default()) {
+    /// Does this while nothing runs and nothing can start, or not at all. Returns whether it did.
+    pub fn while_idle(&self, act: impl FnOnce()) -> bool {
+        let place = self.put(self.slot(), "", By::Ahead, &Arc::default());
+        if place.is_ok() {
             act();
         }
+        place.is_ok()
     }
 
     /// The place, after reading ahead was stopped: that of the dubbing `of`, or any. Usually takes less than a second.
@@ -478,7 +480,7 @@ mod tests {
         let temp = TempLibrary::new();
         let [busy, edited, deleted] = ["a.mp4", "b.mp4", "c.mp4"].map(|video| temp.add(video.into()));
         let running = temp.begin(&busy).unwrap();
-        let change = || LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None };
+        let change = || LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None, voice: None };
         temp.0.change(&edited, |p| p.change_lines(vec![change()])).unwrap();
         assert_eq!(Project::open(&temp.0.projects, &edited).unwrap().lines[0].vi, "sửa");
         temp.0.delete(&deleted).unwrap();
@@ -520,7 +522,7 @@ mod tests {
             read_ahead(scope, &temp.0, &id, &stopped);
             assert!(!temp.0.is_running());
             // The user types, and works with another dubbing.
-            temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None }])).unwrap();
+            temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None, voice: None }])).unwrap();
             temp.0.change_files(&other, |_| Ok(())).unwrap();
             temp.0.while_idle(|| panic!("it is not idle"));
             assert_eq!(count(), 0);
@@ -602,7 +604,7 @@ mod tests {
     fn edits_survive_a_restart() {
         let temp = TempLibrary::new();
         let id = temp.add("film.mp4".into());
-        temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None }])).unwrap();
+        temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None, voice: None }])).unwrap();
         let reopened = Project::open(&Library::new(temp.0.projects.clone()).projects, &id).unwrap();
         assert_eq!((reopened.lines[0].vi.as_str(), reopened.lines[0].edited), ("sửa", true));
     }
@@ -623,7 +625,7 @@ mod tests {
         // Refused, and nothing on the drive changed.
         assert!(temp.0.change(&id, Project::approve).is_err());
         assert_eq!(Project::open(&temp.0.projects, &id).unwrap(), waiting);
-        temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 1, vi: Some("hai".into()), skip: None, en: None }])).unwrap();
+        temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 1, vi: Some("hai".into()), skip: None, en: None, voice: None }])).unwrap();
         temp.0.change(&id, Project::approve).unwrap();
         assert!(!temp.0.list()[0].waits_for_review && Project::open(&temp.0.projects, &id).unwrap().approved);
     }

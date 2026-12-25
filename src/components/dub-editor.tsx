@@ -1,15 +1,17 @@
-import { ArrowsClockwiseIcon, CheckCircleIcon, ExportIcon, FolderOpenIcon, MagnifyingGlassIcon, PencilSimpleIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, WaveformIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CheckCircleIcon, ExportIcon, FolderOpenIcon, MagnifyingGlassIcon, PencilSimpleIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, UsersIcon, WaveformIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { DubExport } from "@/components/dub-export";
 import { DubLanguageSwitch } from "@/components/dub-language-switch";
+import { DubLineTools } from "@/components/dub-line-tools";
 import { DubLineRow } from "@/components/dub-line-row";
 import { DubPlayer, type PlayerHandle } from "@/components/dub-player";
 import { DubRemake } from "@/components/dub-remake";
 import { DubReplace } from "@/components/dub-replace";
 import { DubSettings } from "@/components/dub-settings";
+import { DubVoiceSelect } from "@/components/dub-voice-select";
 import { SplitView } from "@/components/split-view";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
@@ -18,9 +20,10 @@ import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import { useClipPreview } from "@/hooks/use-clip-preview";
 import type { Voice } from "@/lib/api";
 import { hasVoice } from "@/lib/dub-result";
+import { between } from "@/lib/dub-line-edit";
 import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
 import { aheadText, canRemake, soundNotice } from "@/lib/dub-state";
-import { type Dubbing, type DubbingSettings, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo } from "@/lib/dubbing-api";
+import { type Dubbing, type DubbingSettings, type DubLine, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
 
@@ -50,6 +53,12 @@ interface Props {
   onApprove?: () => void;
 }
 
+/** The voice all of them have, or null. */
+function sameVoice(picked: ReadonlySet<number>, lines: DubLine[]): string | null {
+  const [first, ...others] = [...picked].map((index) => lines[index]?.voice ?? null);
+  return others.every((voice) => voice === first) ? (first ?? null) : null;
+}
+
 export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead, onApprove }: Props) {
   const { id, language, kind, notes, names, voice, originalVoice, adds, burnSubtitles, look, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
@@ -65,6 +74,11 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
   /** Typed text is only saved when the cursor leaves it. The button must be there before, or clicking it would miss. */
   const [typed, setTyped] = useState(false);
   const [replacing, setReplacing] = useState(false);
+  /** The line whose rarely needed tools are open. */
+  const [tools, setTools] = useState<number | null>(null);
+  /** Lines that get another voice together. Null while none are being chosen. */
+  const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
+  const lastPicked = useRef(0);
   const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice, adds, burnSubtitles, look });
   const { preview, toggle } = useClipPreview();
   const filters = !readAloud ? SUBTITLE_FILTERS : reviewing ? REVIEW_FILTERS : FILTERS;
@@ -79,7 +93,18 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
 
   const seek = useCallback((seconds: number) => player.current?.play(seconds), []);
   const change = useCallback((lineChange: LineChange) => changeLines(id, () => [lineChange]), [changeLines, id]);
-  const listen = useCallback((index: number, text: string) => void toggle(index, () => previewDubbingLine(text, voice)), [toggle, voice]);
+  const listen = useCallback((index: number, text: string, own: string | null) => void toggle(index, () => previewDubbingLine(text, own ?? voice)), [toggle, voice]);
+  const pick = useCallback((index: number, range: boolean) => {
+    const from = lastPicked.current;
+    lastPicked.current = index;
+    setPicked((before) => {
+      const next = new Set(before);
+      // With Shift everything in between is chosen, like in lists of files.
+      if (range) for (const each of between(from, index)) next.add(each);
+      else if (!next.delete(index)) next.add(index);
+      return next;
+    });
+  }, []);
   const showTime = useCallback((seconds: number) => setNow(lineAt(lines, seconds)), [lines]);
   const fail = useCallback(() => setPlayable(false), []);
 
@@ -119,7 +144,8 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
   const isSaved = isThere && project.exported;
   const notice = soundNotice(project);
   const remakes = canRemake(project) && (!project.exported || typed);
-  const noVoice = readAloud && !voices.some((known) => known.id === voice);
+  const isGone = (id: string) => !voices.some((known) => known.id === id);
+  const noVoice = readAloud && (isGone(voice) || lines.some((line) => line.voice !== null && !line.skip && isGone(line.voice)));
 
   return (
     <>
@@ -192,16 +218,52 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-2 pt-1.5 pb-2">
-                <p className="text-muted-foreground flex min-w-0 items-start gap-1.5 text-[0.8125rem] leading-snug text-balance">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 pb-2">
+                <p className="text-muted-foreground flex min-w-0 grow basis-60 items-start gap-1.5 text-[0.8125rem] leading-snug text-balance">
                   <PencilSimpleIcon className="mt-0.5 size-3.5 shrink-0" />
                   <span title="Shift+Enter: xuống dòng. Esc: bỏ chữ vừa gõ.">Bấm ô chữ để sửa, Enter sang câu sau</span>
                 </p>
-                <Button variant="ghost" size="sm" className="ml-auto shrink-0" aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
+                {readAloud && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto shrink-0"
+                    aria-expanded={picked !== null}
+                    onClick={() => setPicked(picked ? null : new Set())}
+                  >
+                    <UsersIcon /> Nhiều giọng
+                  </Button>
+                )}
+                <Button variant="ghost" size="sm" className={cn("shrink-0", !readAloud && "ml-auto")} aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
                   <MagnifyingGlassIcon /> Tìm và thay
                 </Button>
               </div>
               {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)))} />}
+              {picked && (
+                <div className="bg-accent/50 mb-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
+                  <p className="mr-auto tabular-nums" role="status">
+                    {picked.size === 0 ? "Đánh dấu các câu của một nhân vật. Giữ Shift để chọn cả đoạn." : `Đã chọn ${picked.size.toLocaleString("vi-VN")} câu, đọc bằng:`}
+                  </p>
+                  {picked.size > 0 && (
+                    <DubVoiceSelect
+                      // Starts over for every choice, so that the same voice can be given twice.
+                      key={[...picked].join()}
+                      label="Giọng cho các câu đã chọn"
+                      className="w-56"
+                      voices={voices}
+                      usual={voice}
+                      value={sameVoice(picked, lines)}
+                      onChange={(own) => {
+                        const chosen = [...picked];
+                        void changeLines(id, () => chosen.map((index) => ({ index, voice: own ?? "" })));
+                      }}
+                    />
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>
+                    Xong
+                  </Button>
+                </div>
+              )}
               <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
                 {lines.map(
                   (line, index) =>
@@ -216,6 +278,10 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                         readAloud={readAloud}
                         tooLong={tooLong[index]}
                         preview={preview?.key === index ? preview.phase : null}
+                        voiceName={line.voice === null ? null : (voices.find((known) => known.id === line.voice)?.name ?? "không còn nữa, hãy chọn lại")}
+                        picked={picked ? picked.has(index) : null}
+                        onPick={pick}
+                        onTools={setTools}
                         onSeek={seek}
                         onChange={change}
                         onPreview={listen}
@@ -241,7 +307,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                   ? "Sửa hết các câu gốc cần sửa rồi dịch lại một lượt, hoặc tự viết câu tiếng Việt."
                   : `Sửa lời ở bảng bên cạnh, chữ được lưu ngay. ${
                       noVoice
-                        ? "Giọng đọc của video này không còn, hãy chọn giọng khác trong “Tùy chọn” rồi mới duyệt."
+                        ? "Có giọng đọc không còn nữa. Hãy chọn giọng khác trong “Tùy chọn”, hoặc ở câu có ghi tên giọng, rồi mới duyệt."
                         : readAloud
                           ? "Duyệt xong giọng Việt mới được ghép vào video."
                           : project.output
@@ -271,6 +337,24 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
         </div>
       </SplitView>
 
+      {tools !== null && project.lines[tools] && (
+        <DubLineTools
+          index={tools}
+          line={project.lines[tools]}
+          next={project.lines[tools + 1]}
+          readAloud={readAloud}
+          voices={voices}
+          usualVoice={voice}
+          onEdit={(edit) => {
+            // The numbers of the lines change.
+            setPicked((before) => (before ? new Set() : null));
+            setHeld(null);
+            return dubbing.editLine(id, edit);
+          }}
+          onChange={change}
+          onClose={() => setTools(null)}
+        />
+      )}
       <DubExport
         // The options may have changed what is offered first.
         key={`${adds}-${burnSubtitles}`}

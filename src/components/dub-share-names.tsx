@@ -24,7 +24,7 @@ export function DubShareNames({ count, onAnswer, onClose }: Props) {
         <AlertDialogHeader>
           <AlertDialogTitle>Dùng tên và ghi chú của tập này cho {count ?? 0} video chưa duyệt?</AlertDialogTitle>
           <AlertDialogDescription>
-            Video nào đã dịch thì được dịch lại theo tên mới. Câu bạn đã tự sửa được giữ nguyên, và tên riêng sẵn có của từng video vẫn còn.
+            Video nào đã dịch thì được dịch lại theo tên mới. Câu bạn đã tự sửa được giữ nguyên, tên riêng và ghi chú sẵn có của từng video vẫn còn.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

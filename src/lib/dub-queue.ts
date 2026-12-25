@@ -21,6 +21,8 @@ export function itemState(item: QueueItem, queue: Pick<DubQueue, "current" | "ac
     // The step before is just being finished.
     return { text: "Chờ duyệt bản dịch", tone: "ready" };
   }
+  // Some steps notice it only after a few seconds.
+  if (isCurrent && !queue.active) return { text: "Đang dừng…", tone: "running" };
   if (isCurrent) return { text: own?.step ? `${STEPS[own.step]}, ${Math.floor(own.share * 100)}%` : "Đang chuẩn bị…", tone: "running" };
   if (item.exported) return { text: "Đã có video", tone: "done" };
   if (item.held) return { text: "Chờ bạn duyệt tập đầu", tone: "idle" };
@@ -46,7 +48,7 @@ export const hasWork = (queue: DubQueue) => queue.items.some((item) => item.left
 
 /** Finished part of everything, 0 to 1, or null when nothing runs. A video that waits for the approval counts with what was done. */
 export function queueShare(queue: DubQueue, progress: QueueProgress | null): number | null {
-  if (queue.current === null || !hasWork(queue)) return null;
+  if (queue.current === null || !queue.active || !hasWork(queue)) return null;
   const counted = queue.items.filter((item) => item.leftOut === null);
   const own = progress?.id === queue.current && progress.step !== null ? progress.share : 0;
   const done = counted.filter((item) => item.waitsForReview || item.exported).length;

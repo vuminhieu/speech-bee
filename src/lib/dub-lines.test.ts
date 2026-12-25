@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineAt, lineProblem, linesFor, mayBeTooLong, needsTranslation, passes, readText, replaceAll, subtitleAt } from "./dub-lines.ts";
 
-const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "", vi, spoken: null, edited: false, skip: false, placed: null, ...more });
+const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "a", vi, spoken: null, edited: false, skip: false, voice: null, placed: null, ...more });
 
 test("the shorter wording is what is read", () => {
   assert.equal(readText(line(0, "đầy đủ", { spoken: "ngắn" })), "ngắn");
@@ -57,6 +57,8 @@ test("subtitles follow the reading, not the original voice", () => {
 test("a line waits for a translation unless the user decided otherwise", () => {
   const lines = [line(0, ""), line(0, "a"), line(0, "", { skip: true }), line(0, "", { edited: true })];
   assert.deepEqual(lines.map(needsTranslation), [true, false, false, false]);
+  // The user brought Vietnamese subtitles, so there is nothing to translate from.
+  assert.ok(!needsTranslation(line(0, "", { en: "" })));
   assert.match(lineProblem(lines[0]) ?? "", /Chờ dịch lại/);
   assert.ok(passes(lines[0], "problems"));
 });

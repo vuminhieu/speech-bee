@@ -1,8 +1,9 @@
-import { ArrowCounterClockwiseIcon, PlayIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, SubtitlesSlashIcon, UserSoundIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, DotsThreeIcon, PlayIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, SubtitlesSlashIcon, UserSoundIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { memo } from "react";
 import { DubLineField } from "@/components/dub-line-field";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useSavedText } from "@/hooks/use-saved-text";
 import { isShortened, lineProblem, readText, timeOf } from "@/lib/dub-lines";
 import type { DubbingLanguage, DubLine, LineChange } from "@/lib/dubbing-api";
@@ -21,14 +22,21 @@ interface Props {
   /** Only a guess, before it is read. */
   tooLong: boolean;
   preview: "loading" | "playing" | null;
+  /** Of its own voice, or null when it has that of the video. */
+  voiceName: string | null;
+  /** Whether it is among the chosen ones. Null while lines are not being chosen. */
+  picked: boolean | null;
+  /** `range`: all lines since the last one too. */
+  onPick: (index: number, range: boolean) => void;
+  onTools: (index: number) => void;
   onSeek: (seconds: number) => void;
   /** Resolves to false when it could not be saved. */
   onChange: (change: LineChange) => Promise<boolean>;
-  onPreview: (index: number, text: string) => void;
+  onPreview: (index: number, text: string, voice: string | null) => void;
 }
 
 /** One sentence. Only visible rows are drawn, because a film has more than a thousand. */
-export const DubLineRow = memo(function DubLineRow({ index, line, language, current, reviewing, readAloud, tooLong, preview, onSeek, onChange, onPreview }: Props) {
+export const DubLineRow = memo(function DubLineRow({ index, line, language, current, reviewing, readAloud, tooLong, preview, voiceName, picked, onPick, onTools, onSeek, onChange, onPreview }: Props) {
   const vietnamese = useSavedText(readText(line), (vi) => onChange({ index, vi }));
   const lang = language === "chinese" ? "zh" : "en";
   const original = useSavedText(line.en, (en) => onChange({ index, en }), true);
@@ -47,7 +55,19 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
         current ? "bg-accent/50" : "hover:bg-muted/50 focus-within:bg-muted/50",
       )}
     >
-      <div className="w-15 shrink-0">
+      {picked !== null && (
+        <Checkbox
+          className="mt-1"
+          checked={picked}
+          aria-label={`Chọn câu ${number}`}
+          // The change itself does not tell about Shift.
+          onClick={(event) => {
+            event.preventDefault();
+            onPick(index, event.shiftKey);
+          }}
+        />
+      )}
+      <div className="w-22 shrink-0">
         <button
           type="button"
           aria-label={`Xem video từ câu ${number}, ${clock(line.start)}`}
@@ -66,7 +86,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
             title="Nghe câu này"
             aria-label={preview === "playing" ? `Dừng câu ${number}` : `Nghe câu ${number}`}
             disabled={preview === "loading" || !text.trim()}
-            onClick={() => onPreview(index, text)}
+            onClick={() => onPreview(index, text, line.voice)}
           >
             {preview === "loading" ? <SpinnerIcon className="animate-spin" /> : preview === "playing" ? <StopIcon weight="fill" /> : <SpeakerHighIcon />}
           </Button>
@@ -87,6 +107,9 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
           >
             <SkipIcon weight={line.skip ? "fill" : "regular"} />
           </Button>
+          <Button variant="ghost" size="icon-sm" title="Mốc giờ, tách, gộp, đổi giọng" aria-label={`Chỉnh câu ${number}`} onClick={() => onTools(index)}>
+            <DotsThreeIcon weight="bold" />
+          </Button>
         </div>
       </div>
       <div className="min-w-0 flex-1">
@@ -105,6 +128,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
           placeholder={line.edited || !reviewing ? `Để trống: ${preserved}` : "Tự viết câu tiếng Việt ở đây"}
           className={cn(line.skip && "line-through opacity-60")}
         />
+        {voiceName !== null && readAloud && <p className="text-muted-foreground mt-1 px-2.5 text-[0.8125rem]">Giọng: {voiceName}</p>}
         {problem && <p className="text-destructive mt-1 px-2.5 text-[0.8125rem]">{problem}</p>}
         {tooLong && (
           <p className="text-shortened mt-1 px-2.5 text-[0.8125rem]">{line.edited ? "Có thể quá dài, sẽ phải đọc nhanh" : "Có thể quá dài, ứng dụng có thể rút gọn khi đọc"}</p>

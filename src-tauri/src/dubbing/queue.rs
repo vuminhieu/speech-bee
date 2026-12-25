@@ -83,6 +83,11 @@ mod tests {
         std::fs::write(&folder, "film").unwrap();
         changed.remember_export(crate::dubbing::exports::Export::of(&folder, None).unwrap());
         assert_eq!(state_of(&changed, false, false), State::Done);
+        // Translated again after that, it is the user's to finish.
+        changed.approved = false;
+        assert_eq!(state_of(&changed, false, false), State::Done);
+        changed.undo(&[Translate]);
+        assert_eq!(state_of(&changed, false, false), State::Done);
         std::fs::remove_file(folder).unwrap();
         let mut waiting = project(&[Listen, Translate], false, Adds::Both);
         assert_eq!(state_of(&waiting, true, false), State::Waiting { unread: false });

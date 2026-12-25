@@ -216,4 +216,7 @@ fn names_of_another_episode_lead_to_a_new_translation_but_keep_what_the_user_wro
     // The same once more changes nothing.
     project.finish(Step::Translate);
     assert!(!project.take_names(&shared, "") && project.next_step() != Some(Step::Translate));
+    // Notes of both are kept, and only once.
+    assert!(project.take_names(&shared, "Của cả bộ.") && project.notes == "Của cả bộ.\nCủa tập này.");
+    assert!(!project.take_names(&shared, "Của cả bộ."));
 }
