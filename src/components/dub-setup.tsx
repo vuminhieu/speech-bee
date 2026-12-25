@@ -1,17 +1,23 @@
-import { FilmSlateIcon, SpinnerIcon } from "@phosphor-icons/react";
+import { FilmSlateIcon, QueueIcon, SpinnerIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { AudioFilePicker } from "@/components/audio-file-picker";
 import { DubChineseTools } from "@/components/dub-chinese-tools";
+import { DubQueuePanel } from "@/components/dub-queue";
 import { DubRecent } from "@/components/dub-recent";
 import { DubSettings } from "@/components/dub-settings";
+import { DubVideos } from "@/components/dub-videos";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { SplitView } from "@/components/split-view";
 import { TaskError } from "@/components/task-error";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { DubbingState } from "@/hooks/use-dubbing";
+import type { DubbingQueueState } from "@/hooks/use-dubbing-queue";
 import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
+import { hasWork, inOrder } from "@/lib/dub-queue";
+import { videosIn } from "@/lib/dub-queue-api";
 import { hasSubtitles, hasVoice, workSeconds } from "@/lib/dub-result";
 import { type DubbingLanguage, type DubbingSettings, fileUrl, LANGUAGE_NAMES, lookAtVideo, type VideoLook } from "@/lib/dubbing-api";
 import { baseName, errorMessage, fileSize } from "@/lib/format";
@@ -29,6 +35,7 @@ export const VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "mkv", "webm"];
 interface Props {
   active: boolean;
   dubbing: DubbingState;
+  queue: DubbingQueueState;
   chineseTools: DubbingToolsState;
   voices: Voices;
   /** Id of the voice the user chose for new dubbings. */
@@ -47,8 +54,12 @@ interface Chosen {
   error: string | null;
 }
 
-export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
+export function DubSetup({ active, dubbing, queue, chineseTools, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
   const [video, setVideo] = useState<Chosen | null>(null);
+  /** Several at once. They are made one after the other, all with the same options. */
+  const [videos, setVideos] = useState<string[]>([]);
+  /** The others are translated when the user approved the first one. Off by default: most series have their names saved. */
+  const [afterFirst, setAfterFirst] = useState(false);
   const [chosen, setChosen] = useState<DubbingSettings>({ ...usualChoices, notes: "", names: [], voice: "" });
   /** Null until it is chosen, for each video anew: with the wrong one the whole work is for nothing. */
   const [language, setLanguage] = useState<DubbingLanguage | null>(null);
@@ -70,11 +81,40 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, us
     }
   };
 
+  const pickMany = async (paths: string[]) => {
+    try {
+      const found = inOrder([...videos, ...(await videosIn(paths))]);
+      if (found.length === 0) toast.error("Không thấy video MP4, MOV, MKV hay WebM nào trong những gì bạn chọn.");
+      else if (found.length === 1) void pick(found[0]);
+      else {
+        newest.current = "";
+        if (videos.length === 0) setLanguage(null);
+        setVideo(null);
+        setVideos(found);
+      }
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  const many = videos.length > 0;
+  /** Another video is being made, so this one has to wait its turn. */
+  const lineUp = many || (queue.queue.active && hasWork(queue.queue));
+
   const start = async () => {
-    if (!video || !language) return;
+    if ((!video && !many) || !language) return;
     setCreating(true);
     const { kind, originalVoice, adds, burnSubtitles } = settings;
     onChoices({ kind, originalVoice, adds, burnSubtitles });
+    if (lineUp || !video) {
+      const added = await queue.add(video ? [video.path] : videos, language, settings, stopForReview, many && afterFirst);
+      setCreating(false);
+      if (!added) return;
+      setVideo(null);
+      setVideos([]);
+      await dubbing.reload();
+      return;
+    }
     await dubbing.create(video.path, language, settings, stopForReview);
     setCreating(false);
   };
@@ -83,7 +123,8 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, us
   const work = workSeconds(video?.look?.seconds ?? 0, settings.adds, settings.burnSubtitles, language ?? "english");
   const lacksModels = language === "chinese" && (!chineseTools.status || chineseTools.needed);
 
-  const picker = { active, disabled: creating, icon: FilmSlateIcon, extensions: VIDEO_EXTENSIONS, fileKind: "Video", onPick: (path: string) => void pick(path) };
+  const picker = { active, disabled: creating, icon: FilmSlateIcon, extensions: VIDEO_EXTENSIONS, fileKind: "Video", onPick: (path: string) => void pick(path), onPickMany: (paths: string[]) => void pickMany(paths) };
+  const ready = many || video?.look;
 
   return (
     <div className="animate-scene-enter min-h-0 flex-1">
@@ -105,13 +146,24 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, us
                   <span className="text-muted-foreground block text-sm">{readAloud ? "Xem và sửa lời trước khi đọc giọng Việt." : "Xem và sửa phụ đề trước khi ghi video."}</span>
                 </span>
               </label>
+              {many && stopForReview && (
+                <label className="mb-3 flex cursor-pointer gap-3">
+                  <Checkbox className="mt-1" checked={afterFirst} disabled={creating} onCheckedChange={(checked) => setAfterFirst(checked === true)} />
+                  <span>
+                    <span className="font-medium">Chờ duyệt tập đầu rồi mới dịch các tập sau</span>
+                    <span className="text-muted-foreground block text-sm">Nên bật khi phim chưa có bộ tên. Tắt thì máy dịch hết, hợp để chạy qua đêm.</span>
+                  </span>
+                </label>
+              )}
               <p id="dub-start-hint" className="text-muted-foreground mb-2.5 text-sm">
-                {!video?.look
+                {!ready
                   ? "Chọn video trước đã."
                   : !language
                     ? "Chọn tiếng gốc của video trước đã."
                     : lacksModels
                       ? "Tải mô hình tiếng Trung trước đã."
+                  : lineUp
+                    ? `Máy làm lần lượt từng video.${many && settings.names.length === 0 ? " Ghi tên nhân vật hoặc chọn bộ tên trước thì cả bộ dịch thống nhất hơn." : ""}`
                   : stopForReview
                     ? `Có bản dịch để duyệt sau ${roughDuration(work.untilReview)}. Duyệt xong mất thêm ${roughDuration(work.all - work.untilReview)}.`
                     : `Mất ${roughDuration(work.all)}. Video mới nằm cạnh video gốc.`}
@@ -119,10 +171,11 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, us
               <Button
                 className="h-11 w-full text-base"
                 aria-describedby="dub-start-hint"
-                disabled={!video?.look || !language || lacksModels || (readAloud && !settings.voice) || creating}
+                disabled={!ready || !language || lacksModels || (readAloud && !settings.voice) || creating}
                 onClick={() => void start()}
               >
-                {creating ? <SpinnerIcon className="size-5 animate-spin" /> : <FilmSlateIcon weight="fill" className="size-5" />} {readAloud ? "Bắt đầu lồng tiếng" : "Bắt đầu làm vietsub"}
+                {creating ? <SpinnerIcon className="size-5 animate-spin" /> : lineUp ? <QueueIcon weight="fill" className="size-5" /> : <FilmSlateIcon weight="fill" className="size-5" />}{" "}
+                {creating && many ? "Đang xem từng video…" : many ? `Thêm ${videos.length} video vào hàng đợi` : lineUp ? "Thêm vào hàng đợi" : readAloud ? "Bắt đầu lồng tiếng" : "Bắt đầu làm vietsub"}
               </Button>
             </div>
           </div>
@@ -130,7 +183,16 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, us
       >
         <div className="h-full overflow-y-auto px-7 pt-1 pb-7">
           <section aria-label="Video cần lồng tiếng" className="mb-8">
-            {video ? (
+            {many ? (
+              <div className="grid gap-4">
+                <DubVideos videos={videos} disabled={creating} onChange={setVideos} />
+                <AudioFilePicker {...picker} label="Thêm video" hint="Chọn thêm, hoặc kéo tệp và thư mục vào cửa sổ" className="gap-3 px-3 py-2.5" />
+                <div className="grid max-w-xl gap-3">
+                  <SegmentedChoice label="Tiếng gốc trong các video" options={LANGUAGES} value={language} onChange={setLanguage} />
+                  {language === "chinese" && <DubChineseTools tools={chineseTools} />}
+                </div>
+              </div>
+            ) : video ? (
               <div className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-center gap-5">
                 <div className="relative grid aspect-video place-items-center overflow-hidden rounded-xl bg-black text-white/70">
                   {video.look?.picture ? (
@@ -169,13 +231,14 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, us
               <AudioFilePicker
                 {...picker}
                 label="Chọn hoặc kéo video tiếng Anh, tiếng Trung vào cửa sổ"
-                hint="MP4, MOV, MKV, WebM"
+                hint="MP4, MOV, MKV, WebM. Chọn được nhiều tập một lúc, hoặc kéo cả thư mục."
                 className="min-h-56 flex-col justify-center text-center short:min-h-36"
               />
             )}
           </section>
+          <DubQueuePanel state={queue} disabled={creating} onOpen={(id) => void dubbing.open(id)} />
           <DubRecent
-            list={dubbing.list}
+            list={dubbing.list.filter((item) => !queue.queue.items.some((queued) => queued.id === item.id))}
             disabled={creating}
             onOpen={(id) => void dubbing.open(id)}
             onRemove={(id, withVideos) => void dubbing.remove(id, withVideos)}

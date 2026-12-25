@@ -21,13 +21,15 @@ test("sizes add up", () => {
 
 test("what the filter hides is not deleted", () => {
   const all = new Set(items.map(keyOf));
-  assert.equal(ids(chosen(listed(items, "all", "largest"), all, false)), "cdab");
-  assert.equal(ids(chosen(listed(items, "transcript", "largest"), all, false)), "b");
+  assert.equal(ids(chosen(listed(items, "all", "largest"), all, null)), "cdab");
+  assert.equal(ids(chosen(listed(items, "transcript", "largest"), all, null)), "b");
 });
 
-test("dubbings are locked while one is made", () => {
-  assert.deepEqual(items.map((item) => isLocked(item, true)), [false, false, true, false]);
-  assert.equal(ids(chosen(items, new Set(items.map(keyOf)), true)), "abd");
+test("only the dubbing that is being made is locked", () => {
+  const more = [...items, item("dubbing", "e", 3, 50), item("reading", "e", 3, 50)];
+  assert.deepEqual(more.map((item) => isLocked(item, "e")), [false, false, false, false, true, false]);
+  assert.equal(ids(chosen(more, new Set(more.map(keyOf)), "e")), "abcde");
+  assert.ok(more.every((item) => !isLocked(item, null)));
 });
 
 test("one failure does not stop the others", async () => {

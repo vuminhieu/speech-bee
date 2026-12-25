@@ -5,6 +5,7 @@ use super::{
     job::Job,
     llama_server::LlamaServer,
     project::{Adds, Language, Project, Source, Step},
+    remembered_answers::Remembered,
     read_lines::{ReadLines, Reader, READINGS, VOICE_TRACK},
     remove_voice::remove_voice,
     sentences::sentences,
@@ -91,7 +92,17 @@ impl Studio {
 
     /// Fails when the drives have too little space for what is left to do.
     pub fn check_space(&self, project: &Project, last: Step) -> Result<(), String> {
-        let Some(source) = &project.source else { return Ok(()) };
+        check_needs(&self.needed_space(project, last))
+    }
+
+    /// Fails when these cannot all be finished one after the other. Nothing is removed in between.
+    pub fn check_space_for_all(&self, projects: &[Project]) -> Result<(), String> {
+        check_needs(&projects.iter().flat_map(|project| self.needed_space(project, Step::Write)).collect::<Vec<_>>())
+    }
+
+    /// Bytes that are needed in which folder.
+    fn needed_space(&self, project: &Project, last: Step) -> Vec<(PathBuf, u64)> {
+        let Some(source) = &project.source else { return Vec::new() };
         let folder = self.projects.join(&project.id);
         let mut needs = Vec::new();
         if project.next_step().is_some_and(|next| next < Step::Write) {
@@ -105,7 +116,7 @@ impl Studio {
         if let (Step::Write, Some(out)) = (last, out) {
             needs.push((out.to_path_buf(), source.bytes + (source.seconds * ADDED_BYTES) as u64));
         }
-        check_space(&needs.iter().map(|(folder, bytes)| (folder.as_path(), *bytes)).collect::<Vec<_>>())
+        needs
     }
 
     /// Looks whether the video is still the one the project was made from. Its sound is taken out again when the file
@@ -182,7 +193,8 @@ impl Studio {
                     let voice = project.voice.clone();
                     let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, voice: &voice, job };
                     let folder = self.projects.join(&project.id);
-                    let reading = ReadLines { reader: &reader, translator: &self.translator, words, folder: &folder, job };
+                    let translator = Remembered::new(&self.translator, &folder);
+                    let reading = ReadLines { reader: &reader, translator: &translator, words, folder: &folder, job };
                     block_on(reading.run(project, video.seconds, save, on_share))?;
                 }
                 Step::RemoveVoice => {
@@ -202,6 +214,37 @@ impl Studio {
             save(project)?;
         }
         Ok(())
+    }
+
+    /// Reads the translation while it waits for the approval, and takes the original voice out of the sound. All of it
+    /// is found again by its contents afterwards, so only lines the user changes are read again. `project` is a copy:
+    /// the saved one is not touched, and may be changed meanwhile. `on_lines` gets how many lines are done.
+    pub fn read_ahead(&self, mut project: Project, tts: &TtsEngine, words: &Words, job: &Job, on_lines: impl Fn(usize)) -> Result<(), String> {
+        // Files made from another video would be taken for those of this one.
+        if !project.waits_for_review() || !project.adds.voice() || !project.has_same_video() {
+            return Ok(());
+        }
+        self.check_space(&project, Step::Mix)?;
+        let video = self.video(&project)?;
+        let folder = self.projects.join(&project.id);
+        let voice = project.voice.clone();
+        let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, voice: &voice, job };
+        let translator = Remembered::new(&self.translator, &folder);
+        let reading = ReadLines { reader: &reader, translator: &translator, words, folder: &folder, job };
+        let lines = project.lines.len();
+        let read = block_on(reading.run_ahead(&mut project, video.seconds, |share| on_lines((share * lines as f64).round() as usize)));
+        if !job.is_cancelled() {
+            // It fills most of the graphics card. Whatever this is cancelled for may need it at once.
+            self.rest();
+        }
+        read?;
+        on_lines(lines);
+        self.background(&project, &video, job, |_| {}).map(drop)
+    }
+
+    /// Gives back the memory of the graphics card.
+    pub fn rest(&self) {
+        block_on(self.translator.stop());
     }
 
     /// The original sound for mixing.
@@ -393,6 +436,10 @@ fn remove_subtitles_beside(written: &Path, video: &Path) {
     for path in subtitle_names(video).filter(|path| is_ours(path, &known)) {
         let _ = fs::remove_file(path);
     }
+}
+
+fn check_needs(needs: &[(PathBuf, u64)]) -> Result<(), String> {
+    check_space(&needs.iter().map(|(folder, bytes)| (folder.as_path(), *bytes)).collect::<Vec<_>>())
 }
 
 /// Fails when a drive has less space than all folders on it need together.

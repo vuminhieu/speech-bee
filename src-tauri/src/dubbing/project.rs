@@ -332,6 +332,11 @@ impl Project {
         self.adds.subtitles() && self.burn_subtitles
     }
 
+    /// A video was made of what is approved, or of what was approved before some changes.
+    pub fn has_video(&self) -> bool {
+        self.approved && !self.exports.is_empty()
+    }
+
     pub fn is_finished(&self, step: Step) -> bool {
         self.finished.contains(&step)
     }
@@ -340,6 +345,12 @@ impl Project {
     /// stopped before anything was written there.
     pub fn leave_written_output(&mut self) {
         self.output = self.output.take().filter(|path| !path.exists() && self.exports.iter().all(|export| export.path != *path));
+    }
+
+    /// The video is still the file everything was made from.
+    pub fn has_same_video(&self) -> bool {
+        let video = fs::metadata(&self.video).ok();
+        video.zip(self.source.as_ref()).is_some_and(|(file, source)| file.len() == source.bytes && file.modified().is_ok_and(|time| time == source.modified))
     }
 
     /// Call it only when the video was written to its end.
@@ -357,6 +368,11 @@ impl Project {
         Step::ALL.into_iter().find(|&step| self.needs(step) && !self.finished.contains(&step))
     }
 
+    /// Every step it needs up to `last`, done or not.
+    pub fn steps_of_all(&self, last: Step) -> Vec<Step> {
+        Step::ALL.into_iter().filter(|&step| self.needs(step) && step <= last).collect()
+    }
+
     /// Everything from the next step up to `last`.
     pub fn steps_until(&self, last: Step) -> Vec<Step> {
         let first = self.next_step().unwrap_or(last);
@@ -366,6 +382,23 @@ impl Project {
     /// The translation is finished, and the user has to look at it before it is read.
     pub fn waits_for_review(&self) -> bool {
         !self.approved && self.is_finished(Step::Translate)
+    }
+
+    /// Takes over what another episode is called by: its names, and those of its own that it does not have. Lines are
+    /// translated again unless the user wrote them. Returns whether anything changed.
+    pub fn take_names(&mut self, names: &[Name], notes: &str) -> bool {
+        let own = self.names.iter().filter(|own| !names.iter().any(|name| name.name.trim() == own.name.trim())).cloned();
+        let names: Vec<_> = names.iter().cloned().chain(own).collect();
+        let notes = if notes.trim().is_empty() { self.notes.clone() } else { notes.to_owned() };
+        if names == self.names && notes == self.notes {
+            return false;
+        }
+        (self.names, self.notes) = (names, notes);
+        if self.is_finished(Step::Translate) || self.lines.iter().any(|line| !line.vi.is_empty()) {
+            self.lines.iter_mut().for_each(Line::forget_translation);
+            self.undo(&[Step::Translate, Step::Read, Step::Mix, Step::Write]);
+        }
+        true
     }
 
     /// How far the work may go when it is asked to go up to `last`.

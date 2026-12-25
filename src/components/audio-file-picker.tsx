@@ -13,6 +13,8 @@ interface Props {
   label: string;
   hint: string;
   onPick: (path: string) => void;
+  /** Gets all files at once, and folders that were dropped, instead of `onPick`. */
+  onPickMany?: (paths: string[]) => void;
   /** Audio files unless told otherwise. Lower case, without the dot. */
   extensions?: string[];
   /** What the open dialog calls these files. */
@@ -27,6 +29,7 @@ export function AudioFilePicker({
   label,
   hint,
   onPick,
+  onPickMany,
   extensions = EXTENSIONS,
   fileKind = "Âm thanh",
   icon: FileIcon = FileAudioIcon,
@@ -37,10 +40,16 @@ export function AudioFilePicker({
     setRejected(null);
     onPick(path);
   };
-  const hovering = useFileDrop({ extensions, enabled: active && !disabled, onFile: pick, onReject: setRejected });
+  const hovering = useFileDrop({ extensions, enabled: active && !disabled, onFile: pick, onAll: onPickMany, onReject: setRejected });
 
   const browse = async () => {
-    const path = await open({ filters: [{ name: fileKind, extensions }] });
+    const filters = [{ name: fileKind, extensions }];
+    if (onPickMany) {
+      const paths = await open({ filters, multiple: true });
+      if (paths) onPickMany(paths);
+      return;
+    }
+    const path = await open({ filters });
     if (path) pick(path);
   };
 

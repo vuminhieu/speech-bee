@@ -23,15 +23,17 @@ interface Props {
   running: RunningDubbing;
   /** Path of a frame of the video. */
   picture: string | null;
+  /** The queue finishes a step of another video first. */
+  waitsForQueue: boolean;
   onCancel: () => void;
 }
 
-export function DubProgress({ running, picture, onCancel }: Props) {
+export function DubProgress({ running, picture, waitsForQueue, onCancel }: Props) {
   const { progress, secondsLeft, cancelling, writing, stopsForReview, adds, language } = running;
   const steps = stopsForReview ? STEPS_TO_REVIEW : STEPS.filter((step) => stepsFor(adds).some((id) => id === step.id) && (step.id !== "write" || writing));
   const nameOf = ({ id, name }: (typeof STEPS)[number]) => (id === "listen" ? `${name} ${languageName(language)}` : name);
   const now = steps.findIndex((step) => step.id === progress?.step);
-  const doing = cancelling ? "Đang dừng…" : now < 0 ? "Đang chuẩn bị…" : `Bước ${now + 1}/${steps.length}: ${nameOf(steps[now])}`;
+  const doing = cancelling ? "Đang dừng…" : now < 0 ? (waitsForQueue ? "Chờ hàng đợi làm xong bước đang chạy…" : "Đang chuẩn bị…") : `Bước ${now + 1}/${steps.length}: ${nameOf(steps[now])}`;
   return (
     <div className="animate-scene-enter grid min-h-0 flex-1 grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)] gap-9 overflow-y-auto px-7 pt-1 pb-7">
       <div>

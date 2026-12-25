@@ -37,8 +37,8 @@ const ORDERS: { id: StorageOrder; name: string }[] = [
 
 interface Props {
   active: boolean;
-  /** A video is being dubbed. */
-  dubbing: boolean;
+  /** Id of the dubbing that is being worked on. */
+  dubbing: string | null;
   onChanged: () => void;
 }
 
@@ -136,8 +136,8 @@ export function StorageScreen({ active, dubbing, onChanged }: Props) {
               <SegmentedChoice label="Loại" labelHidden options={FILTERS} value={filter} onChange={setFilter} />
               <SegmentedChoice label="Sắp xếp" labelHidden options={ORDERS} value={order} onChange={setOrder} />
             </div>
-            {dubbing && items.some((item) => item.kind === "dubbing") && (
-              <p className="text-muted-foreground mb-3 text-sm">Đang lồng tiếng một video, nên chưa xóa hay dọn bản lồng tiếng nào được.</p>
+            {visible.some((item) => isLocked(item, dubbing)) && (
+              <p className="text-muted-foreground mb-3 text-sm">Video đang được lồng tiếng thì chưa xóa hay dọn được.</p>
             )}
             {usage && visible.length === 0 && <p className="text-muted-foreground">Chưa có gì được lưu ở đây.</p>}
             {free.length > 0 && (

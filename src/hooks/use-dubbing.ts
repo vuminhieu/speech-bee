@@ -32,6 +32,7 @@ import { errorMessage, fileSize } from "@/lib/format";
 import { stopPlayback } from "@/lib/playback";
 
 export interface RunningDubbing {
+  id: string;
   /** Known once the first step starts. */
   progress: DubbingProgress | null;
   secondsLeft: number | null;
@@ -117,7 +118,7 @@ export function useDubbing() {
     busy.current = true;
     stopped.current = false;
     stopPlayback();
-    setRunning({ progress: null, secondsLeft: null, cancelling: false, adds, language, ...purpose });
+    setRunning({ id, progress: null, secondsLeft: null, cancelling: false, adds, language, ...purpose });
     setError(null);
     try {
       // A change that could not be saved would be missing from the result.

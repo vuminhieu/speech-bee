@@ -19,8 +19,8 @@ import { useClipPreview } from "@/hooks/use-clip-preview";
 import type { Voice } from "@/lib/api";
 import { hasVoice } from "@/lib/dub-result";
 import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
-import { canRemake, soundNotice } from "@/lib/dub-state";
-import { type Dubbing, type DubbingSettings, type LineChange, previewDubbingLine, showDubbedVideo } from "@/lib/dubbing-api";
+import { aheadText, canRemake, soundNotice } from "@/lib/dub-state";
+import { type Dubbing, type DubbingSettings, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
 
@@ -44,9 +44,13 @@ interface Props {
   dubbing: DubbingState;
   chineseTools: DubbingToolsState;
   voices: Voice[];
+  /** How far the translation was read before the approval. */
+  ahead: ReadAhead | null;
+  /** For a video of the queue, which makes the rest by itself. */
+  onApprove?: () => void;
 }
 
-export function DubEditor({ actions, project, dubbing, chineseTools, voices }: Props) {
+export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead, onApprove }: Props) {
   const { id, language, kind, notes, names, voice, originalVoice, adds, burnSubtitles, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
   const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
@@ -142,9 +146,9 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
                 variant={untranslated > 0 ? "outline" : "default"}
                 className="px-4"
                 disabled={!project.videoFound || untranslated > 0 || noVoice}
-                onClick={() => void dubbing.approve(id)}
+                onClick={() => (onApprove ? onApprove() : void dubbing.approve(id))}
               >
-                <CheckCircleIcon weight="fill" /> {!project.output ? "Duyệt và tạo video" : readAloud ? "Duyệt và đọc" : "Duyệt bản dịch"}
+                <CheckCircleIcon weight="fill" /> {onApprove ? "Duyệt" : !project.output ? "Duyệt và tạo video" : readAloud ? "Duyệt và đọc" : "Duyệt bản dịch"}
               </Button>
             ) : (
               <>
@@ -239,7 +243,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
                       noVoice
                         ? "Giọng đọc của video này không còn, hãy chọn giọng khác trong “Tùy chọn” rồi mới duyệt."
                         : readAloud
-                          ? "Duyệt xong giọng Việt mới được đọc."
+                          ? "Duyệt xong giọng Việt mới được ghép vào video."
                           : project.output
                             ? "Duyệt xong hãy bấm “Tạo lại video”."
                             : "Duyệt xong phụ đề mới được ghi vào video."
@@ -247,6 +251,8 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
               </p>
             </div>
           )}
+          {/* Not a status: it would be read out with every line. */}
+          {ahead && <p className="text-muted-foreground mt-3 text-sm tabular-nums">{aheadText(ahead)}</p>}
           {notice && (
             <div className="bg-accent/50 mt-4 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm">
               <p className="mr-auto">{notice.text}</p>

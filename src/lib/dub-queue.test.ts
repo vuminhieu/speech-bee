@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { canOpen, hasWork, inOrder, itemState, moved, nextToReview, queueShare } from "./dub-queue.ts";
+import type { DubQueue, QueueItem } from "./dub-queue-api.ts";
+
+const item = (id: string, part: Partial<QueueItem> = {}): QueueItem => ({
+  id, title: id, language: "chinese", nextStep: "listen", waitsForReview: false, held: false, exported: false, seconds: 60, picture: null, leftOut: null, ...part,
+});
+const waiting = { nextStep: "read", waitsForReview: true } as const;
+const done = { nextStep: null, exported: true } as const;
+const queue = (items: QueueItem[], part: Partial<DubQueue> = {}): DubQueue => ({ items, active: true, stopped: null, current: null, ...part });
+
+test("episodes are sorted by their numbers", () => {
+  assert.deepEqual(inOrder(["D:\\b\\Tập 10.mp4", "D:\\a\\Tập 2.mp4", "D:\\a\\tập 1.mkv", "D:\\a\\Tập 2.mp4"]), ["D:\\a\\tập 1.mkv", "D:\\a\\Tập 2.mp4", "D:\\b\\Tập 10.mp4"]);
+});
+
+test("every video says what happens with it", () => {
+  const all = queue([item("a", waiting), item("b"), item("c", { held: true }), item("d", { leftOut: "Hỏng." }), item("e", done), item("f", { nextStep: "read" })], { current: "b" });
+  const says = (id: string, progress = { id: "b", step: "translate", share: 0.419 } as Parameters<typeof itemState>[2]) => itemState(all.items.find((i) => i.id === id)!, all, progress);
+  assert.deepEqual(["a", "b", "c", "d", "e", "f"].map((id) => says(id).tone), ["ready", "running", "idle", "failed", "done", "idle"]);
+  assert.equal(says("b").text, "Đang dịch, 41%");
+  // The progress of the one before must not be shown for this one.
+  assert.equal(says("b", { id: "a", step: "translate", share: 0.9 }).text, "Đang chuẩn bị…");
+  assert.match(itemState(all.items[0], { current: "a", active: true }, { id: "a", step: null, share: 0.5 }).text, /đọc sẵn 50%/);
+});
+
+test("a translation can be opened when its step is over", () => {
+  const ready = item("a", waiting);
+  assert.ok(canOpen(ready, { current: null }, null) && canOpen(ready, { current: "a" }, { id: "a", step: null, share: 0 }));
+  assert.ok(!canOpen(ready, { current: "a" }, { id: "a", step: "translate", share: 1 }) && !canOpen(item("b"), { current: null }, null));
+  assert.ok(!canOpen(item("c", { ...waiting, leftOut: "Hỏng." }), { current: null }, null));
+});
+
+test("after one approval comes the next video that waits", () => {
+  const all = queue([item("a", waiting), item("b"), item("c", waiting), item("d", waiting)]);
+  assert.equal(nextToReview(all, "c")?.id, "d");
+  assert.equal(nextToReview(all, "d")?.id, "a");
+  assert.equal(nextToReview(all, "gone")?.id, "a");
+  assert.equal(nextToReview(queue([item("a", waiting)]), "a"), null);
+});
+
+test("the share counts whole videos and the running one", () => {
+  const all = queue([item("a", waiting), item("b"), item("c"), item("d", { leftOut: "x" }), item("e", done)], { current: "b" });
+  assert.equal(queueShare(all, { id: "b", step: "translate", share: 0.5 }), 2.5 / 4);
+  assert.equal(queueShare({ ...all, current: null }, null), null);
+  // Reading ahead is not work the user waits for.
+  assert.equal(queueShare(queue([item("a", waiting)], { current: "a" }), { id: "a", step: null, share: 0.5 }), null);
+  assert.ok(hasWork(all) && !hasWork(queue([item("a", waiting), item("c", { held: true }), item("e", done)])));
+});
+
+test("videos move one place", () => {
+  assert.deepEqual([moved(["a", "b", "c"], "b", -1), moved(["a", "b", "c"], "b", 1), moved(["a", "b"], "a", -1)], [["b", "a", "c"], ["a", "c", "b"], ["a", "b"]]);
+});

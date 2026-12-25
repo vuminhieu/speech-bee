@@ -5,6 +5,7 @@ import { DubChineseTools } from "@/components/dub-chinese-tools";
 import { DubDone } from "@/components/dub-done";
 import { DubEditor } from "@/components/dub-editor";
 import { DubLanguageSwitch } from "@/components/dub-language-switch";
+import { DubShareNames } from "@/components/dub-share-names";
 import { DubProgress } from "@/components/dub-progress";
 import { DubTools } from "@/components/dub-tools";
 import { DubSetup, VIDEO_EXTENSIONS } from "@/components/dub-setup";
@@ -12,9 +13,13 @@ import { RenameDialog } from "@/components/rename-dialog";
 import { TaskError } from "@/components/task-error";
 import { Button } from "@/components/ui/button";
 import { useDubbing } from "@/hooks/use-dubbing";
+import { useDubbingQueue } from "@/hooks/use-dubbing-queue";
+import { useQueueApproval } from "@/hooks/use-queue-approval";
 import { useGoHome } from "@/hooks/use-go-home";
+import { useReadAhead } from "@/hooks/use-read-ahead";
 import { useDubbingTools } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
+import { queueShare } from "@/lib/dub-queue";
 import { baseName, percent } from "@/lib/format";
 import type { DubbingChoices } from "@/lib/settings";
 
@@ -30,6 +35,8 @@ interface Props {
   onChoices: (choices: DubbingChoices) => void;
   /** How far the running work is, 0 to 100, or null when nothing runs. */
   onPercent: (percent: number | null) => void;
+  /** Id of the dubbing the running work is for, or null when nothing runs. */
+  onRunning: (id: string | null) => void;
   /** The same while the tools and models are being installed. */
   onInstallPercent: (percent: number | null) => void;
   /** Whether the open dubbing waits for the user to approve its translation. */
@@ -38,8 +45,11 @@ interface Props {
   changes: number;
 }
 
-export function DubScreen({ active, homePresses, voices, usualVoice, usualChoices, onChoices, onPercent, onInstallPercent, onWaiting, changes }: Props) {
+export function DubScreen({ active, homePresses, voices, usualVoice, usualChoices, onChoices, onPercent, onRunning, onInstallPercent, onWaiting, changes }: Props) {
   const dubbing = useDubbing();
+  const videoQueue = useDubbingQueue(() => void dubbing.reload());
+  const { queue, progress: queueProgress } = videoQueue;
+  const approval = useQueueApproval(dubbing, queue);
   const tools = useDubbingTools("english");
   const chineseTools = useDubbingTools("chinese");
   /** Where the editor puts its buttons, next to the title. */
@@ -48,12 +58,15 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   /** Kept here because the form is gone while a dubbing is open. Not saved: forgetting it switched off would skip a review. */
   const [stopForReview, setStopForReview] = useState(true);
   const { current, running, finished, error } = dubbing;
-  const done = running ? percent(running.progress?.share ?? 0) : null;
+  const inQueue = queueShare(queue, queueProgress);
+  const done = running ? percent(running.progress?.share ?? 0) : inQueue === null ? null : percent(inQueue);
   useEffect(() => onPercent(done), [onPercent, done]);
+  const runningId = running?.id ?? queue.current;
+  useEffect(() => onRunning(runningId), [onRunning, runningId]);
   const installing = tools.progress ?? chineseTools.progress;
   const installed = installing ? percent(installing.doneBytes / installing.totalBytes) : null;
   useEffect(() => onInstallPercent(installed), [onInstallPercent, installed]);
-  const waiting = running === null && current !== null && current.waitsForReview;
+  const waiting = (running === null && current !== null && current.waitsForReview) || queue.items.some((item) => item.waitsForReview && item.leftOut === null);
   useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
   const { refresh } = dubbing;
   useEffect(() => {
@@ -64,6 +77,13 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
     if (current && !running) void dubbing.close();
   });
   const resting = running === null && !finished;
+  /** The queue only gives way when it is reading ahead too. */
+  const queueWorks = queue.current !== null && queueProgress?.step !== null;
+  const ownAhead = useReadAhead(current, resting && !queueWorks);
+  const queueAhead = current && queueProgress?.id === current.id && queueProgress.step === null ? { done: Math.round(queueProgress.share * current.lines.length), total: current.lines.length } : null;
+  const ahead = ownAhead ?? queueAhead;
+  /** The queue makes the rest of it after the approval. */
+  const isQueued = current !== null && queue.items.some((item) => item.id === current.id && !item.exported && item.leftOut === null);
   // Before the translation is finished there is nothing to correct yet.
   const unfinished = current !== null && (current.nextStep === "listen" || current.nextStep === "translate");
 
@@ -103,7 +123,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
           <TaskError message={error} />
         </div>
       )}
-      {running && <DubProgress running={running} picture={current?.picture ?? null} onCancel={dubbing.cancel} />}
+      {running && <DubProgress running={running} picture={current?.picture ?? null} waitsForQueue={queue.current !== null && queue.current !== running.id} onCancel={dubbing.cancel} />}
       {!running && finished && current && <DubDone project={current} voices={voices.voices} onEdit={dubbing.edit} onExport={(adds, burn) => void dubbing.exportVideo(current.id, adds, burn)} />}
       {resting && current && !current.videoFound && (
         <div className="grid gap-2 px-7 pb-4">
@@ -118,7 +138,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
           />
         </div>
       )}
-      {!running && !current && <DubSetup active={active} dubbing={dubbing} chineseTools={chineseTools} voices={voices} usualVoice={usualVoice} usualChoices={usualChoices} onChoices={onChoices} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
+      {!running && !current && <DubSetup active={active} dubbing={dubbing} queue={videoQueue} chineseTools={chineseTools} voices={voices} usualVoice={usualVoice} usualChoices={usualChoices} onChoices={onChoices} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
       {!running && current && unfinished && current.videoFound && (
         <div className="px-7">
           <p className="mb-4">{current.nextStep === "listen" ? "Video này chưa được chép lời." : "Bản dịch chưa xong."} Phần đã làm vẫn được giữ.</p>
@@ -139,7 +159,8 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
       {current && !unfinished && (
         // Stays there while it works, so that the place in the table and all choices are kept.
         <div className="animate-scene-enter min-h-0 flex-1" hidden={!resting}>
-          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} />
+          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} ahead={ahead} onApprove={isQueued ? () => void approval.approve(current.id, current.title) : undefined} />
+          <DubShareNames count={approval.asked} onAnswer={approval.answer} onClose={approval.close} />
         </div>
       )}
     </div>

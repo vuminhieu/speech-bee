@@ -1,0 +1,48 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import type { DubbingState } from "@/hooks/use-dubbing";
+import { nextToReview } from "@/lib/dub-queue";
+import { countWithoutNames, type DubQueue, shareNames, startDubbingQueue } from "@/lib/dub-queue-api";
+import { approveDubbing } from "@/lib/dubbing-api";
+import { errorMessage } from "@/lib/format";
+
+/** Approves a video of the queue: the queue makes the rest, and the user goes on with the next translation. */
+export function useQueueApproval(dubbing: DubbingState, queue: DubQueue) {
+  const [asked, setAsked] = useState<{ id: string; title: string; count: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const finish = async (id: string, title: string, share: boolean) => {
+    setAsked(null);
+    setBusy(true);
+    try {
+      if (share) await shareNames(id);
+      await approveDubbing(id);
+      await startDubbingQueue();
+      const next = nextToReview(queue, id);
+      await dubbing.close();
+      toast.success(`Đã duyệt “${title}”. Hàng đợi sẽ làm nốt video này.`, {
+        duration: 12_000,
+        action: next ? { label: `Mở ${next.title}`, onClick: () => void dubbing.open(next.id) } : undefined,
+      });
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return {
+    asked: asked?.count ?? null,
+    busy,
+    approve: async (id: string, title: string) => {
+      if (busy) return;
+      // What is still being typed belongs to it.
+      await dubbing.settled();
+      const count = await countWithoutNames(id).catch(() => 0);
+      if (count > 0) setAsked({ id, title, count });
+      else await finish(id, title, false);
+    },
+    answer: (share: boolean) => asked && void finish(asked.id, asked.title, share),
+    close: () => setAsked(null),
+  };
+}

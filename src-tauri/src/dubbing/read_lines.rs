@@ -76,9 +76,30 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
         mut save: impl FnMut(&Project) -> Result<(), String>,
         on_share: impl Fn(f64),
     ) -> Result<(), String> {
+        fs::create_dir_all(self.folder).map_err(unwritable)?;
+        let mut track = Track::new(&self.folder.join(VOICE_TRACK), video_seconds)?;
+        let used = self.read_all(project, video_seconds, Some(&mut track), &mut save, on_share).await?;
+        track.finish()?;
+        fs::write(self.folder.join(VOICE_READINGS), used).map_err(unwritable)
+    }
+
+    /// Reads everything the way `run` will, but only leaves the readings. A voice track that is not the one of the
+    /// project would be taken for it. `project` is a copy: its changes are of no use to anyone.
+    pub async fn run_ahead(&self, project: &mut Project, video_seconds: f64, on_share: impl Fn(f64)) -> Result<(), String> {
+        self.read_all(project, video_seconds, None, &mut |_| Ok(()), on_share).await.map(drop)
+    }
+
+    /// Returns the names of the readings, one on each line.
+    async fn read_all(
+        &self,
+        project: &mut Project,
+        video_seconds: f64,
+        mut track: Option<&mut Track>,
+        save: &mut impl FnMut(&Project) -> Result<(), String>,
+        on_share: impl Fn(f64),
+    ) -> Result<String, String> {
         fs::create_dir_all(self.folder.join(READINGS)).map_err(unwritable)?;
         let background = prompt::background(project);
-        let mut track = Track::new(&self.folder.join(VOICE_TRACK), video_seconds)?;
         let mut free_from = 0.0;
         let mut used = String::new();
         for i in 0..project.lines.len() {
@@ -101,7 +122,9 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
                 reading = self.faster(&reading, placed.speed).map_err(named)?;
                 placed.until = (placed.at + reading.seconds()).min(video_seconds);
             }
-            track.add(placed.at, &reading)?;
+            if let Some(track) = &mut track {
+                track.add(placed.at, &reading)?;
+            }
             free_from = placed.free_after();
             let line = &mut project.lines[i];
             line.placed = Some(placed);
@@ -110,8 +133,7 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
                 save(project)?;
             }
         }
-        track.finish()?;
-        fs::write(self.folder.join(VOICE_READINGS), used).map_err(unwritable)
+        Ok(used)
     }
 
     /// Finds the words to read. The real length of the reading decides: "42.000" is one word, but takes long to say.

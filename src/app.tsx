@@ -47,6 +47,8 @@ export function App() {
   const readings = useReadings();
   const transcripts = useTranscripts();
   const [dubPercent, setDubPercent] = useState<number | null>(null);
+  /** Id of the dubbing that is being worked on. */
+  const [dubRunning, setDubRunning] = useState<string | null>(null);
   const [installPercent, setInstallPercent] = useState<number | null>(null);
   const [dubWaiting, setDubWaiting] = useState(false);
 
@@ -169,6 +171,7 @@ export function App() {
                 usualChoices={settings.dubbingChoices}
                 onChoices={settings.keepDubbingChoices}
                 onPercent={setDubPercent}
+                onRunning={setDubRunning}
                 onInstallPercent={setInstallPercent}
                 onWaiting={setDubWaiting}
                 changes={storageChanges + wordChanges}
@@ -180,7 +183,7 @@ export function App() {
             <div className="screen" hidden={screen !== "storage"} inert={screen !== "storage"}>
               <StorageScreen
                 active={screen === "storage"}
-                dubbing={dubPercent !== null}
+                dubbing={dubRunning}
                 onChanged={() => {
                   setStorageChanges((count) => count + 1);
                   void readings.reload();

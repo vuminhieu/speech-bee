@@ -12,6 +12,7 @@ mod pronunciation;
 mod saved;
 mod sidecar;
 mod speech;
+mod stay_awake;
 mod storage;
 mod stt;
 mod text_chunks;
@@ -65,6 +66,8 @@ pub fn run() -> ExitCode {
             app.manage(dubbing::library::Library::new(projects));
             app.manage(dubbing::tools::Installer::default());
             app.manage(root);
+            app.manage(dubbing::queue_worker::Queue::default());
+            dubbing::queue_worker::start(handle);
 
             // Windows made from the configuration alone ask for permission on every paste button click.
             let window = app.config().app.windows.first().ok_or("no window configured")?.clone();
@@ -138,6 +141,17 @@ pub fn run() -> ExitCode {
             dubbing::commands::delete_dubbing_and_videos,
             dubbing::commands::trim_dubbing,
             dubbing::commands::run_dubbing,
+            dubbing::commands::read_dubbing_ahead,
+            dubbing::queue_commands::dubbing_queue,
+            dubbing::queue_commands::videos_in,
+            dubbing::queue_commands::count_without_names,
+            dubbing::queue_commands::share_names,
+            dubbing::queue_commands::add_to_dubbing_queue,
+            dubbing::queue_commands::start_dubbing_queue,
+            dubbing::queue_commands::pause_dubbing_queue,
+            dubbing::queue_commands::order_dubbing_queue,
+            dubbing::queue_commands::remove_from_dubbing_queue,
+            dubbing::queue_commands::retry_in_dubbing_queue,
             dubbing::commands::export_dubbing,
             dubbing::commands::remake_dubbing,
             dubbing::commands::cancel_dubbing,
