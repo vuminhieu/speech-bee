@@ -2,6 +2,12 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.4.6
+
+- VietSub và Thuyết Minh: lưu tên riêng và ghi chú thành Bộ tên, rồi dùng lại cho các tập sau của cùng một phim.
+- Video mới bắt đầu với các tùy chọn của lần trước.
+- Giọng bạn tạo được giữ thêm một bản, tự trở lại nếu tệp giọng bị mất hoặc hỏng.
+
 ## 0.4.5
 
 - Bấm lại mục đang mở ở thanh bên để về trang đầu của màn đó: VietSub và Thuyết Minh, Speech to Text, Quản lý giọng.
