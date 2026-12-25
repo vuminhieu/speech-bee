@@ -4,23 +4,12 @@ Người dùng đọc mục của phiên bản mới trong **Cài đặt**, ph�
 
 ## 0.6.1
 
-- Nhiều giọng trong một video: đánh dấu các câu của một nhân vật rồi chọn giọng cho cả nhóm.
-- Sửa được mốc giờ, tách một câu làm hai, gộp hai câu, ở nút ba chấm của mỗi câu.
-
-## 0.6.0
-
-- Chọn cỡ, màu, viền hoặc nền, và vị trí của phụ đề in vào hình, có xem trước ngay trên video.
-- Che phụ đề có sẵn trong hình: khoanh vùng rồi làm mờ hoặc phủ đen.
-- Dùng tệp phụ đề .srt, .vtt có sẵn thay cho bước nghe, hoặc thay cho cả bước dịch nếu tệp là tiếng Việt.
-
-## 0.5.0
-
-- Làm phim bộ: chọn nhiều tập hoặc kéo cả thư mục vào, máy làm lần lượt trong Hàng đợi. Để chạy qua đêm được, máy tính không tự ngủ khi đang làm.
-- Duyệt và sửa tập này trong khi tập khác đang chạy.
-- Trong lúc bạn duyệt, máy đọc sẵn giọng Việt. Duyệt xong có video nhanh hơn nhiều.
-- Tên riêng ghi ở một tập dùng được cho các tập chưa duyệt.
-- Màn Dung lượng chỉ khóa đúng video đang chạy.
-- Sau khi lên bản này thì không quay về 0.4.7 được, vì danh sách đã lưu có thêm phần mới.
+- Làm phim bộ: chọn nhiều tập hoặc kéo cả thư mục vào, máy làm lần lượt trong Hàng đợi, để chạy qua đêm được. Duyệt tập này trong khi tập khác đang chạy.
+- Trong lúc bạn duyệt, máy đọc sẵn giọng Việt, nên duyệt xong có video nhanh hơn nhiều. Tên riêng ghi ở một tập dùng được cho các tập chưa duyệt.
+- Chọn cỡ, màu, nền và vị trí của phụ đề in vào hình, có xem trước. Che được phụ đề có sẵn trong hình bằng cách làm mờ hoặc phủ đen.
+- Dùng tệp phụ đề .srt, .vtt có sẵn thay cho bước nghe, hoặc cả bước dịch nếu tệp là tiếng Việt.
+- Nhiều giọng trong một video: đánh dấu các câu của một nhân vật rồi chọn giọng. Sửa được mốc giờ, tách và gộp câu ở nút ba chấm.
+- Sau khi lên bản này thì không quay về bản cũ được, vì danh sách đã lưu có thêm phần mới.
 
 ## 0.4.7
 
