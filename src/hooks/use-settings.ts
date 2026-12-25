@@ -20,12 +20,13 @@ function followSystem(changed: () => void) {
   return () => systemDark.removeEventListener("change", changed);
 }
 
-const NOTHING: Settings = { theme: null, autoUpdateCheck: null };
+const NOTHING: Settings = { theme: null, autoUpdateCheck: null, dubbingVoice: null };
 
 /** They take effect at once, and are kept for the next start. */
 export function useSettings() {
   const [theme, setTheme] = useState(start.theme);
   const [autoUpdateCheck, setAutoUpdateCheck] = useState(start.autoUpdateCheck);
+  const [dubbingVoice, setDubbingVoice] = useState(start.dubbingVoice);
   const dark = useSyncExternalStore(followSystem, () => isDark(theme));
 
   useEffect(() => void showTheme(dark), [dark]);
@@ -54,6 +55,12 @@ export function useSettings() {
     chooseAutoUpdateCheck: (next: boolean) => {
       setAutoUpdateCheck(next);
       save({ autoUpdateCheck: next });
+    },
+    /** Null until the user chose one. */
+    dubbingVoice,
+    chooseDubbingVoice: (id: string) => {
+      setDubbingVoice(id);
+      save({ dubbingVoice: id });
     },
   };
 }

@@ -59,7 +59,7 @@ src-tauri/src/          Phần Rust
 ├── stt.rs              Nhận dạng bằng sherpa-onnx
 ├── vietnote_text/      Dấu câu, viết hoa, chữ số cho VietNote
 ├── pronunciation/      Bảng cách đọc: từ có sẵn, ghép với từ của người dùng, đổi chữ
-├── saved/              Bản đọc, bản chép lời, cách đọc và cài đặt trong SQLite; xóa, hoàn tác, sửa kho hỏng
+├── saved/              Bản đọc, bản chép lời, cách đọc, lựa chọn về giọng và cài đặt trong SQLite; xóa, hoàn tác, sửa kho hỏng
 ├── storage.rs          Mỗi thứ chiếm bao nhiêu, cho màn Dung lượng
 ├── updates.rs          Các lệnh của phần Cập nhật
 ├── ai_components/      So, tải, thay engine và mô hình; trả lại bản cũ khi lỗi
@@ -105,6 +105,7 @@ src-tauri/src/          Phần Rust
   - Tên tệp trong `readings/` của bản lồng tiếng tính theo chữ đã đổi. `voice-readings.txt` ghi những tệp thật sự nằm trong `voice.wav`; `reads_other_words` so với nó để biết giọng còn theo cách cũ. Chỉ xem tệp có trên đĩa thì không đủ: đổi rồi đổi về như cũ, tệp cũ vẫn còn đó.
 - **Cài đặt** được đưa vào trang bằng `initialization_script` trước khi vẽ, để không nháy sai nền.
 - **Giọng nhân bản** lưu ở `engines/vieneu/voices/`. Engine không có lệnh đổi tên, nên app sửa trường `name` trong tệp JSON và chép nguyên văn phần còn lại; engine đọc lại tệp mỗi lần liệt kê.
+- **Lựa chọn về giọng** (yêu thích, ẩn, tên mới của giọng có sẵn) nằm ở bảng `voices` trong SQLite, theo `id` của engine. `with_voice_choices` ghép chúng vào danh sách; kho hỏng thì vẫn đủ giọng với tên gốc. Luật giọng nào hiện ở đâu nằm trong `src/lib/voice-list.ts`.
 - **Lồng tiếng** chạy sáu bước: chép lời, dịch, đọc, tách lời, trộn tiếng, ghi video. Tiếng đã trộn (`dubbed.wav`) là tiếng nghe thử trong app và cũng là tiếng được ghi vào video. Bước đã xong được ghi trong `project.json`, nên tắt app rồi vẫn làm tiếp.
   - **Loại video** là `adds` trong `project.json`: `both`, `subtitles`, `voice`; thiếu trường này là `both`. `Project::needs` cho biết bước nào cần. Bước không cần vẫn giữ dấu đã xong, nên đổi qua lại không phải đọc lại; đổi loại chỉ bỏ bước ghi video.
   - Vietsub dùng `cues_for_original`: bản dịch đầy đủ `vi`, theo giờ lời gốc. Hai loại kia dùng `spoken` và `placed`. `linesFor` trong `dub-lines.ts` tính y như vậy cho phần xem trước; sửa một bên thì sửa cả bên kia.

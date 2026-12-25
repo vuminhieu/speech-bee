@@ -9,6 +9,7 @@ import { useVoicePreview } from "@/hooks/use-voice-preview";
 import type { Voice } from "@/lib/api";
 import { hasVoice } from "@/lib/dub-result";
 import type { DubbingKind, DubbingSettings, OriginalVoice } from "@/lib/dubbing-api";
+import { describeVoice, groupedVoices } from "@/lib/voice-list";
 
 const KINDS: { id: DubbingKind; name: string }[] = [
   { id: "film", name: "Phim" },
@@ -53,11 +54,14 @@ export function DubSettings({ settings, voices, onChange }: Props) {
                 Chọn giọng
               </option>
             )}
-            {voices.map((voice) => (
-              <option key={voice.id} value={voice.id}>
-                {voice.name}
-                {voice.custom ? " (giọng của tôi)" : ""}
-              </option>
+            {groupedVoices(voices, settings.voice).map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.voices.map((voice) => (
+                  <option key={voice.id} value={voice.id}>
+                    {voice.name} ({describeVoice(voice).replace(/^Giọng /, "")})
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
           {voice && <VoicePreviewButton voice={voice} preview={preview} onToggle={(id, playing) => void toggle(id, playing)} />}

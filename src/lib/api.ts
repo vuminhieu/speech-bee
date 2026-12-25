@@ -4,12 +4,21 @@ import type { SavedReading, SavedTranscript } from "@/lib/saved-api";
 
 export type Region = "Bắc" | "Trung" | "Nam";
 
+export type VoiceStyle = "tu_nhien" | "tin_tuc" | "doc_truyen";
+
 export interface Voice {
   id: string;
   name: string;
+  /** What it was called before the user gave it another name. Only for voices that come with the app. */
+  originalName: string | null;
   gender: "male" | "female" | null;
   region: Region | null;
+  style: VoiceStyle | null;
+  /** Made by the user. */
   custom: boolean;
+  favorite: boolean;
+  /** Not offered where a voice is chosen. */
+  hidden: boolean;
 }
 
 export interface VoiceList {
@@ -81,8 +90,10 @@ export const prepareReference = (path: string) => invoke<Clip>("prepare_referenc
 export const cloneVoice = (name: string, clip: Clip, start: number, end: number) =>
   invoke<Voice>("clone_voice", { name, clip: clip.path, start, end });
 export const readDocument = (path: string) => invoke<TextDocument>("read_document", { path });
-/** Only the name; it still sounds and is found the same. */
+/** Only the name; it still sounds and is found the same. An empty one brings back the name a voice came with. */
 export const renameVoice = (id: string, name: string) => invoke<void>("rename_voice", { id, name });
+export type VoiceMarks = Partial<Pick<Voice, "favorite" | "hidden">>;
+export const markVoice = (id: string, marks: VoiceMarks) => invoke<void>("mark_voice", { id, ...marks });
 export const deleteVoice = (id: string) => invoke<void>("delete_voice", { id });
 /** Resolves to false when the user cancels the save dialog. */
 export const exportAudio = (clip: Pick<Clip, "path">, fileName: string) =>

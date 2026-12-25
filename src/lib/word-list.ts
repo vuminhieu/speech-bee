@@ -1,4 +1,6 @@
 /** The table of how words are read. The rules themselves are in `src-tauri/src/pronunciation/mod.rs`. */
+import { plainText } from "./plain-text.ts";
+
 export interface Word {
   id: string;
   /** One or more spellings with commas between them. */
@@ -13,11 +15,9 @@ export interface Word {
   changed: boolean;
 }
 
-const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/đ/gi, "d").toLowerCase();
-
 export function findWords(words: Word[], search: string): Word[] {
-  const wanted = plain(search.trim());
-  return words.filter((word) => plain(word.written).includes(wanted) || plain(word.spoken).includes(wanted));
+  const wanted = plainText(search.trim());
+  return words.filter((word) => plainText(word.written).includes(wanted) || plainText(word.spoken).includes(wanted));
 }
 
 const spellings = (written: string) => written.split(",").map((spelling) => spelling.normalize("NFC").trim().replace(/\s+/g, " "));

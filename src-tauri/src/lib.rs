@@ -108,6 +108,7 @@ pub fn run() -> ExitCode {
             saved::commands::list_words,
             saved::commands::save_word,
             saved::commands::delete_word,
+            saved::commands::mark_voice,
             saved::commands::save_settings,
             commands::preview_word,
             dubbing::commands::missing_dubbing_tools,

@@ -106,6 +106,12 @@ pub async fn delete_word(app: AppHandle, id: String) -> Result<WordList, String>
     .await
 }
 
+/// Leaves alone what is `None`.
+#[tauri::command]
+pub async fn mark_voice(app: AppHandle, id: String, favorite: Option<bool>, hidden: Option<bool>) -> Result<(), String> {
+    blocking(move || app.state::<Store>().mark_voice(&id, favorite, hidden)).await
+}
+
 #[tauri::command]
 pub async fn save_settings(app: AppHandle, settings: Settings) -> Result<(), String> {
     blocking(move || app.state::<Store>().save_settings(settings)).await

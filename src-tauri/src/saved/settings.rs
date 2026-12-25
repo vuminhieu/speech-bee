@@ -13,17 +13,19 @@ pub enum Theme {
 }
 
 /// `None` is what was never chosen.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub theme: Option<Theme>,
     pub auto_update_check: Option<bool>,
+    /// Id of the voice new dubbings start with.
+    pub dubbing_voice: Option<String>,
 }
 
 impl Store {
     /// What cannot be read counts as never chosen.
     pub fn settings(&self) -> Settings {
-        Settings { theme: self.setting("theme"), auto_update_check: self.setting("autoUpdateCheck") }
+        Settings { theme: self.setting("theme"), auto_update_check: self.setting("autoUpdateCheck"), dubbing_voice: self.setting("dubbingVoice") }
     }
 
     /// Leaves alone what is `None`.
@@ -35,6 +37,9 @@ impl Store {
         }
         if let Some(on) = new.auto_update_check {
             values.push(("autoUpdateCheck", json(serde_json::to_string(&on))?));
+        }
+        if let Some(voice) = new.dubbing_voice {
+            values.push(("dubbingVoice", json(serde_json::to_string(&voice))?));
         }
         self.with(|db| {
             let change = db.transaction()?;

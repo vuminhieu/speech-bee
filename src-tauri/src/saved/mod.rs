@@ -6,6 +6,7 @@ pub mod commands;
 pub mod readings;
 pub mod settings;
 pub mod transcripts;
+pub mod voices;
 pub mod words;
 
 use crate::storage::{StorageItem, StoredKind};
@@ -69,6 +70,9 @@ const STEPS: &[&str] = &[
         english INTEGER NOT NULL,
         enabled INTEGER NOT NULL
     );
+",
+    "
+    CREATE TABLE voices (id TEXT PRIMARY KEY, name TEXT, favorite INTEGER NOT NULL, hidden INTEGER NOT NULL);
 ",
 ];
 

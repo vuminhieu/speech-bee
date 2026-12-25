@@ -15,6 +15,8 @@ import { baseName, percent } from "@/lib/format";
 interface Props {
   active: boolean;
   voices: Voices;
+  /** Id of the voice the user chose for new dubbings. */
+  usualVoice: string | null;
   /** How far the running work is, 0 to 100, or null when nothing runs. */
   onPercent: (percent: number | null) => void;
   /** Whether the open dubbing waits for the user to approve its translation. */
@@ -23,7 +25,7 @@ interface Props {
   changes: number;
 }
 
-export function DubScreen({ active, voices, onPercent, onWaiting, changes }: Props) {
+export function DubScreen({ active, voices, usualVoice, onPercent, onWaiting, changes }: Props) {
   const dubbing = useDubbing();
   /** Where the editor puts its buttons, next to the title. */
   const [actions, setActions] = useState<HTMLElement | null>(null);
@@ -103,7 +105,7 @@ export function DubScreen({ active, voices, onPercent, onWaiting, changes }: Pro
           />
         </div>
       )}
-      {!running && !current && <DubSetup active={active} dubbing={dubbing} voices={voices} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
+      {!running && !current && <DubSetup active={active} dubbing={dubbing} voices={voices} usualVoice={usualVoice} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
       {!running && current && unfinished && current.videoFound && (
         <div className="px-7">
           <p className="mb-4">{current.nextStep === "listen" ? "Video này chưa được chép lời." : "Bản dịch chưa xong."} Phần đã làm vẫn được giữ.</p>

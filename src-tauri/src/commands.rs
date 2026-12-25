@@ -78,9 +78,10 @@ pub fn app_status(root: State<DataRoot>) -> AppStatus {
 }
 
 #[tauri::command]
-pub async fn list_voices(activity: State<'_, Activity>, tts: State<'_, TtsEngine>) -> Result<VoiceList, String> {
+pub async fn list_voices(app: AppHandle, activity: State<'_, Activity>, tts: State<'_, TtsEngine>) -> Result<VoiceList, String> {
     let _busy = activity.begin().await;
-    tts.voices().await
+    let list = tts.voices().await?;
+    blocking(move || Ok(app.state::<Store>().with_voice_choices(list))).await
 }
 
 /// Reads the text part by part, and saves the result when `save_as` has the name of the voice. Returns `None` when `cancel_speech` was called meanwhile.
@@ -226,17 +227,24 @@ pub async fn clone_voice(
     tts.clone_voice(&id, name, wav).await
 }
 
+/// Without a name, a voice of the engine gets its own one back.
 #[tauri::command]
-pub async fn rename_voice(activity: State<'_, Activity>, tts: State<'_, TtsEngine>, id: String, name: String) -> Result<(), String> {
+pub async fn rename_voice(app: AppHandle, activity: State<'_, Activity>, tts: State<'_, TtsEngine>, id: String, name: String) -> Result<(), String> {
     let _busy = activity.begin().await;
-    let name = checked_name(&name)?.ok_or("Hãy đặt tên cho giọng.")?;
-    tts.rename_voice(&id, &name)
+    let name = checked_name(&name)?;
+    if tts.is_own(&id)? {
+        return tts.rename_voice(&id, &name.ok_or("Hãy đặt tên cho giọng.")?);
+    }
+    blocking(move || app.state::<Store>().name_voice(&id, name.as_deref())).await
 }
 
 #[tauri::command]
-pub async fn delete_voice(activity: State<'_, Activity>, tts: State<'_, TtsEngine>, id: String) -> Result<(), String> {
+pub async fn delete_voice(app: AppHandle, activity: State<'_, Activity>, tts: State<'_, TtsEngine>, id: String) -> Result<(), String> {
     let _busy = activity.begin().await;
-    tts.delete_voice(&id).await
+    tts.delete_voice(&id).await?;
+    // The voice is gone either way. A row left behind belongs to nothing.
+    let _ = blocking(move || app.state::<Store>().forget_voice(&id)).await;
+    Ok(())
 }
 
 /// A new transcript.
