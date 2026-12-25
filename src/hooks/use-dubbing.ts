@@ -15,8 +15,10 @@ import {
   type DubbingSettings,
   type DubLine,
   type DubbingSummary,
+  editDubbingLine,
   exportDubbing,
   type LineChange,
+  type LineEdit,
   listDubbings,
   moveDubbingVideo,
   openDubbing,
@@ -246,6 +248,7 @@ export function useDubbing() {
       (id: string, changesFor: (lines: DubLine[]) => LineChange[]) => update(() => changeDubbingLines(id, changesFor(newest.current?.lines ?? [])), true),
       [update],
     ),
+    editLine: (id: string, edit: LineEdit) => update(() => editDubbingLine(id, edit), true),
     changeSettings: (id: string, settings: DubbingSettings) => update(() => changeDubbingSettings(id, settings, false), true),
     translateAgain: (id: string, settings: DubbingSettings) =>
       work(async (onProgress) => {

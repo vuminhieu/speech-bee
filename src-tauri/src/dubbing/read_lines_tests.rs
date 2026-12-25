@@ -12,13 +12,16 @@ use tauri::async_runtime::block_on;
 #[derive(Default)]
 struct FakeReader {
     asked: RefCell<Vec<String>>,
+    /// Who read them.
+    voices: RefCell<Vec<String>>,
     /// Texts that fail, and how often.
     failing: RefCell<Vec<(&'static str, usize)>>,
 }
 
 impl Reader for FakeReader {
-    async fn read(&self, text: &str) -> Result<Vec<u8>, String> {
+    async fn read(&self, text: &str, voice: &str) -> Result<Vec<u8>, String> {
         self.asked.borrow_mut().push(text.to_owned());
+        self.voices.borrow_mut().push(voice.to_owned());
         if let Some((_, left)) = self.failing.borrow_mut().iter_mut().find(|(failing, left)| text == *failing && *left > 0) {
             *left -= 1;
             return Err("bộ đọc hỏng".into());
@@ -383,4 +386,18 @@ fn after_reading_ahead_only_what_changed_is_read() {
     setup.project.lines.iter_mut().for_each(|line| line.spoken = None);
     setup.run_ahead().unwrap();
     assert!(setup.asked().contains(&"Một câu.".into()));
+}
+
+#[test]
+fn a_line_can_have_a_voice_of_its_own() {
+    let mut setup = Setup::new(&AHEAD[..1], &[]);
+    setup.project.lines.push(Line { vi: "Câu hai.".into(), voice: Some("other".into()), ..Line::new(5.0, 7.0, "Two.".into()) });
+    setup.run().unwrap();
+    assert_eq!(setup.reader.voices.take(), ["voice", "other"]);
+    assert!(!reads_other_words(&setup.folder, &setup.project, &setup.words));
+    // Another voice for the video leaves that line alone.
+    setup.project.voice = "third".into();
+    setup.project.lines[0].spoken = None;
+    setup.run().unwrap();
+    assert_eq!(setup.reader.voices.take(), ["third"]);
 }

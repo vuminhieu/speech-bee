@@ -191,7 +191,7 @@ fn only_corrected_lines_are_translated_again() {
     let own = "Dial 911";
     project.finish(super::super::project::Step::Translate);
     project.approved = false;
-    let english = |index, en: &str| super::super::edit::LineChange { index, vi: None, skip: None, en: Some(en.into()) };
+    let english = |index, en: &str| super::super::edit::LineChange { index, vi: None, skip: None, en: Some(en.into()), voice: None };
     project.change_lines(vec![english(2, own), english(16, "seventeenth")]).unwrap();
     let translator = fake(|_, prompt| Ok(translate_all(prompt)));
     let shares = RefCell::new(Vec::new());

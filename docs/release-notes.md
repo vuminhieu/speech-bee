@@ -2,6 +2,11 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.6.1
+
+- Nhiều giọng trong một video: đánh dấu các câu của một nhân vật rồi chọn giọng cho cả nhóm.
+- Sửa được mốc giờ, tách một câu làm hai, gộp hai câu, ở nút ba chấm của mỗi câu.
+
 ## 0.6.0
 
 - Chọn cỡ, màu, viền hoặc nền, và vị trí của phụ đề in vào hình, có xem trước ngay trên video.

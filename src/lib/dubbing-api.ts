@@ -56,6 +56,8 @@ export interface DubLine {
   edited: boolean;
   /** Keeps the original sound. */
   skip: boolean;
+  /** Id of the voice that reads it. Null for the one of the video. */
+  voice: string | null;
   /** When it is read, and how much faster than normal. */
   placed: { at: number; until: number; speed: number } | null;
 }
@@ -170,7 +172,12 @@ export interface LineChange {
   skip?: boolean;
   /** Only while the translation waits for review. The line is translated again, unless the user wrote or skipped it. */
   en?: string;
+  /** Id of the voice that reads it. Empty for the one of the video. */
+  voice?: string;
 }
+
+/** The same as `LineEdit` in `src-tauri/src/dubbing/line_edit.rs`. */
+export type LineEdit = { kind: "split"; index: number; at: number } | { kind: "join"; index: number } | { kind: "times"; index: number; start: number; end: number };
 
 type OnProgress = (progress: DubbingProgress) => void;
 
@@ -225,6 +232,8 @@ export const changeDubbingLanguage = (id: string, language: DubbingLanguage, set
   invoke<Dubbing>("change_dubbing_language", { id, language, settings });
 export const openDubbing = (id: string) => invoke<Dubbing>("open_dubbing", { id });
 export const changeDubbingLines = (id: string, changes: LineChange[]) => invoke<Dubbing>("change_dubbing_lines", { id, changes });
+/** All lines after it get other numbers. */
+export const editDubbingLine = (id: string, edit: LineEdit) => invoke<Dubbing>("edit_dubbing_line", { id, edit });
 export const changeDubbingSettings = (id: string, settings: DubbingSettings, translateAgain: boolean) =>
   invoke<Dubbing>("change_dubbing_settings", { id, settings, translateAgain });
 /** Fails while lines wait for a new translation. */

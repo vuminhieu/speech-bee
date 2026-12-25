@@ -7,6 +7,7 @@ mod fit;
 mod han;
 pub mod job;
 pub mod library;
+pub mod line_edit;
 pub mod llama_server;
 pub mod look;
 mod mix;

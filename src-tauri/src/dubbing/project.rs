@@ -152,6 +152,9 @@ pub struct Line {
     pub edited: bool,
     /// Leaves the original sound as it is here.
     pub skip: bool,
+    /// Id of the voice that reads it, when it is not the one of the video.
+    #[serde(default)]
+    pub voice: Option<String>,
     /// Where the reading ended up; `None` until the line is read.
     #[serde(default)]
     pub placed: Option<Placed>,
@@ -159,7 +162,7 @@ pub struct Line {
 
 impl Line {
     pub fn new(start: f64, end: f64, en: String) -> Self {
-        Self { start, end, en, recognised: None, en_edited: false, vi: String::new(), spoken: None, edited: false, skip: false, placed: None }
+        Self { start, end, en, recognised: None, en_edited: false, vi: String::new(), spoken: None, edited: false, skip: false, voice: None, placed: None }
     }
 
     /// Still has to be translated. Lines the user emptied and those that could not be translated do not.
@@ -335,6 +338,10 @@ impl Project {
     /// Whether subtitles become part of the picture, which is then encoded again.
     pub fn draws_subtitles(&self) -> bool {
         self.adds.subtitles() && self.burn_subtitles
+    }
+
+    pub fn voice_of<'a>(&'a self, line: &'a Line) -> &'a str {
+        line.voice.as_deref().unwrap_or(&self.voice)
     }
 
     /// A video was made of what is approved, or of what was approved before some changes.

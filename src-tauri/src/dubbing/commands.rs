@@ -5,6 +5,7 @@ use super::{
     exports::{to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
     library::{Library, Summary},
+    line_edit::LineEdit,
     look::Look,
     queue_commands::leave_queue,
     queue_worker::Queue,
@@ -193,6 +194,12 @@ pub async fn open_dubbing(app: AppHandle, id: String) -> Result<Dubbing, String>
 #[tauri::command]
 pub async fn change_dubbing_lines(app: AppHandle, id: String, changes: Vec<LineChange>) -> Result<Dubbing, String> {
     blocking(move || app.state::<Library>().change(&id, |p| p.change_lines(changes)).map(|project| shown(&app, project))).await
+}
+
+/// Cuts, joins or moves lines. All lines after it get other numbers.
+#[tauri::command]
+pub async fn edit_dubbing_line(app: AppHandle, id: String, edit: LineEdit) -> Result<Dubbing, String> {
+    blocking(move || app.state::<Library>().change(&id, |p| p.edit_line(edit)).map(|project| shown(&app, project))).await
 }
 
 #[tauri::command]
