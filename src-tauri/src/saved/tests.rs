@@ -7,6 +7,7 @@ use crate::{
     commands::clip_in,
     pronunciation::WordInput,
     stt::{Segment, SttModel, Transcript},
+    tts::{to_voice_list, VoiceList},
 };
 use std::time::Instant;
 
@@ -459,6 +460,8 @@ fn every_older_database_gets_words_and_settings() {
         let store = temp.open();
         store.save_word(typed(None, "Zalo", "da lô")).unwrap();
         assert_eq!((store.readings(200).total, store.word_list().notice, store.words().spoken_form("Zalo")), (1, None, "da lô".into()));
+        store.mark_voice("mai_anh", Some(true), None).unwrap();
+        assert!(store.with_voice_choices(voices()).voices[1].favorite);
     }
 }
 
@@ -509,11 +512,65 @@ fn without_a_database_the_words_of_the_app_still_work() {
 fn settings_are_kept_one_by_one() {
     let temp = Temp::new();
     assert_eq!(temp.open().settings(), Settings::default());
-    temp.open().save_settings(Settings { theme: Some(Theme::System), auto_update_check: None }).unwrap();
-    temp.open().save_settings(Settings { theme: None, auto_update_check: Some(false) }).unwrap();
+    temp.open().save_settings(Settings { theme: Some(Theme::System), ..Settings::default() }).unwrap();
+    temp.open().save_settings(Settings { auto_update_check: Some(false), ..Settings::default() }).unwrap();
+    temp.open().save_settings(Settings { dubbing_voice: Some("mai_anh".into()), ..Settings::default() }).unwrap();
     let store = temp.open();
-    assert_eq!(store.settings(), Settings { theme: Some(Theme::System), auto_update_check: Some(false) });
-    assert_eq!(serde_json::to_string(&store.settings()).unwrap(), r#"{"theme":"system","autoUpdateCheck":false}"#);
+    assert_eq!(store.settings(), Settings { theme: Some(Theme::System), auto_update_check: Some(false), dubbing_voice: Some("mai_anh".into()) });
+    assert_eq!(serde_json::to_string(&store.settings()).unwrap(), r#"{"theme":"system","autoUpdateCheck":false,"dubbingVoice":"mai_anh"}"#);
     store.with(|db| Ok(db.execute("UPDATE settings SET value = '\"purple\"' WHERE key = 'theme'", [])?)).unwrap();
-    assert_eq!(store.settings(), Settings { theme: None, auto_update_check: Some(false) });
+    assert_eq!(store.settings(), Settings { theme: None, auto_update_check: Some(false), dubbing_voice: Some("mai_anh".into()) });
+}
+
+/// One voice of the user, then two of the engine.
+fn voices() -> VoiceList {
+    let preset = |id: &str, name: &str| serde_json::json!({ "id": id, "name": name, "gender": "female", "region": "Bắc", "style": "tin_tuc" });
+    let list = serde_json::json!({ "presets": [preset("mai_anh", "Mai Anh"), preset("ha_my", "Hà My")], "custom": [{ "id": "giong_1", "name": "Kênh cũ" }] });
+    to_voice_list(serde_json::from_value(list).unwrap())
+}
+
+#[test]
+fn choices_about_voices_are_kept_one_by_one() {
+    let temp = Temp::new();
+    temp.open().mark_voice("mai_anh", Some(true), None).unwrap();
+    temp.open().name_voice("mai_anh", Some("MC tin tức")).unwrap();
+    temp.open().mark_voice("mai_anh", None, Some(true)).unwrap();
+    let store = temp.open();
+    let shown = |store: &Store, index: usize| {
+        let voice = store.with_voice_choices(voices()).voices.remove(index);
+        (voice.name, voice.original_name, voice.favorite, voice.hidden)
+    };
+    assert_eq!(shown(&store, 1), ("MC tin tức".into(), Some("Mai Anh".into()), true, true));
+    assert_eq!(shown(&store, 2), ("Hà My".into(), None, false, false));
+    store.mark_voice("mai_anh", Some(false), Some(false)).unwrap();
+    store.name_voice("mai_anh", None).unwrap();
+    assert_eq!(shown(&store, 1), ("Mai Anh".into(), None, false, false));
+    // Typing the usual name is no change.
+    store.name_voice("mai_anh", Some("Mai Anh")).unwrap();
+    assert_eq!(shown(&store, 1), ("Mai Anh".into(), None, false, false));
+}
+
+#[test]
+fn own_voices_can_be_favorites_and_are_forgotten_when_deleted() {
+    let temp = Temp::new();
+    let store = temp.open();
+    store.mark_voice("giong_1", Some(true), Some(true)).unwrap();
+    store.name_voice("giong_1", Some("khác")).unwrap();
+    store.mark_voice("gone", Some(true), None).unwrap();
+    let list = store.with_voice_choices(voices());
+    assert_eq!(list.voices.len(), 3);
+    let own = &list.voices[0];
+    assert!(own.name == "Kênh cũ" && own.original_name.is_none() && own.favorite && !own.hidden);
+    store.forget_voice("giong_1").unwrap();
+    assert!(!store.with_voice_choices(voices()).voices[0].favorite);
+}
+
+#[test]
+fn without_a_database_all_voices_are_still_listed() {
+    let temp = Temp::new();
+    fs::create_dir(temp.database()).unwrap();
+    let store = temp.open();
+    let list = store.with_voice_choices(voices());
+    assert!(list.voices.len() == 3 && list.voices.iter().all(|voice| !voice.hidden));
+    assert!(store.mark_voice("mai_anh", Some(true), None).is_err() && store.name_voice("mai_anh", None).is_err());
 }

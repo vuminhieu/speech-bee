@@ -1,0 +1,73 @@
+/** Which voices are shown where, and in what order. */
+import type { Region, Voice, VoiceStyle } from "./api.ts";
+import { plainText } from "./plain-text.ts";
+
+/** The voice made for the channel; new dubbings start with it until the user decides otherwise. */
+const FIRST_DUBBING_VOICE = "giong_kenh_cu";
+
+export const STYLES: Record<VoiceStyle, string> = { tu_nhien: "tự nhiên", tin_tuc: "tin tức", doc_truyen: "kể chuyện" };
+
+export type VoiceScope = "all" | "own" | "favorite" | "hidden";
+
+export interface VoiceFilter {
+  search: string;
+  scope: VoiceScope;
+  region: Region | null;
+  gender: "male" | "female" | null;
+  style: VoiceStyle | null;
+}
+
+export const NO_FILTER: VoiceFilter = { search: "", scope: "all", region: null, gender: null, style: null };
+
+const inScope = (voice: Voice, scope: VoiceScope) =>
+  scope === "hidden" ? voice.hidden : !voice.hidden && (scope === "all" || (scope === "own" ? voice.custom : voice.favorite));
+
+/** What is not known about a voice does not match either. */
+export function findVoices(voices: Voice[], { search, scope, region, gender, style }: VoiceFilter): Voice[] {
+  const wanted = plainText(search.trim());
+  return voices.filter(
+    (voice) =>
+      inScope(voice, scope) &&
+      (region === null || voice.region === region) &&
+      (gender === null || voice.gender === gender) &&
+      (style === null || voice.style === style) &&
+      (plainText(voice.name).includes(wanted) || plainText(voice.originalName ?? "").includes(wanted)),
+  );
+}
+
+/** The voices to choose from: favorites first, without hidden ones unless one is in use. */
+export function offeredVoices(voices: Voice[], inUse: string | undefined): Voice[] {
+  const offered = voices.filter((voice) => !voice.hidden || voice.id === inUse);
+  return [...offered.filter((voice) => voice.favorite), ...offered.filter((voice) => !voice.favorite)];
+}
+
+/** The same in groups, each voice only once. */
+export function groupedVoices(voices: Voice[], inUse: string | undefined): { label: string; voices: Voice[] }[] {
+  const offered = offeredVoices(voices, inUse);
+  const groups = [
+    { label: "Yêu thích", voices: offered.filter((voice) => voice.favorite) },
+    { label: "Của tôi", voices: offered.filter((voice) => !voice.favorite && voice.custom) },
+    { label: "Có sẵn", voices: offered.filter((voice) => !voice.favorite && !voice.custom) },
+  ];
+  return groups.filter((group) => group.voices.length > 0);
+}
+
+/** What new dubbings start with. */
+export function dubbingVoice(voices: Voice[], chosen: string | null, speaking: Voice | undefined): Voice | undefined {
+  const byId = (id: string | null) => voices.find((voice) => voice.id === id);
+  return byId(chosen) ?? byId(FIRST_DUBBING_VOICE) ?? speaking;
+}
+
+/** "Giọng nữ, miền Bắc, tin tức" */
+export function describeVoice(voice: Voice): string {
+  if (voice.custom) return "Giọng của tôi";
+  const gender = voice.gender === "female" ? "Giọng nữ" : voice.gender === "male" ? "Giọng nam" : "Giọng có sẵn";
+  return [gender, voice.region && `miền ${voice.region}`, voice.style && STYLES[voice.style]].filter(Boolean).join(", ");
+}
+
+export function voiceTint(voice: Voice): string {
+  if (voice.custom) return "bg-(--region-own)";
+  if (voice.region === "Trung") return "bg-(--region-central)";
+  if (voice.region === "Nam") return "bg-(--region-south)";
+  return "bg-(--region-north)";
+}

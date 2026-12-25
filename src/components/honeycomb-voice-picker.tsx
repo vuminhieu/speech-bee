@@ -1,4 +1,4 @@
-import { CheckIcon } from "@phosphor-icons/react";
+import { CheckIcon, StarIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { m } from "motion/react";
 import { useState } from "react";
@@ -9,12 +9,14 @@ import { VoicePreviewButton } from "@/components/voice-preview-button";
 import { useVoicePreview } from "@/hooks/use-voice-preview";
 import type { Voices } from "@/hooks/use-voices";
 import type { Voice } from "@/lib/api";
+import { describeVoice, offeredVoices, voiceTint } from "@/lib/voice-list";
 
-type RegionFilter = "all" | "own" | "Bắc" | "Trung" | "Nam";
+type RegionFilter = "all" | "favorite" | "own" | "Bắc" | "Trung" | "Nam";
 type GenderFilter = "all" | "female" | "male";
 
 const FILTERS: { id: RegionFilter; label: string; dot?: string }[] = [
   { id: "all", label: "Tất cả" },
+  { id: "favorite", label: "Yêu thích" },
   { id: "Bắc", label: "Bắc", dot: "bg-(--region-north)" },
   { id: "Trung", label: "Trung", dot: "bg-(--region-central)" },
   { id: "Nam", label: "Nam", dot: "bg-(--region-south)" },
@@ -29,27 +31,14 @@ const GENDERS: { id: GenderFilter; label: string }[] = [
 
 const CELLS_PER_ROW = 4;
 
-function tint(voice: Voice): string {
-  if (voice.custom) return "bg-(--region-own)";
-  if (voice.region === "Trung") return "bg-(--region-central)";
-  if (voice.region === "Nam") return "bg-(--region-south)";
-  return "bg-(--region-north)";
-}
-
-export function describeVoice(voice: Voice): string {
-  if (voice.custom) return "Giọng của tôi";
-  const gender = voice.gender === "female" ? "Giọng nữ" : "Giọng nam";
-  return voice.region ? `${gender}, miền ${voice.region}` : gender;
-}
-
 export function HoneycombVoicePicker({ voices, selected, select, reload, loading, error }: Voices) {
   const [filter, setFilter] = useState<RegionFilter>("all");
   const [gender, setGender] = useState<GenderFilter>("all");
   const { preview, toggle } = useVoicePreview();
   const isPlayingSelected = selected !== undefined && preview?.voiceId === selected.id && preview.phase === "playing";
 
-  const shown = voices.filter((v) => {
-    const matchRegion = filter === "all" || (filter === "own" ? v.custom : !v.custom && v.region === filter);
+  const shown = offeredVoices(voices, selected?.id).filter((v) => {
+    const matchRegion = filter === "all" || (filter === "favorite" ? v.favorite : filter === "own" ? v.custom : !v.custom && v.region === filter);
     const matchGender = gender === "all" || v.custom || v.gender === gender;
     return matchRegion && matchGender;
   });
@@ -64,7 +53,7 @@ export function HoneycombVoicePicker({ voices, selected, select, reload, loading
           <span
             className={cn(
               "hexagon grid h-11 w-10 shrink-0 place-items-center transition-colors duration-200",
-              selected ? (isPlayingSelected ? "bg-primary text-primary-foreground" : tint(selected)) : "bg-muted",
+              selected ? (isPlayingSelected ? "bg-primary text-primary-foreground" : voiceTint(selected)) : "bg-muted",
             )}
             aria-hidden
           >
@@ -91,6 +80,7 @@ export function HoneycombVoicePicker({ voices, selected, select, reload, loading
                 filter === id ? "bg-foreground text-background hover:bg-foreground border-transparent font-medium shadow-2xs" : "bg-card/80",
               )}
             >
+              {id === "favorite" && <StarIcon weight="fill" className="size-3" />}
               {dot && <span className={cn("hexagon size-2.5", dot)} />}
               {label}
             </button>
@@ -130,7 +120,9 @@ export function HoneycombVoicePicker({ voices, selected, select, reload, loading
         {!error && !loading && shown.length === 0 && (
           <p className="text-muted-foreground rounded-xl border border-dashed p-4 text-sm">
             {filter === "own"
-              ? "Chưa có giọng riêng. Mở mục “Giọng của tôi” để tạo từ một đoạn ghi âm."
+              ? "Chưa có giọng riêng. Mở mục “Quản lý giọng” để tạo từ một đoạn ghi âm."
+              : filter === "favorite" && !voices.some((voice) => voice.favorite)
+                ? "Chưa có giọng yêu thích. Mở mục “Quản lý giọng” và bấm ngôi sao ở giọng bạn hay dùng."
               : "Không có giọng nào khớp bộ lọc đang chọn."}
           </p>
         )}
@@ -166,9 +158,10 @@ function Cell({ voice, checked, onSelect }: { voice: Voice; checked: boolean; on
       <span
         className={cn(
           "hexagon relative grid h-19.5 w-16.5 place-items-center px-1.5 text-center text-[0.8125rem] leading-tight transition-colors duration-150",
-          checked ? "bg-primary text-primary-foreground font-semibold" : tint(voice),
+          checked ? "bg-primary text-primary-foreground font-semibold" : voiceTint(voice),
         )}
       >
+        {voice.favorite && <StarIcon weight="fill" aria-label="Yêu thích" className="absolute top-2 size-2.5 opacity-70" />}
         <span className="line-clamp-3 break-words">{voice.name}</span>
         {checked && (
           <span

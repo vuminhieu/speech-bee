@@ -30,11 +30,14 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Tự lưu bản nháp và mọi bản đọc, mở lại ứng dụng vẫn còn. Đổi tên bản đọc, xóa bản không cần, có **Hoàn tác**.
 - Lưu bản đọc thành tệp WAV.
 
-### Giọng của tôi
+### Quản lý giọng
 
+- Xem mọi giọng ở một nơi: giọng bạn tạo và 33 giọng có sẵn. Tìm theo tên, lọc theo miền, nam nữ, phong cách, và nghe thử.
+- **Yêu thích** đưa giọng lên đầu ở những nơi chọn giọng. **Ẩn** bỏ giọng có sẵn khỏi những nơi đó, hiện lại được bất cứ lúc nào.
+- Chọn giọng riêng cho Đọc văn bản và cho video lồng tiếng mới.
 - Tạo giọng từ một đoạn mẫu dài 3 đến 8 giây, chọn ngay trên sóng âm.
 - Nhận WAV, MP3, M4A, MP4, AAC, FLAC, OGG.
-- Đổi tên, nghe thử, xóa giọng đã tạo.
+- Đổi tên mọi giọng; giọng có sẵn trả về tên gốc được. Chỉ giọng bạn tạo mới xóa được.
 
 > Chỉ tạo giọng khi người có giọng nói đó đã đồng ý. Ứng dụng yêu cầu xác nhận điều này trước khi tạo.
 
@@ -201,7 +204,7 @@ Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `mo
 | Giọng đã tạo | `engines/vieneu/voices/` |
 | Bản đọc | `%LOCALAPPDATA%\vn.speechbee.desktop\`: chữ trong `speech-bee.db`, âm thanh trong `readings\` |
 | Bản chép lời | `speech-bee.db` ở cùng thư mục |
-| Cài đặt và bảng cách đọc | `speech-bee.db` ở cùng thư mục |
+| Cài đặt, bảng cách đọc, giọng yêu thích, giọng ẩn, tên mới của giọng có sẵn | `speech-bee.db` ở cùng thư mục |
 | Bản lồng tiếng | `%LOCALAPPDATA%\vn.speechbee.desktop\dubbing\`, khoảng 4 GB cho phim 100 phút. Xóa hoặc dọn trong màn **Lồng tiếng video** hay **Dung lượng** |
 | Bản nháp đang nhập | Bộ nhớ cục bộ của ứng dụng |
 | Âm thanh nghe thử | Thư mục cache, bị xóa ở lần mở sau |

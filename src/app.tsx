@@ -24,7 +24,7 @@ const SCREENS: NavItem<ScreenId>[] = [
   { id: "speak", label: "Đọc văn bản", icon: SpeakerHighIcon, group: "create", shortcut: "1" },
   { id: "transcribe", label: "Chép lời từ tệp", icon: SubtitlesIcon, group: "create", shortcut: "2" },
   { id: "dub", label: "Lồng tiếng video", icon: FilmSlateIcon, group: "create", shortcut: "3" },
-  { id: "voices", label: "Giọng của tôi", icon: MicrophoneStageIcon, group: "create", shortcut: "4" },
+  { id: "voices", label: "Quản lý giọng", icon: MicrophoneStageIcon, group: "create", shortcut: "4" },
   { id: "storage", label: "Dung lượng", icon: HardDrivesIcon, group: "tools", shortcut: "5" },
 ];
 
@@ -121,13 +121,14 @@ export function App() {
               <DubScreen
                 active={screen === "dub"}
                 voices={voices}
+                usualVoice={settings.dubbingVoice}
                 onPercent={setDubPercent}
                 onWaiting={setDubWaiting}
                 changes={storageChanges + wordChanges}
               />
             </div>
             <div className={screen === "voices" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "voices"}>
-              <VoicesScreen active={screen === "voices"} voices={voices} />
+              <VoicesScreen active={screen === "voices"} voices={voices} forDubbing={settings.dubbingVoice} onUseForDubbing={settings.chooseDubbingVoice} />
             </div>
             <div className={screen === "storage" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "storage"}>
               <StorageScreen

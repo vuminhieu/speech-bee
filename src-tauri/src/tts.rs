@@ -27,20 +27,28 @@ const START_TIMEOUT: Duration = Duration::from_secs(30);
 const IDLE_UNLOAD_SECONDS: &str = "600";
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Voice {
-    id: String,
-    name: String,
+    pub id: String,
+    pub name: String,
+    /// What the engine calls it, when the user gave it another name.
+    pub original_name: Option<String>,
     /// "male" or "female"; unknown for cloned voices.
     gender: Option<String>,
     /// "Bắc", "Trung" or "Nam"; unknown for cloned voices.
     region: Option<String>,
-    custom: bool,
+    /// "tu_nhien", "tin_tuc" or "doc_truyen"; unknown for cloned voices.
+    style: Option<String>,
+    /// Made by the user.
+    pub custom: bool,
+    pub favorite: bool,
+    pub hidden: bool,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct VoiceList {
-    voices: Vec<Voice>,
+    pub voices: Vec<Voice>,
     default_id: Option<String>,
 }
 
@@ -50,12 +58,13 @@ struct EngineVoice {
     name: String,
     gender: Option<String>,
     region: Option<String>,
+    style: Option<String>,
     #[serde(default)]
     is_default: bool,
 }
 
 #[derive(Deserialize)]
-struct EngineVoices {
+pub(crate) struct EngineVoices {
     presets: Vec<EngineVoice>,
     custom: Vec<EngineVoice>,
 }
@@ -133,10 +142,20 @@ impl TtsEngine {
         Ok(to_voice(created, true))
     }
 
+    /// Whether the user made it.
+    pub fn is_own(&self, id: &str) -> Result<bool, String> {
+        check_voice_id(id)?;
+        Ok(self.voice_file(id).is_file())
+    }
+
+    fn voice_file(&self, id: &str) -> PathBuf {
+        self.root.path().join("engines").join("vieneu").join("voices").join(format!("{id}.json"))
+    }
+
     /// The engine has no command for it, but looks into the files of cloned voices whenever it lists them.
     pub fn rename_voice(&self, id: &str, name: &str) -> Result<(), String> {
         check_voice_id(id)?;
-        rename_voice_file(&self.root.path().join("engines").join("vieneu").join("voices").join(format!("{id}.json")), name)
+        rename_voice_file(&self.voice_file(id), name)
     }
 
     pub async fn delete_voice(&self, id: &str) -> Result<(), String> {
@@ -176,10 +195,10 @@ impl TtsEngine {
 }
 
 fn to_voice(v: EngineVoice, custom: bool) -> Voice {
-    Voice { id: v.id, name: v.name, gender: v.gender, region: v.region, custom }
+    Voice { id: v.id, name: v.name, original_name: None, gender: v.gender, region: v.region, style: v.style, custom, favorite: false, hidden: false }
 }
 
-fn to_voice_list(list: EngineVoices) -> VoiceList {
+pub(crate) fn to_voice_list(list: EngineVoices) -> VoiceList {
     let default_id = list.presets.iter().find(|v| v.is_default).map(|v| v.id.clone());
     let custom = list.custom.into_iter().map(|v| to_voice(v, true));
     let presets = list.presets.into_iter().map(|v| to_voice(v, false));

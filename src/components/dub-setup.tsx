@@ -12,16 +12,16 @@ import { hasVoice, workSeconds } from "@/lib/dub-result";
 import { type DubbingSettings, fileUrl, lookAtVideo, type VideoLook } from "@/lib/dubbing-api";
 import { baseName, errorMessage, fileSize } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
+import { dubbingVoice } from "@/lib/voice-list";
 
 export const VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "mkv", "webm"];
-
-/** The voice made for the channel; others can be chosen. */
-const USUAL_VOICE = "giong_kenh_cu";
 
 interface Props {
   active: boolean;
   dubbing: DubbingState;
   voices: Voices;
+  /** Id of the voice the user chose for new dubbings. */
+  usualVoice: string | null;
   stopForReview: boolean;
   onStopForReview: (stop: boolean) => void;
 }
@@ -33,13 +33,14 @@ interface Chosen {
   error: string | null;
 }
 
-export function DubSetup({ active, dubbing, voices, stopForReview, onStopForReview }: Props) {
+export function DubSetup({ active, dubbing, voices, usualVoice, stopForReview, onStopForReview }: Props) {
   const [video, setVideo] = useState<Chosen | null>(null);
-  const [chosen, setChosen] = useState<DubbingSettings>({ kind: "film", notes: "", names: [], voice: USUAL_VOICE, originalVoice: "clear", adds: "both", burnSubtitles: false });
+  const [chosen, setChosen] = useState<DubbingSettings>({ kind: "film", notes: "", names: [], voice: "", originalVoice: "clear", adds: "both", burnSubtitles: false });
   const [creating, setCreating] = useState(false);
   const newest = useRef("");
+  // Empty until one is chosen for this video.
   const isThere = voices.voices.some((voice) => voice.id === chosen.voice);
-  const settings = isThere ? chosen : { ...chosen, voice: voices.selected?.id ?? "" };
+  const settings = isThere ? chosen : { ...chosen, voice: dubbingVoice(voices.voices, usualVoice, voices.selected)?.id ?? "" };
 
   const pick = async (path: string) => {
     newest.current = path;

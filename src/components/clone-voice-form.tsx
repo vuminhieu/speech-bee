@@ -1,5 +1,5 @@
 import { SpinnerIcon } from "@phosphor-icons/react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AudioFilePicker } from "@/components/audio-file-picker";
 import { TaskError } from "@/components/task-error";
@@ -27,6 +27,10 @@ export function CloneVoiceForm({ active, onCreated }: Props) {
   const [allowed, setAllowed] = useState(false);
   const [busy, setBusy] = useState<"reading" | "creating" | null>(null);
   const [error, setError] = useState<{ message: string; retry?: () => void } | null>(null);
+
+  // Creating goes on while the user looks at something else.
+  const visible = useRef(active);
+  useEffect(() => void (visible.current = active), [active]);
 
   const missing = () => {
     if (!range) return "Chưa chọn được đoạn mẫu";
@@ -63,6 +67,7 @@ export function CloneVoiceForm({ active, onCreated }: Props) {
       await onCreated(voice);
     } catch (e) {
       setError({ message: errorMessage(e) });
+      if (!visible.current) toast.error(`Chưa tạo được giọng. ${errorMessage(e)}`);
     } finally {
       setBusy(null);
     }

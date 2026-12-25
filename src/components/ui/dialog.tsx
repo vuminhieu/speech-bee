@@ -15,7 +15,7 @@ function DialogContent({
   ...props
 }: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "title"> & { title: string }) {
   // Opened by a button elsewhere, which gets the focus back.
-  const opener = React.useRef<Element | null>(null)
+  const opener = React.useRef(document.activeElement)
   return (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[3px] duration-200 data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0" />
@@ -24,8 +24,10 @@ function DialogContent({
           "bg-popover text-popover-foreground studio-elevated fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100%-2rem)] w-full max-w-lg -translate-x-1/2 -translate-y-1/2 flex-col rounded-2xl border outline-none duration-200 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
         )}
-        onOpenAutoFocus={() => {
-          opener.current = document.activeElement
+        onOpenAutoFocus={(event) => {
+          // A field with `autoFocus` already has it. Such a dialog was just mounted, so what is remembered from then is right.
+          const inside = event.currentTarget instanceof Node && event.currentTarget.contains(document.activeElement)
+          if (!inside) opener.current = document.activeElement
         }}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
