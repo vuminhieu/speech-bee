@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lineAt, lineProblem, passes, readText, replaceAll, subtitleAt } from "./dub-lines.ts";
+import { lineAt, lineProblem, mayBeTooLong, needsTranslation, passes, readText, replaceAll, subtitleAt } from "./dub-lines.ts";
 
 const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "", vi, spoken: null, edited: false, skip: false, placed: null, ...more });
 
@@ -52,4 +52,23 @@ test("subtitles follow the reading, not the original voice", () => {
   const placed = (at: number, until: number) => ({ placed: { at, until, speed: 1 } });
   const lines = [line(1, "a", placed(1, 3)), line(4, "b", placed(3.7, 4.5)), line(9, "c", { skip: true }), line(12, "d")];
   assert.deepEqual([0, 1, 2.9, 3.2, 3.8, 4.6, 9.5, 12.5].map((s) => subtitleAt(lines, s)), [null, "a", "a", null, "b", null, null, "d"]);
+});
+
+test("a line waits for a translation unless the user decided otherwise", () => {
+  const lines = [line(0, ""), line(0, "a"), line(0, "", { skip: true }), line(0, "", { edited: true })];
+  assert.deepEqual(lines.map(needsTranslation), [true, false, false, false]);
+  assert.match(lineProblem(lines[0]) ?? "", /Chờ dịch lại/);
+  assert.ok(passes(lines[0], "problems"));
+});
+
+test("lines that may not fit are pointed out before they are read", () => {
+  // Three seconds of reading.
+  const long = line(0, "a".repeat(51));
+  assert.equal(mayBeTooLong(long, line(1, "b")), true);
+  // It may use the pause after it.
+  assert.equal(mayBeTooLong(long, line(4, "b")), false);
+  assert.equal(mayBeTooLong(long, undefined), true);
+  assert.equal(mayBeTooLong(line(0, "ngắn"), undefined), false);
+  assert.equal(mayBeTooLong({ ...long, skip: true }, line(1, "b")), false);
+  assert.ok(passes(long, "long", true) && !passes(long, "long", false) && !passes(long, "problems", true));
 });

@@ -17,6 +17,8 @@ interface Props {
   voices: Voices;
   /** How far the running work is, 0 to 100, or null when nothing runs. */
   onPercent: (percent: number | null) => void;
+  /** Whether the open dubbing waits for the user to approve its translation. */
+  onWaiting: (waiting: boolean) => void;
   /** A video chosen on another screen, or null. */
   given: string | null;
   /** The given video is shown now. */
@@ -25,14 +27,18 @@ interface Props {
   changes: number;
 }
 
-export function DubScreen({ active, voices, onPercent, given, onTaken, changes }: Props) {
+export function DubScreen({ active, voices, onPercent, onWaiting, given, onTaken, changes }: Props) {
   const dubbing = useDubbing();
   /** Where the editor puts its buttons, next to the title. */
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [renaming, setRenaming] = useState(false);
+  /** Kept here because the form is gone while a dubbing is open. Not saved: forgetting it switched off would skip a review. */
+  const [stopForReview, setStopForReview] = useState(true);
   const { missing, current, running, finished, error } = dubbing;
   const done = running ? percent(running.progress?.share ?? 0) : null;
   useEffect(() => onPercent(done), [onPercent, done]);
+  const waiting = running === null && current !== null && current.waitsForReview;
+  useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
   const { refresh } = dubbing;
   useEffect(() => {
     if (changes > 0) void refresh();
@@ -107,7 +113,7 @@ export function DubScreen({ active, voices, onPercent, given, onTaken, changes }
           />
         </div>
       )}
-      {!running && !current && <DubSetup active={active} dubbing={dubbing} voices={voices} given={given} onTaken={onTaken} />}
+      {!running && !current && <DubSetup active={active} dubbing={dubbing} voices={voices} given={given} onTaken={onTaken} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
       {!running && current && unfinished && current.videoFound && (
         <div className="px-7">
           <p className="mb-4">{current.nextStep === "listen" ? "Video này chưa được chép lời." : "Bản dịch chưa xong."} Phần đã làm vẫn được giữ.</p>

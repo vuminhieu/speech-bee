@@ -42,6 +42,7 @@ pub struct Summary {
     pub exported: bool,
     pub trimmed: bool,
     next_step: Option<Step>,
+    waits_for_review: bool,
     lines: usize,
     translated: usize,
     seconds: Option<f64>,
@@ -178,6 +179,7 @@ impl Library {
                         exported: p.is_finished(Step::Write),
                         trimmed: p.trimmed,
                         next_step: p.next_step(),
+                        waits_for_review: p.waits_for_review(),
                         lines: p.lines.len(),
                         translated: p.lines.iter().filter(|line| !line.vi.is_empty()).count(),
                         seconds: p.source.map(|source| source.seconds),
@@ -196,6 +198,7 @@ impl Library {
                         exported: false,
                         trimmed: false,
                         next_step: None,
+                        waits_for_review: false,
                         lines: 0,
                         translated: 0,
                         seconds: None,
@@ -323,9 +326,30 @@ mod tests {
     fn edits_survive_a_restart() {
         let temp = TempLibrary::new();
         let id = temp.add("film.mp4".into());
-        temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 0, vi: Some("sửa".into()), skip: None }])).unwrap();
+        temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None }])).unwrap();
         let reopened = Project::open(&Library::new(temp.0.projects.clone()).projects, &id).unwrap();
         assert_eq!((reopened.lines[0].vi.as_str(), reopened.lines[0].edited), ("sửa", true));
+    }
+
+    #[test]
+    fn a_translation_that_waits_is_listed_and_stays_until_it_is_complete() {
+        let temp = TempLibrary::new();
+        let id = temp.add("film.mp4".into());
+        assert!(!temp.0.list()[0].waits_for_review);
+        let prepare = |p: &mut Project| {
+            p.approved = false;
+            [Step::Listen, Step::Translate].into_iter().for_each(|step| p.finish(step));
+            p.lines.push(Line::new(1.0, 2.0, "Two.".into()));
+            Ok(())
+        };
+        let waiting = temp.0.change(&id, prepare).unwrap();
+        assert!(temp.0.list()[0].waits_for_review);
+        // Refused, and nothing on the drive changed.
+        assert!(temp.0.change(&id, Project::approve).is_err());
+        assert_eq!(Project::open(&temp.0.projects, &id).unwrap(), waiting);
+        temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 1, vi: Some("hai".into()), skip: None, en: None }])).unwrap();
+        temp.0.change(&id, Project::approve).unwrap();
+        assert!(!temp.0.list()[0].waits_for_review && Project::open(&temp.0.projects, &id).unwrap().approved);
     }
 
     #[test]
@@ -370,7 +394,7 @@ mod tests {
 
     #[test]
     fn progress_runs_from_start_to_end_whatever_is_left() {
-        for (first, last) in [(Step::Listen, Step::Mix), (Step::Read, Step::Write), (Step::Write, Step::Write)] {
+        for (first, last) in [(Step::Listen, Step::Write), (Step::Listen, Step::Mix), (Step::Listen, Step::Translate), (Step::Translate, Step::Translate), (Step::Read, Step::Write), (Step::Write, Step::Write)] {
             let steps: Vec<_> = Step::ALL.into_iter().filter(|&s| s >= first && s <= last).collect();
             let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(first, last, s, share))).collect();
             assert!(seen[0] == 0.0 && (seen.last().unwrap() - 1.0).abs() < 1e-9 && seen.windows(2).all(|p| p[0] <= p[1] + 1e-9), "{seen:?}");

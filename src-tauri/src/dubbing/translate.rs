@@ -3,7 +3,7 @@
 use super::{
     job::Job,
     names,
-    project::Project,
+    project::{Line, Project},
     translate_prompt as prompt,
 };
 use std::ops::Range;
@@ -28,9 +28,11 @@ pub async fn translate(
 ) -> Result<(), String> {
     names::correct_lines(&mut project.lines, &project.names);
     let background = prompt::background(project.kind, &project.notes, &project.names);
+    let missing = |project: &Project| project.lines.iter().filter(|line| line.needs_translation()).count();
+    let all = missing(project);
     while let Some(range) = next_group(project) {
         job.check()?;
-        on_share(range.start as f64 / project.lines.len() as f64);
+        on_share(1.0 - missing(project) as f64 / all as f64);
         let question = prompt::group(&background, &project.lines, range.clone());
         let answer = job.unless_cancelled(translator.ask(&question, GROUP_TOKENS)).await;
         let sources: Vec<_> = project.lines[range.clone()].iter().map(|line| line.en.as_str()).collect();
@@ -63,9 +65,9 @@ async fn one_by_one(project: &mut Project, range: Range<usize>, background: &str
     Ok(())
 }
 
-/// The next neighbouring lines that still need a translation. Lines the user emptied do not.
+/// The next neighbouring lines that still need a translation.
 fn next_group(project: &Project) -> Option<Range<usize>> {
-    let missing = |i: &usize| project.lines.get(*i).is_some_and(|line| line.vi.is_empty() && !line.skip && !line.edited);
+    let missing = |i: &usize| project.lines.get(*i).is_some_and(Line::needs_translation);
     let start = (0..project.lines.len()).find(missing)?;
     Some(start..start + (start..start + GROUP).take_while(missing).count())
 }

@@ -42,7 +42,8 @@ export function DubPlayer({ project, onTime, onFail, ref }: Props) {
   const [playing, setPlaying] = useState(false);
   const [wanted, setWanted] = useState<"dubbed" | "original">("dubbed");
   const [soundFailed, setSoundFailed] = useState(false);
-  const newest = project.sound && soundUrl(project.sound);
+  // While a translation waits for review, any sound there is has the one before it.
+  const newest = project.sound && !project.waitsForReview ? soundUrl(project.sound) : null;
   // Another one may work.
   useEffect(() => setSoundFailed(false), [newest]);
   const url = soundFailed ? null : newest;
@@ -97,7 +98,7 @@ export function DubPlayer({ project, onTime, onFail, ref }: Props) {
   useEffect(follow, [url, follow]);
   useEffect(() => () => releasePlayback(pause), [pause]);
 
-  const subtitle = heard === "dubbed" ? subtitleAt(project.lines, seconds) : null;
+  const subtitle = heard === "dubbed" || project.waitsForReview ? subtitleAt(project.lines, seconds) : null;
   const toggle = () => (playing ? pause() : void start());
 
   return (

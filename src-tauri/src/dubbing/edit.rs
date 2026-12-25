@@ -1,6 +1,6 @@
 //! What the user changes in a project, and which steps that makes necessary again.
 
-use super::project::{Kind, Name, OriginalVoice, Project, Step};
+use super::project::{Kind, Line, Name, OriginalVoice, Project, Step};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -9,6 +9,8 @@ pub struct LineChange {
     /// New words to read.
     pub vi: Option<String>,
     pub skip: Option<bool>,
+    /// What is really said, when it was recognised wrong. Only before the translation is approved.
+    pub en: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -27,8 +29,22 @@ impl Project {
         if changes.iter().any(|change| change.index >= self.lines.len()) {
             return Err("Không tìm thấy câu cần sửa.".into());
         }
+        let mut english = changes.iter().filter_map(|change| change.en.as_deref()).peekable();
+        if english.peek().is_some() && !self.waits_for_review() {
+            return Err("Chỉ sửa được câu tiếng Anh khi bản dịch đang chờ duyệt.".into());
+        }
+        if english.any(|en| en.trim().is_empty()) {
+            return Err("Câu tiếng Anh không được để trống.".into());
+        }
         for change in changes {
             let line = &mut self.lines[change.index];
+            if let Some(en) = change.en.map(|en| en.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|en| *en != line.en) {
+                line.en = en;
+                line.recognised = None;
+                line.en_edited = true;
+                // `Translate` still counts as finished: the user may correct more lines before all are translated together.
+                line.forget_translation();
+            }
             if let Some(vi) = change.vi {
                 // A line without a translation was left out because there was nothing to read.
                 line.skip &= !line.vi.is_empty();
@@ -43,7 +59,7 @@ impl Project {
         Ok(())
     }
 
-    /// `translate_again` keeps only the lines the user wrote.
+    /// `translate_again` keeps only the lines the user wrote or left out. The new translation has to be approved.
     pub fn change_settings(&mut self, settings: Settings, translate_again: bool) {
         if self.voice != settings.voice {
             // Another voice speaks faster or slower, so other lines have to be worded shorter.
@@ -56,13 +72,8 @@ impl Project {
         (self.kind, self.notes, self.names) = (settings.kind, settings.notes, settings.names);
         (self.voice, self.original_voice) = (settings.voice, settings.original_voice);
         if translate_again {
-            // Lines the user left out keep their words, in case they are wanted again.
-            for line in self.lines.iter_mut().filter(|line| !line.edited && (!line.skip || line.vi.is_empty())) {
-                // Skipped because it could not be translated: worth another try.
-                line.skip = false;
-                line.vi.clear();
-                line.spoken = None;
-            }
+            self.lines.iter_mut().for_each(Line::forget_translation);
+            self.approved = false;
             self.undo(&[Step::Translate, Step::Read, Step::Mix, Step::Write]);
         }
     }
@@ -71,7 +82,7 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dubbing::project::Line;
+    use crate::dubbing::fit::Placed;
 
     fn finished_project() -> Project {
         let mut project = Project::new("film.mp4".into(), Kind::Film, "a".into());
@@ -88,7 +99,7 @@ mod tests {
     #[test]
     fn changing_a_line_only_undoes_reading_and_export() {
         let mut project = finished_project();
-        project.change_lines(vec![LineChange { index: 1, vi: Some(" số hai ".into()), skip: None }]).unwrap();
+        project.change_lines(vec![LineChange { index: 1, vi: Some(" số hai ".into()), skip: None, en: None }]).unwrap();
         assert_eq!(project.next_step(), Some(Step::Read));
         project.finish(Step::Read);
         assert_eq!(project.next_step(), Some(Step::Mix));
@@ -101,7 +112,7 @@ mod tests {
     fn a_line_that_does_not_exist_changes_nothing() {
         let mut project = finished_project();
         let before = project.clone();
-        let change = |index| LineChange { index, vi: Some("x".into()), skip: None };
+        let change = |index| LineChange { index, vi: Some("x".into()), skip: None, en: None };
         assert!(project.change_lines(vec![change(0), change(3)]).is_err());
         assert_eq!(project, before);
     }
@@ -109,11 +120,11 @@ mod tests {
     #[test]
     fn writing_a_missing_translation_brings_the_line_back() {
         let mut project = finished_project();
-        project.change_lines(vec![LineChange { index: 2, vi: Some("ba".into()), skip: None }]).unwrap();
+        project.change_lines(vec![LineChange { index: 2, vi: Some("ba".into()), skip: None, en: None }]).unwrap();
         assert!(!project.lines[2].skip);
         // A line the user left out stays out while its words change.
-        project.change_lines(vec![LineChange { index: 0, vi: None, skip: Some(true) }]).unwrap();
-        project.change_lines(vec![LineChange { index: 0, vi: Some("khác".into()), skip: None }]).unwrap();
+        project.change_lines(vec![LineChange { index: 0, vi: None, skip: Some(true), en: None }]).unwrap();
+        project.change_lines(vec![LineChange { index: 0, vi: Some("khác".into()), skip: None, en: None }]).unwrap();
         assert!(project.lines[0].skip);
     }
 
@@ -132,17 +143,97 @@ mod tests {
         assert_eq!(project.next_step(), None);
     }
 
+    fn waiting_project() -> Project {
+        let mut project = finished_project();
+        project.undo(&[Step::Read, Step::RemoveVoice, Step::Mix, Step::Write]);
+        project.approved = false;
+        project
+    }
+
+    fn english(index: usize, en: &str) -> LineChange {
+        LineChange { index, vi: None, skip: None, en: Some(en.into()) }
+    }
+
+    #[test]
+    fn a_corrected_english_line_waits_for_its_translation() {
+        let mut project = waiting_project();
+        project.lines[0].recognised = Some("Won.".into());
+        project.lines[0].placed = Some(Placed { at: 0.0, until: 1.0, speed: 1.0 });
+        let others = project.lines[1..].to_vec();
+        project.change_lines(vec![english(0, " Won! ")]).unwrap();
+        assert_eq!(project.lines[0], Line { en_edited: true, ..Line::new(0.0, 1.0, "Won!".into()) });
+        assert!(project.lines[0].needs_translation() && project.lines[1..] == others);
+        // The screen still shows a finished translation.
+        assert!(project.waits_for_review());
+        // The user translates it instead.
+        project.change_lines(vec![LineChange { index: 0, vi: Some("Thắng!".into()), skip: None, en: None }]).unwrap();
+        assert!(!project.lines[0].needs_translation() && project.approve().is_ok());
+    }
+
+    #[test]
+    fn a_line_break_does_not_reach_the_translator() {
+        // It asks for one line each, and takes only the first line of an answer.
+        let mut project = waiting_project();
+        project.change_lines(vec![english(0, "Won!\r\n  Twice.")]).unwrap();
+        assert_eq!(project.lines[0].en, "Won! Twice.");
+    }
+
+    #[test]
+    fn one_change_may_have_both_languages() {
+        let mut project = waiting_project();
+        project.change_lines(vec![LineChange { vi: Some("Thắng!".into()), ..english(0, "Won!") }]).unwrap();
+        assert_eq!((project.lines[0].en.as_str(), project.lines[0].vi.as_str(), project.lines[0].edited), ("Won!", "Thắng!", true));
+    }
+
+    #[test]
+    fn correcting_english_keeps_what_the_user_decided() {
+        let mut project = waiting_project();
+        project.change_lines(vec![
+            LineChange { index: 0, vi: Some("của tôi".into()), skip: None, en: None },
+            LineChange { index: 1, vi: None, skip: Some(true), en: None },
+        ]).unwrap();
+        project.change_lines(vec![english(0, "Won."), english(1, "Too."), english(2, "Three.")]).unwrap();
+        assert_eq!(project.lines.iter().map(|l| (l.en.as_str(), l.vi.as_str(), l.skip)).collect::<Vec<_>>(), [("Won.", "của tôi", false), ("Too.", "hai", true), ("Three.", "", false)]);
+        // It could not be translated before, and is tried again.
+        assert_eq!(project.lines.iter().map(Line::needs_translation).collect::<Vec<_>>(), [false, false, true]);
+    }
+
+    #[test]
+    fn english_is_only_changed_before_the_approval() {
+        let mut project = waiting_project();
+        let before = project.clone();
+        project.change_lines(vec![english(0, " One. ")]).unwrap();
+        assert_eq!(project, before, "the same words again");
+        assert!(project.change_lines(vec![english(0, "Won."), english(1, "  ")]).is_err());
+        assert_eq!(project, before);
+        project.approve().unwrap();
+        let before = project.clone();
+        assert!(project.change_lines(vec![english(0, "Won.")]).is_err());
+        assert_eq!(project, before);
+    }
+
+    #[test]
+    fn a_new_translation_has_to_be_approved_again() {
+        let mut project = finished_project();
+        project.lines[0].placed = Some(Placed { at: 0.0, until: 1.0, speed: 1.0 });
+        project.change_settings(Settings { voice: "b".into(), ..settings(&project) }, false);
+        assert!(project.approved);
+        project.change_settings(settings(&project), true);
+        // Subtitles would follow the old reading otherwise.
+        assert!(!project.approved && project.lines[0].placed.is_none());
+    }
+
     #[test]
     fn translating_again_keeps_what_the_user_wrote() {
         let mut project = finished_project();
-        project.change_lines(vec![LineChange { index: 1, vi: Some("của tôi".into()), skip: None }]).unwrap();
+        project.change_lines(vec![LineChange { index: 1, vi: Some("của tôi".into()), skip: None, en: None }]).unwrap();
         project.change_settings(Settings { notes: "Anna là chị".into(), ..settings(&project) }, true);
         assert_eq!(project.next_step(), Some(Step::Translate));
         assert_eq!(project.lines.iter().map(|l| (l.vi.as_str(), l.skip)).collect::<Vec<_>>(), [("", false), ("của tôi", false), ("", false)]);
         assert_eq!(project.notes, "Anna là chị");
 
         let mut project = finished_project();
-        project.change_lines(vec![LineChange { index: 0, vi: None, skip: Some(true) }]).unwrap();
+        project.change_lines(vec![LineChange { index: 0, vi: None, skip: Some(true), en: None }]).unwrap();
         project.change_settings(settings(&project), true);
         assert_eq!((project.lines[0].vi.as_str(), project.lines[0].skip), ("một", true));
     }

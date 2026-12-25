@@ -3,7 +3,7 @@ use crate::dubbing::{
     fit::{Placed, FASTEST},
     project::{Kind, Line},
 };
-use std::{cell::Cell, time::Instant};
+use std::{cell::{Cell, RefCell}, time::Instant};
 
 #[test]
 fn subtitles_of_the_user_are_not_replaced() {
@@ -77,6 +77,35 @@ fn a_video_without_a_chosen_place_is_put_next_to_the_original() {
     assert_eq!((project.output.as_ref(), project.next_step()), (Some(&out), None));
     assert!(studio.probe(&out).is_ok() && out.with_extension("srt").is_file());
     assert_eq!(fs::read_to_string(&there).unwrap(), "of the user");
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn the_work_waits_for_the_approval() {
+    use crate::ffmpeg::tests::Setup;
+    let setup = Setup::new();
+    let video = setup.make("a.mp4", "-f lavfi -i testsrc2=size=64x64:duration=2 -f lavfi -i sine=duration=2 -preset ultrafast");
+    let home = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let projects = setup.folder.join("projects");
+    let studio = Studio::new(DataRoot::at(home), projects.clone(), &setup.folder, PathBuf::new());
+    // No engine there: reading a line fails.
+    let tts = TtsEngine::new(DataRoot::at(&setup.folder), setup.folder.join("tts.log"));
+    let mut project = Project::new(video, Kind::Film, "voice".into());
+    project.approved = false;
+    project.lines = vec![Line { vi: "Một.".into(), ..Line::new(0.0, 1.0, "One.".into()) }];
+    [Step::Listen, Step::Translate].into_iter().for_each(|step| project.finish(step));
+    project.save(&projects).unwrap();
+    let seen = RefCell::new(Vec::new());
+    let work = |project: &mut Project| studio.work(project, Step::Write, &tts, &Job::default(), |step, _| seen.borrow_mut().push(step), |_| {});
+
+    work(&mut project).unwrap();
+    assert!(project.waits_for_review() && seen.borrow().is_empty() && project.output.is_none());
+    assert_eq!(setup.files().into_iter().filter(|name| name.contains("(tiếng Việt")).count(), 0);
+    assert_eq!(fs::read_dir(projects.join(&project.id)).unwrap().count(), 1, "only the project itself");
+
+    project.approve().unwrap();
+    assert!(work(&mut project).is_err());
+    assert_eq!(seen.borrow().first(), Some(&Step::Read));
 }
 
 #[test]

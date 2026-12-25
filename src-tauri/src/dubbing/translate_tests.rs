@@ -180,3 +180,33 @@ fn names_are_corrected_before_they_are_translated() {
     assert_eq!((project.lines[1].en.as_str(), project.lines[1].vi.as_str()), ("Mr. Dyle?", "<Mr. Dyle?>"));
     assert!(translator.asked.borrow()[0].contains("exactly like this: Dyle."));
 }
+
+#[test]
+fn only_corrected_lines_are_translated_again() {
+    let mut project = project(25);
+    run(&mut project, &fake(|_, prompt| Ok(translate_all(prompt))), &Job::default()).unwrap();
+    let before = project.lines.clone();
+    project.names = vec![super::super::project::Name { name: "Dyle".into(), heard: "Dial".into() }];
+    project.lines[2].recognised = Some("line 3".into());
+    let own = "Dial 911";
+    project.finish(super::super::project::Step::Translate);
+    project.approved = false;
+    let english = |index, en: &str| super::super::edit::LineChange { index, vi: None, skip: None, en: Some(en.into()) };
+    project.change_lines(vec![english(2, own), english(16, "seventeenth")]).unwrap();
+    let translator = fake(|_, prompt| Ok(translate_all(prompt)));
+    let shares = RefCell::new(Vec::new());
+    block_on(translate(&mut project, &translator, &Job::default(), |_| Ok(()), |share| shares.borrow_mut().push(share))).unwrap();
+    let asked = translator.asked.borrow();
+    assert_eq!(asked.len(), 2);
+    assert!(asked[1].contains("line 16 => <line 16>") && asked[1].contains("line 18 line 19") && asked[1].ends_with("17| seventeenth"));
+    for (i, (old, new)) in before.iter().zip(&project.lines).enumerate() {
+        match i {
+            // Neither what was recognised at first nor the name it sounds like.
+            2 => assert_eq!((new.en.as_str(), new.vi.as_str()), (own, "<Dial 911>")),
+            16 => assert_eq!(new.vi, "<seventeenth>"),
+            _ => assert_eq!(old, new),
+        }
+    }
+    // Shares of these two, not of the whole video.
+    assert_eq!(*shares.borrow(), [0.0, 0.5]);
+}

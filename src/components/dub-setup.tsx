@@ -5,6 +5,7 @@ import { DubRecent } from "@/components/dub-recent";
 import { DubSettings } from "@/components/dub-settings";
 import { TaskError } from "@/components/task-error";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import type { DubbingState } from "@/hooks/use-dubbing";
 import type { Voices } from "@/hooks/use-voices";
 import { type DubbingSettings, fileUrl, lookAtVideo, type VideoLook } from "@/lib/dubbing-api";
@@ -15,6 +16,8 @@ export const VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "mkv", "webm"];
 
 /** The voice made for the channel; others can be chosen. */
 const USUAL_VOICE = "giong_kenh_cu";
+/** The part of it until the translation is there, from `overall` in `src-tauri/src/dubbing/library.rs`. */
+const UNTIL_REVIEW = 0.32;
 /** Working time for each second of video, measured with a film of 113 minutes. */
 const WORK_PER_SECOND = 0.56;
 
@@ -25,6 +28,8 @@ interface Props {
   /** A video chosen on another screen, or null. */
   given: string | null;
   onTaken: () => void;
+  stopForReview: boolean;
+  onStopForReview: (stop: boolean) => void;
 }
 
 interface Chosen {
@@ -34,7 +39,7 @@ interface Chosen {
   error: string | null;
 }
 
-export function DubSetup({ active, dubbing, voices, given, onTaken }: Props) {
+export function DubSetup({ active, dubbing, voices, given, onTaken, stopForReview, onStopForReview }: Props) {
   const [video, setVideo] = useState<Chosen | null>(null);
   const [chosen, setChosen] = useState<DubbingSettings>({ kind: "film", notes: "", names: [], voice: USUAL_VOICE, originalVoice: "clear" });
   const [creating, setCreating] = useState(false);
@@ -62,9 +67,11 @@ export function DubSetup({ active, dubbing, voices, given, onTaken }: Props) {
   const start = async () => {
     if (!video) return;
     setCreating(true);
-    await dubbing.create(video.path, settings);
+    await dubbing.create(video.path, settings, stopForReview);
     setCreating(false);
   };
+
+  const wholeWork = (video?.look?.seconds ?? 0) * WORK_PER_SECOND;
 
   const picker = { active, disabled: creating, icon: FilmSlateIcon, extensions: VIDEO_EXTENSIONS, fileKind: "Video", onPick: (path: string) => void pick(path) };
 
@@ -120,8 +127,19 @@ export function DubSetup({ active, dubbing, voices, given, onTaken }: Props) {
           <DubSettings settings={settings} voices={voices.voices} onChange={(part) => setChosen((previous) => ({ ...previous, ...part }))} />
         </div>
         <div className="border-t px-5 py-4">
+          <label className="mb-3 flex cursor-pointer gap-3">
+            <Checkbox className="mt-1" checked={stopForReview} disabled={creating} onCheckedChange={(checked) => onStopForReview(checked === true)} />
+            <span>
+              <span className="font-medium">Dừng để duyệt bản dịch</span>
+              <span className="text-muted-foreground block text-sm">Xem và sửa lời trước khi đọc giọng Việt.</span>
+            </span>
+          </label>
           <p id="dub-start-hint" className="text-muted-foreground mb-2.5 text-sm">
-            {video?.look ? `Mất ${roughDuration(video.look.seconds * WORK_PER_SECOND)}. Video mới nằm cạnh video gốc.` : "Chọn video trước đã."}
+            {!video?.look
+              ? "Chọn video trước đã."
+              : stopForReview
+                ? `Có bản dịch để duyệt sau ${roughDuration(wholeWork * UNTIL_REVIEW)}. Duyệt xong mất thêm ${roughDuration(wholeWork * (1 - UNTIL_REVIEW))}.`
+                : `Mất ${roughDuration(wholeWork)}. Video mới nằm cạnh video gốc.`}
           </p>
           <Button
             className="h-11 w-full text-base"

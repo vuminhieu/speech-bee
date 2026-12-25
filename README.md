@@ -63,6 +63,7 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 
 - Đưa vào video tiếng Anh (MP4, MOV, MKV, WebM), nhận lại chính video đó có giọng đọc và phụ đề tiếng Việt.
 - **Giữ nguyên hình gốc**, không nén lại, không cắt. Tệp chỉ có một luồng tiếng là bản tiếng Việt, vì Windows Media Player phát nhầm tiếng gốc khi có hai luồng; phụ đề là lớp rời kèm tệp `.srt`. Có thể chọn in phụ đề vào hình, khi đó hình phải nén lại.
+- **Dừng để duyệt bản dịch** trước khi đọc giọng Việt: sửa câu Việt, hoặc sửa câu Anh máy nghe sai rồi dịch lại một lượt những câu đó. Câu có thể quá dài được đánh dấu. Bỏ chọn trước khi bắt đầu nếu muốn chạy một mạch.
 - Thấy tiến độ theo phần trăm và thời gian còn lại; ở tab khác hay thu nhỏ ứng dụng vẫn thấy.
 - Xong là có tệp ngay cạnh video gốc, tên `… (tiếng Việt).mp4`, không ghi đè tệp có sẵn. Bấm để mở thư mục, xem video, hoặc lưu thêm bản ở nơi khác.
 - Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức, hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
