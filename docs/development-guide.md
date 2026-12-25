@@ -27,7 +27,7 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `SPEECH_BEE_VIDEO=<tệp> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_video` | Lồng tiếng một video có thật. Chạy `cargo build` trước |
 | `SPEECH_BEE_DOCUMENTS=<thư mục> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_documents` | In ra chữ lấy được từ các tệp Word có thật |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo `ai-components.json` |
-| `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng theo `dubbing-components.json`, khoảng 14 GB |
+| `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng theo `dubbing-components.json`, khoảng 14 GB. Thêm `-- --chinese` để tải cả `dubbing-chinese-components.json`, khoảng 1 GB |
 | `npm test` | Test script tải và `src/lib/` |
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
@@ -75,6 +75,7 @@ src-tauri/src/          Phần Rust
 │   ├── exports.rs      Video nào do app ghi và được phép vào Thùng rác
 │   ├── studio.rs       Chạy lần lượt các bước, làm tiếp từ chỗ dừng
 │   ├── transcribe.rs, sentences.rs   Chép lời tiếng Anh, gom thành câu
+│   ├── transcribe_chinese.rs, timing.rs, han.rs   Chép lời tiếng Trung, mốc của từng chữ, đếm và ghép chữ Hán
 │   ├── names.rs        Sửa tên riêng máy nghe sai, trước khi dịch
 │   ├── translate.rs, translate_prompt.rs, llama_server.rs   Dịch
 │   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
@@ -119,7 +120,11 @@ src-tauri/src/          Phần Rust
   - MP4 và MOV không tắt được phụ đề: không luồng nào là mặc định thì ffmpeg tự bật luồng đầu. Vì vậy khi không được hiện phụ đề, `write_video` bỏ hẳn các luồng đó, chỉ MKV giữ lại.
   - `run_dubbing` với `write: true` (lần đầu và "Làm tiếp") chạy tới khi có tệp cạnh video gốc, chọn tên còn trống; nơi người dùng đã chọn mà chưa ghi được thì vẫn giữ. Sau khi sửa lời, "Cập nhật giọng" dùng `write: false` nên chỉ làm tiếng; người dùng tự xuất lại.
   - **Duyệt bản dịch:** `approved` trong `project.json` là `false` thì `last_allowed` không cho việc nào qua bước dịch, dù màn hình yêu cầu gì. Thiếu trường này nghĩa là đã duyệt, nên bản cũ không bị hỏi. Đừng thêm "Duyệt" thành một `Step`: bản đã xong sẽ thành chưa xong.
-  - Sửa câu Anh khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
+  - **Tiếng gốc** là `language` trong `project.json`; thiếu là tiếng Anh. Lời gốc luôn nằm ở trường `en`, kể cả tiếng Trung: đổi tên trường sẽ làm hỏng hồ sơ cũ. Mô hình tiếng Trung ở danh sách tải riêng để người chỉ làm tiếng Anh không bị chặn.
+  - **Chép lời tiếng Trung:** Silero VAD cắt theo khoảng lặng, Qwen3-ASR chép, rồi bộ căn tìm mốc từng chữ. Đừng bỏ bước cắt: qua khoảng lặng dài, bộ căn đặt chữ lệch tới 3,4 giây. Bảng tên được đưa làm gợi ý; với tiếng động ngắn, mô hình có khi chép lại cả bảng hoặc lặp mãi, nên `repeats_hints` và `is_too_much` bắt nghe lại rồi bỏ.
+  - Tiếng Trung không có dấu cách: đếm độ dài bằng `han::units`, đừng dùng `split_whitespace`. Bản dịch còn chữ Hán bị từ chối và hỏi lại.
+  - Đổi tiếng gốc xóa mọi câu và các tệp âm thanh, vì mỗi tiếng có thể là một luồng khác.
+  - Sửa câu gốc khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
   - Hình chỉ được chép (`-c:v copy`), trừ khi in phụ đề vào hình. Vietsub chép cả tiếng gốc. Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
   - Câu không vừa giờ được đọc sớm tối đa 0,3 giây khi trước nó không có ai nói, viết gọn lại (trừ câu từ 5 chữ trở xuống), tăng tốc tối đa 1,35 lần, rồi lấn sang khoảng lặng. Không bao giờ làm chậm hình.
   - Bản đọc được giữ theo nội dung câu nên sửa một câu chỉ đọc lại câu đó. Đổi thông số giọng trong `read_steadily` thì tăng `READING_VERSION`.
