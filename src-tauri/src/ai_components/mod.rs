@@ -16,10 +16,11 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     sync::LazyLock,
-    time::{Duration, UNIX_EPOCH},
+    time::UNIX_EPOCH,
 };
-pub use swap::recover;
+pub use download::{fetch, Content};
 use swap::Swap;
+pub use swap::{recover, rename};
 
 const ENGINE_ID: &str = "vieneu-engine";
 
@@ -146,18 +147,14 @@ pub async fn prepare(root: &DataRoot, on_progress: impl Fn(InstallProgress)) -> 
     if wrong.is_empty() {
         return Ok(None);
     }
-    let client = http::client()
-        .connect_timeout(Duration::from_secs(20))
-        .read_timeout(Duration::from_secs(60))
-        .user_agent("speech-bee")
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = http::for_downloads()?;
     let total: u64 = wrong.iter().map(|(_, file)| file.size).sum();
     let mut before = 0;
     let mut files = Vec::new();
     for (component, file) in wrong {
         let report = |bytes: u64| on_progress(InstallProgress::Download { share: (before + bytes) as f64 / total as f64 });
-        let downloaded = download::fetch(&client, &component.url(file), file, &swap.downloads(), report)
+        let content = Content { sha256: file.sha256.clone(), size: file.size };
+        let downloaded = fetch(&client, &component.url(file), &content, &swap.downloads(), report)
             .await
             .map_err(|e| format!("Không tải được {}: {e}", component.name))?;
         if component.is_engine() {

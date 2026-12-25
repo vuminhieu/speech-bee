@@ -40,6 +40,7 @@ export function App() {
   const readings = useReadings();
   const transcripts = useTranscripts();
   const [dubPercent, setDubPercent] = useState<number | null>(null);
+  const [installPercent, setInstallPercent] = useState<number | null>(null);
   const [dubWaiting, setDubWaiting] = useState(false);
 
   /** Counts deletions on the storage screen, for the screens with their own lists. */
@@ -90,7 +91,7 @@ export function App() {
   }, [navigate]);
 
   const items = SCREENS.map((item) =>
-    item.id === "dub" ? { ...item, percent: dubPercent, notice: dubWaiting ? "Bản dịch chờ duyệt" : undefined } : item,
+    item.id === "dub" ? { ...item, percent: dubPercent ?? installPercent, notice: dubWaiting ? "Bản dịch chờ duyệt" : undefined } : item,
   );
 
   return (
@@ -123,6 +124,7 @@ export function App() {
                 voices={voices}
                 usualVoice={settings.dubbingVoice}
                 onPercent={setDubPercent}
+                onInstallPercent={setInstallPercent}
                 onWaiting={setDubWaiting}
                 changes={storageChanges + wordChanges}
               />

@@ -4,6 +4,13 @@
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $UpdateMode <> 1
     RMDir /r "$INSTDIR\.update"
+    RMDir /r "$INSTDIR\.dubbing-tools"
+    RMDir /r "$INSTDIR\engines\llama"
+    RMDir /r "$INSTDIR\engines\ffmpeg"
+    RMDir /r "$INSTDIR\engines\onnxruntime-directml"
+    RMDir /r "$INSTDIR\models\stt\parakeet-en"
+    RMDir /r "$INSTDIR\models\separate"
+    RMDir /r "$INSTDIR\models\translate"
     RMDir /r "$INSTDIR\engines\vieneu\models"
     RMDir /r "$INSTDIR\engines\vieneu\runtime"
     RMDir /r "$INSTDIR\engines\vieneu\assets"

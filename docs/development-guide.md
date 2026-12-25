@@ -77,7 +77,7 @@ src-tauri/src/          Phần Rust
 │   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
 │   ├── remove_voice.rs, stft.rs   Tách lời, ở tiến trình riêng
 │   ├── mix.rs, sound.rs, subtitles.rs, write_video.rs   Trộn, phụ đề, ghi tệp
-├── pinned_tools.rs     Công cụ nào chưa cài
+├── pinned_tools.rs     Tải, giải nén công cụ và mô hình lồng tiếng; cùng danh sách và dấu với scripts/fetch-pinned-files.mjs
 ├── activity.rs         Không cho thay engine khi đang đọc, tạo giọng, chép lời
 ├── audio.rs            Đọc MP3/M4A/WAV..., ghi WAV, cắt file dài
 └── paths.rs            Tìm thư mục engine và mô hình

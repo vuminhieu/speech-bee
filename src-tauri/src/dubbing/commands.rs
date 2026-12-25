@@ -4,7 +4,7 @@ use super::{
     edit::{LineChange, Settings},
     exports::{to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
-    library::{missing_components, overall, Library, Summary},
+    library::{overall, Library, Summary},
     project::{Adds, Line, Project, Step},
     read_lines::reads_other_words,
     studio::{finished_name, name_for, undo_missing, Studio, DUBBED, PICTURE},
@@ -13,7 +13,6 @@ use super::{
 use crate::{
     activity::Activity,
     commands::{blocking, explore, keep_clip, new_cache_file, words_now, Clip},
-    paths::DataRoot,
     saved::{checked_name, Store},
     tts::TtsEngine,
 };
@@ -120,11 +119,6 @@ fn shown(app: &AppHandle, project: Project) -> Dubbing {
         outdated_words,
         project,
     }
-}
-
-#[tauri::command]
-pub fn missing_dubbing_tools(root: State<DataRoot>) -> Vec<String> {
-    missing_components(root.path())
 }
 
 #[tauri::command]

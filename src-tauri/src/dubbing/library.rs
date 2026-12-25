@@ -7,7 +7,6 @@ use super::{
     read_lines::VOICE_TRACK,
     studio::{BACKGROUND, DUBBED, ORIGINAL, PICTURE},
 };
-use crate::pinned_tools;
 use serde::Serialize;
 use std::{
     fs,
@@ -279,11 +278,6 @@ pub fn overall(steps: &[Step], draws_subtitles: bool, now: Step, share: f64) -> 
     ((sum(&|s| s < now) + weight(now) * share) / sum(&|_| true)).clamp(0.0, 1.0)
 }
 
-/// Names of tools and models that `npm run download-dubbing` has not installed yet.
-pub fn missing_components(root: &Path) -> Vec<String> {
-    pinned_tools::missing(include_str!("../../../dubbing-components.json"), root)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -411,11 +405,5 @@ mod tests {
             let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(steps, draws, s, share))).collect();
             assert!(seen[0] == 0.0 && (seen.last().unwrap() - 1.0).abs() < 1e-9 && seen.windows(2).all(|p| p[0] <= p[1] + 1e-9), "{seen:?}");
         }
-    }
-
-    #[test]
-    fn missing_tools_are_named() {
-        let missing = missing_components(Path::new("nowhere"));
-        assert!(missing.len() == 6 && missing.iter().any(|name| name.contains("ffmpeg")), "{missing:?}");
     }
 }
