@@ -11,7 +11,6 @@
     "test": "node --test \"scripts/*.test.mjs\" \"src/**/*.test.ts\"",
     "download-ai": "node scripts/download-ai-components.mjs",
     "download-dubbing": "node scripts/download-dubbing-components.mjs",
-    "download-video-tools": "node scripts/download-video-tools.mjs",
     "check-updates": "node scripts/check-ai-updates.mjs",
     "create-signing-key": "node scripts/create-signing-key.mjs",
     "package": "node scripts/package-windows.mjs"

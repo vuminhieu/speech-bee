@@ -1,5 +1,5 @@
 /** What the dubbing table works out about its lines. */
-import type { DubLine, LineChange } from "@/lib/dubbing-api";
+import type { DubLine, LineChange, VideoAdds } from "@/lib/dubbing-api";
 import { speechSeconds } from "./speech-estimate.ts";
 
 /** Keep in step with `FASTEST` in `src-tauri/src/dubbing/fit.rs`. */
@@ -8,6 +8,22 @@ const FASTEST = 1.35;
 const SPARE = 0.3 - 0.06;
 /** From here on a line is pointed out. Measured with a talk of 33 minutes: it found every line that was reworded, and as many others. */
 const TOO_LONG = 1.1;
+
+/** Letters of a subtitle that can be read in a second. Keep in step with `CHARS_PER_SECOND` in `src-tauri/src/dubbing/subtitles.rs`. */
+const READ_ALONG = 17;
+
+/**
+ * The lines as the video will have them. Without a voice that is the full translation while the original is said, like
+ * `cues_for_original` in `src-tauri/src/dubbing/subtitles.rs`, whatever was read before.
+ */
+export function linesFor(adds: VideoAdds, lines: DubLine[], videoSeconds: number): DubLine[] {
+  if (adds !== "subtitles") return lines;
+  return lines.map((line, index) => {
+    const read = Math.max(line.end, line.start + line.vi.length / READ_ALONG);
+    const until = Math.max(line.start, Math.min(read, lines[index + 1]?.start ?? videoSeconds));
+    return { ...line, spoken: null, placed: { at: line.start, until, speed: 1 } };
+  });
+}
 
 /** The words that are read for a line. */
 export const readText = (line: DubLine) => line.spoken ?? line.vi;
@@ -22,10 +38,10 @@ export function mayBeTooLong(line: DubLine, next: DubLine | undefined): boolean 
 }
 
 /** Why a line deserves a look, or null. */
-export function lineProblem(line: DubLine): string | null {
+export function lineProblem(line: DubLine, readAloud = true): string | null {
   if (needsTranslation(line)) return "Chờ dịch lại";
   // The user emptied it on purpose.
-  if (!line.vi) return line.edited ? null : "Chưa dịch được, đang giữ tiếng gốc";
+  if (!line.vi) return line.edited ? null : readAloud ? "Chưa dịch được, đang giữ tiếng gốc" : "Chưa dịch được, không có phụ đề";
   if (line.skip || !line.placed) return null;
   if (line.placed.speed >= FASTEST) return "Phải đọc rất nhanh, nên viết ngắn hơn";
   if (line.placed.at - line.start > 1) return `Đọc trễ ${(line.placed.at - line.start).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giây`;

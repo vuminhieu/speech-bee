@@ -79,8 +79,3 @@ pub fn dubbing_projects(app: &AppHandle) -> tauri::Result<PathBuf> {
 pub fn audio_cache(app: &AppHandle) -> tauri::Result<PathBuf> {
     Ok(app.path().app_cache_dir()?.join("audio"))
 }
-
-/// Where downloaded videos go until the user chooses another folder.
-pub fn downloaded_videos(app: &AppHandle) -> tauri::Result<PathBuf> {
-    Ok(app.path().video_dir().or_else(|_| app.path().download_dir())?.join("Speech Bee"))
-}

@@ -2,15 +2,11 @@
 
 use crate::{
     commands::{blocking, explore},
-    downloads::list::Downloads,
     dubbing::library::{size_of_folder, Library},
     saved::Store,
 };
 use serde::Serialize;
-use std::{
-    path::{Path, PathBuf},
-    time::UNIX_EPOCH,
-};
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 #[derive(Debug, PartialEq, Serialize)]
@@ -19,8 +15,6 @@ pub enum StoredKind {
     Reading,
     Transcript,
     Dubbing,
-    /// Its files are outside the folder of the app.
-    Download,
 }
 
 #[derive(Debug, Serialize)]
@@ -48,7 +42,7 @@ pub struct StorageUsage {
     notice: Option<String>,
 }
 
-fn usage(folder: &Path, store: &Store, library: &Library, downloads: &Downloads) -> StorageUsage {
+fn usage(folder: &Path, store: &Store, library: &Library) -> StorageUsage {
     let mut items = store.stored().unwrap_or_default();
     let listed_bytes = items.iter().filter(|item| item.kind == StoredKind::Reading).map(|item| item.bytes).sum();
     items.extend(library.list().into_iter().map(|dubbing| StorageItem {
@@ -59,19 +53,6 @@ fn usage(folder: &Path, store: &Store, library: &Library, downloads: &Downloads)
         bytes: dubbing.bytes,
         freeable_bytes: dubbing.freeable,
         problem: dubbing.problem,
-    }));
-    items.extend(downloads.all().into_iter().filter(|download| download.file().is_some()).map(|download| {
-        let files: Vec<_> = download.files.iter().filter_map(|file| std::fs::metadata(file).ok()).collect();
-        let modified = files.first().and_then(|file| file.modified().ok()).and_then(|time| time.duration_since(UNIX_EPOCH).ok());
-        StorageItem {
-            kind: StoredKind::Download,
-            name: download.info.map_or(download.url, |info| info.title),
-            id: download.id,
-            created_at: modified.map_or(0, |time| time.as_millis() as i64),
-            bytes: files.iter().map(|file| file.len()).sum(),
-            freeable_bytes: 0,
-            problem: None,
-        }
     }));
     StorageUsage {
         items,
@@ -86,7 +67,7 @@ fn usage(folder: &Path, store: &Store, library: &Library, downloads: &Downloads)
 pub async fn storage_usage(app: AppHandle) -> Result<StorageUsage, String> {
     blocking(move || {
         let folder = app.path().app_local_data_dir().map_err(|e| e.to_string())?;
-        Ok(usage(&folder, &app.state::<Store>(), &app.state::<Library>(), &app.state::<Downloads>()))
+        Ok(usage(&folder, &app.state::<Store>(), &app.state::<Library>()))
     })
     .await
 }

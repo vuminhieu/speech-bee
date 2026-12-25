@@ -20,7 +20,8 @@ export interface SoundNotice {
 }
 
 /** What is said under the player when the sound is missing or old. */
-export function soundNotice(project: Pick<Dubbing, "waitsForReview" | "trimmed" | "nextStep" | "sound" | "outdatedWords">): SoundNotice | null {
+export function soundNotice(project: Pick<Dubbing, "adds" | "waitsForReview" | "trimmed" | "nextStep" | "sound" | "outdatedWords">): SoundNotice | null {
+  if (project.adds === "subtitles") return null;
   // The old sound has another translation, and nothing new is read before the approval.
   if (project.waitsForReview) return null;
   if (project.outdatedWords) return { text: "Cách đọc của vài từ đã đổi. Giọng trong video này vẫn đọc theo cách cũ.", button: "Đọc lại câu bị đổi", action: "readAgain" };

@@ -1,11 +1,13 @@
 import { useId } from "react";
 import { DubNames } from "@/components/dub-names";
+import { DubResult } from "@/components/dub-result";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
 import { useVoicePreview } from "@/hooks/use-voice-preview";
 import type { Voice } from "@/lib/api";
+import { hasVoice } from "@/lib/dub-result";
 import type { DubbingKind, DubbingSettings, OriginalVoice } from "@/lib/dubbing-api";
 
 const KINDS: { id: DubbingKind; name: string }[] = [
@@ -37,13 +39,20 @@ export function DubSettings({ settings, voices, onChange }: Props) {
   const voice = voices.find((voice) => voice.id === settings.voice);
   return (
     <div className="grid gap-5 short:gap-4">
+      <DubResult value={settings} onChange={onChange} />
       <SegmentedChoice label="Loại video" options={KINDS} value={settings.kind} onChange={(kind) => onChange({ kind })} />
-      <div>
+      <div hidden={!hasVoice(settings.adds)}>
         <Label htmlFor={`${id}-voice`} className="mb-1.5">
           Giọng đọc
         </Label>
         <div className="flex items-center gap-2">
           <select id={`${id}-voice`} className={SELECT} value={settings.voice} onChange={(e) => onChange({ voice: e.target.value })}>
+            {!voice && (
+              // Otherwise the first voice would look chosen.
+              <option value={settings.voice} disabled>
+                Chọn giọng
+              </option>
+            )}
             {voices.map((voice) => (
               <option key={voice.id} value={voice.id}>
                 {voice.name}
@@ -54,7 +63,7 @@ export function DubSettings({ settings, voices, onChange }: Props) {
           {voice && <VoicePreviewButton voice={voice} preview={preview} onToggle={(id, playing) => void toggle(id, playing)} />}
         </div>
       </div>
-      <div>
+      <div hidden={!hasVoice(settings.adds)}>
         <SegmentedChoice
           label="Lời gốc ở dưới giọng Việt"
           options={ORIGINAL_VOICES}

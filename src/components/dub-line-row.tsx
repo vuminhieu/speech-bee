@@ -1,4 +1,4 @@
-import { ArrowCounterClockwiseIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, UserSoundIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, SubtitlesSlashIcon, UserSoundIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { memo } from "react";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,8 @@ interface Props {
   current: boolean;
   /** The translation is not approved yet, so the English can be corrected too. */
   reviewing: boolean;
+  /** False when the video only gets subtitles. */
+  readAloud: boolean;
   /** Only a guess, before it is read. */
   tooLong: boolean;
   preview: "loading" | "playing" | null;
@@ -26,11 +28,12 @@ const BOX =
   "focus-visible:border-ring focus-visible:ring-ring/50 hover:border-border -ml-2 block field-sizing-content w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-0.5 outline-none focus-visible:ring-3";
 
 /** One sentence. Only visible rows are drawn, because a film has more than a thousand. */
-export const DubLineRow = memo(function DubLineRow({ index, line, current, reviewing, tooLong, preview, onSeek, onChange, onPreview }: Props) {
+export const DubLineRow = memo(function DubLineRow({ index, line, current, reviewing, readAloud, tooLong, preview, onSeek, onChange, onPreview }: Props) {
   const vietnamese = useSavedText(readText(line), (vi) => onChange({ index, vi }));
   const english = useSavedText(line.en, (en) => onChange({ index, en }), true);
   const { text } = vietnamese;
-  const problem = lineProblem(line);
+  const problem = lineProblem(line, readAloud);
+  const SkipIcon = readAloud ? UserSoundIcon : SubtitlesSlashIcon;
   const number = index + 1;
 
   return (
@@ -92,6 +95,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, current, revie
         )}
       >
         <Button
+          hidden={!readAloud}
           variant="ghost"
           size="icon-sm"
           title="Nghe câu này"
@@ -104,15 +108,19 @@ export const DubLineRow = memo(function DubLineRow({ index, line, current, revie
         <Button
           variant="ghost"
           size="icon-sm"
-          title={line.skip ? "Đang giữ tiếng gốc. Bấm để đọc tiếng Việt" : "Giữ tiếng gốc ở câu này"}
-          aria-label={`Giữ tiếng gốc câu ${number}`}
+          title={
+            readAloud
+              ? line.skip ? "Đang giữ tiếng gốc. Bấm để đọc tiếng Việt" : "Giữ tiếng gốc ở câu này"
+              : line.skip ? "Đang không có phụ đề. Bấm để hiện lại" : "Bỏ phụ đề ở câu này"
+          }
+          aria-label={`${readAloud ? "Giữ tiếng gốc" : "Bỏ phụ đề"} câu ${number}`}
           aria-pressed={line.skip}
           // Before the approval, a line without a translation can still get one.
           disabled={!line.vi && (!reviewing || line.edited)}
           onClick={() => void onChange({ index, skip: !line.skip })}
           className={cn(line.skip && "bg-accent text-accent-foreground")}
         >
-          <UserSoundIcon weight={line.skip ? "fill" : "regular"} />
+          <SkipIcon weight={line.skip ? "fill" : "regular"} />
         </Button>
       </div>
     </li>

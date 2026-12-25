@@ -1,6 +1,6 @@
 //! What the user changes in a project, and which steps that makes necessary again.
 
-use super::project::{Kind, Line, Name, OriginalVoice, Project, Step};
+use super::project::{Adds, Kind, Line, Name, OriginalVoice, Project, Step};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -21,6 +21,8 @@ pub struct Settings {
     pub names: Vec<Name>,
     pub voice: String,
     pub original_voice: OriginalVoice,
+    pub adds: Adds,
+    pub burn_subtitles: bool,
 }
 
 impl Project {
@@ -66,6 +68,15 @@ impl Project {
         Ok(())
     }
 
+    /// Only the video is written again. What a voice still needs is found out by `next_step`.
+    pub fn change_result(&mut self, adds: Adds, burn_subtitles: bool) {
+        let drawn = |adds: Adds, burn: bool| adds.subtitles() && burn;
+        if self.adds != adds || drawn(self.adds, self.burn_subtitles) != drawn(adds, burn_subtitles) {
+            self.undo(&[Step::Write]);
+        }
+        (self.adds, self.burn_subtitles) = (adds, burn_subtitles);
+    }
+
     /// `translate_again` keeps only the lines the user wrote or left out. The new translation has to be approved.
     pub fn change_settings(&mut self, settings: Settings, translate_again: bool) {
         if self.voice != settings.voice {
@@ -76,6 +87,7 @@ impl Project {
         if self.original_voice != settings.original_voice {
             self.undo(&[Step::Mix, Step::Write]);
         }
+        self.change_result(settings.adds, settings.burn_subtitles);
         (self.kind, self.notes, self.names) = (settings.kind, settings.notes, settings.names);
         (self.voice, self.original_voice) = (settings.voice, settings.original_voice);
         if translate_again {
@@ -100,7 +112,7 @@ mod tests {
     }
 
     fn settings(project: &Project) -> Settings {
-        Settings { kind: project.kind, notes: project.notes.clone(), names: project.names.clone(), voice: project.voice.clone(), original_voice: project.original_voice }
+        Settings { kind: project.kind, notes: project.notes.clone(), names: project.names.clone(), voice: project.voice.clone(), original_voice: project.original_voice, adds: project.adds, burn_subtitles: project.burn_subtitles }
     }
 
     #[test]
@@ -159,6 +171,43 @@ mod tests {
         let mut project = finished_project();
         project.change_settings(settings(&project), false);
         assert_eq!(project.next_step(), None);
+    }
+
+    #[test]
+    fn another_result_only_writes_the_video_again() {
+        let mut project = finished_project();
+        project.change_settings(Settings { adds: Adds::Subtitles, ..settings(&project) }, false);
+        assert_eq!(project.next_step(), Some(Step::Write));
+        project.finish(Step::Write);
+        project.change_result(Adds::Both, false);
+        assert_eq!((project.next_step(), project.lines[0].spoken.as_deref()), (Some(Step::Write), Some("ngắn")), "the voice is still there");
+        project.finish(Step::Write);
+        project.change_result(Adds::Both, true);
+        assert_eq!(project.next_step(), Some(Step::Write));
+        // Nothing can be drawn without subtitles.
+        project.change_result(Adds::Voice, true);
+        project.finish(Step::Write);
+        project.change_result(Adds::Voice, false);
+        assert_eq!(project.next_step(), None);
+    }
+
+    #[test]
+    fn a_voice_that_is_wanted_later_is_read_then() {
+        let mut project = waiting_project();
+        project.approved = true;
+        project.change_result(Adds::Subtitles, false);
+        assert_eq!(project.steps_until(Step::Write), [Step::Write]);
+        project.finish(Step::Write);
+        assert_eq!(project.next_step(), None);
+        project.change_result(Adds::Voice, false);
+        assert_eq!(project.steps_until(Step::Write), [Step::Read, Step::RemoveVoice, Step::Mix, Step::Write]);
+        // The words were corrected while there was no voice: they are read when it comes back.
+        let mut project = finished_project();
+        project.change_result(Adds::Subtitles, false);
+        project.change_lines(vec![LineChange { index: 0, vi: Some("khác".into()), skip: None, en: None }]).unwrap();
+        assert_eq!(project.next_step(), Some(Step::Write));
+        project.change_result(Adds::Both, false);
+        assert_eq!(project.next_step(), Some(Step::Read));
     }
 
     fn waiting_project() -> Project {

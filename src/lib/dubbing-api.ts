@@ -5,6 +5,8 @@ import type { Clip } from "@/lib/api";
 export type DubbingKind = "film" | "talk";
 /** How well the original voice is heard under the new one. The levels are in `src-tauri/src/dubbing/project.rs`. */
 export type OriginalVoice = "clear" | "quiet" | "faint" | "removed";
+/** What the video gets. */
+export type VideoAdds = "both" | "subtitles" | "voice";
 export type DubbingStep = "listen" | "translate" | "read" | "removeVoice" | "mix" | "write";
 
 export interface VideoName {
@@ -21,6 +23,9 @@ export interface DubbingSettings {
   names: VideoName[];
   voice: string;
   originalVoice: OriginalVoice;
+  adds: VideoAdds;
+  /** Draws the subtitles into the picture. Means nothing without subtitles. */
+  burnSubtitles: boolean;
 }
 
 export interface DubLine {
@@ -47,7 +52,10 @@ export interface Dubbing extends DubbingSettings {
   /** `name`, or what the video is called. */
   title: string;
   output: string | null;
-  burnSubtitles: boolean;
+  /** The video everything was made from. */
+  source: { seconds: number } | null;
+  /** Also steps that the chosen result does not need. */
+  finished: DubbingStep[];
   /** The large working files were removed to free space. */
   trimmed: boolean;
   /** The video was written, and nothing was changed since. */
@@ -179,9 +187,9 @@ export const previewDubbingLine = (text: string, voice: string) => invoke<Clip>(
 export const showDubbedVideo = (id: string) => invoke<void>("show_dubbed_video", { id });
 export const playDubbedVideo = (id: string) => invoke<void>("play_dubbed_video", { id });
 
-/** Makes the sound, and with `write` also the video, next to the original. Stops after the translation when that is not approved. Resolves to null when cancelled. */
+/** Makes the sound if there is to be one, and with `write` also the video, next to the original. Stops after the translation when that is not approved. Resolves to null when cancelled. */
 export const runDubbing = (id: string, write: boolean, onProgress: OnProgress) =>
   invoke<Dubbing | null>("run_dubbing", { id, write, onProgress: progressChannel(onProgress) });
 /** Asks where to save first. Resolves to null when that or the export is cancelled. */
-export const exportDubbing = (id: string, burnSubtitles: boolean, onProgress: OnProgress) =>
-  invoke<Dubbing | null>("export_dubbing", { id, burnSubtitles, onProgress: progressChannel(onProgress) });
+export const exportDubbing = (id: string, adds: VideoAdds, burnSubtitles: boolean, onProgress: OnProgress) =>
+  invoke<Dubbing | null>("export_dubbing", { id, adds, burnSubtitles, onProgress: progressChannel(onProgress) });

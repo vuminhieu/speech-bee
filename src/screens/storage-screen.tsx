@@ -28,7 +28,6 @@ const KINDS: { id: StorageKind; name: string; one: string }[] = [
   { id: "reading", name: "Bản đọc", one: "bản đọc" },
   { id: "transcript", name: "Bản chép lời", one: "bản chép lời" },
   { id: "dubbing", name: "Lồng tiếng", one: "bản lồng tiếng" },
-  { id: "download", name: "Video đã tải", one: "video đã tải" },
 ];
 const FILTERS: { id: StorageFilter; name: string }[] = [{ id: "all", name: "Tất cả" }, ...KINDS];
 const ORDERS: { id: StorageOrder; name: string }[] = [
@@ -106,7 +105,6 @@ export function StorageScreen({ active, dubbing, onChanged }: Props) {
               { id: "reading", label: "Bản đọc", bytes: sum(items.filter((i) => i.kind === "reading")), color: "bg-primary" },
               { id: "transcript", label: "Bản chép lời", bytes: sum(items.filter((i) => i.kind === "transcript")), color: "bg-shortened" },
               { id: "dubbing", label: "Lồng tiếng", bytes: sum(items.filter((i) => i.kind === "dubbing")), color: "bg-(--ring)" },
-              { id: "download", label: "Video đã tải", bytes: sum(items.filter((i) => i.kind === "download")), color: "bg-success" },
               ...(usage.unlistedBytes > 0
                 ? [{ id: "unlisted", label: "Khác", bytes: usage.unlistedBytes, color: "bg-input" }]
                 : []),
@@ -208,8 +206,7 @@ export function StorageScreen({ active, dubbing, onChanged }: Props) {
 function consequences(items: StorageItem[]): string {
   const has = (kind: StorageKind) => items.some((item) => item.kind === kind);
   return [
-    has("download") && "Video đã tải được chuyển vào Thùng rác, ổ đĩa chỉ trống ra khi bạn dọn Thùng rác. Video đang dùng để lồng tiếng được giữ lại.",
-    (has("reading") || has("transcript") || has("dubbing")) && `${has("download") ? "Các mục còn lại không" : "Không"} lấy lại được.`,
+    "Không lấy lại được.",
     has("transcript") && "Tệp gốc của bản chép lời vẫn còn.",
     has("dubbing") && "Video gốc và video đã xuất vẫn còn. Muốn xóa cả video đã xuất, hãy xóa trong tab Lồng tiếng.",
   ]

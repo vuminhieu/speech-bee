@@ -5,19 +5,22 @@ import { toast } from "sonner";
 import { DubExport } from "@/components/dub-export";
 import { SPRING_POP } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
-import { type Dubbing, fileUrl, playDubbedVideo, showDubbedVideo } from "@/lib/dubbing-api";
+import type { Voice } from "@/lib/api";
+import { hasSubtitles, hasVoice, RESULTS } from "@/lib/dub-result";
+import { type Dubbing, fileUrl, playDubbedVideo, showDubbedVideo, type VideoAdds } from "@/lib/dubbing-api";
 import { errorMessage, fileName, fileSize } from "@/lib/format";
 
 interface Props {
   project: Dubbing;
   onEdit: () => void;
-  onExport: (burn: boolean) => void;
+  voices: Voice[];
+  onExport: (adds: VideoAdds, burnSubtitles: boolean) => void;
 }
 
 /** Shown when the video is written: where it is and what can be done with it. */
-export function DubDone({ project, onEdit, onExport }: Props) {
+export function DubDone({ project, voices, onEdit, onExport }: Props) {
   const [exporting, setExporting] = useState(false);
-  const { id, output, outputBytes, picture, burnSubtitles } = project;
+  const { id, output, outputBytes, picture, adds, burnSubtitles } = project;
   if (output === null) return null;
   const open = (opening: Promise<void>) => void opening.catch((e) => toast.error(errorMessage(e)));
   return (
@@ -48,13 +51,17 @@ export function DubDone({ project, onEdit, onExport }: Props) {
             <CheckIcon weight="bold" className="size-5" />
           </m.span>
           <h2 className="text-xl" role="status">
-            Đã lồng tiếng xong
+            {hasVoice(adds) ? "Đã lồng tiếng xong" : "Đã làm vietsub xong"}
           </h2>
         </div>
         <dl className="bg-background/60 mb-6 grid gap-3 rounded-2xl border p-4">
           <Fact name="Tên tệp">
             <span className="font-medium">{fileName(output)}</span>
             {outputBytes !== null && <span className="text-muted-foreground">, {fileSize(outputBytes)}</span>}
+          </Fact>
+          <Fact name="Video nhận được">
+            {RESULTS.find(({ id }) => id === adds)?.name}
+            {hasSubtitles(adds) && (burnSubtitles ? ", phụ đề in vào hình" : ", phụ đề là lớp rời")}
           </Fact>
           <Fact name="Nằm trong thư mục">{output.slice(0, -fileName(output).length)}</Fact>
         </dl>
@@ -75,7 +82,7 @@ export function DubDone({ project, onEdit, onExport }: Props) {
           </Button>
         </div>
       </div>
-      <DubExport open={exporting} onOpenChange={setExporting} burnedBefore={burnSubtitles} onExport={onExport} />
+      <DubExport open={exporting} onOpenChange={setExporting} project={project} voices={voices} onExport={onExport} />
     </div>
   );
 }

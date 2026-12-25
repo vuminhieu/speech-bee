@@ -13,7 +13,8 @@ import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog
 import type { DubbingState } from "@/hooks/use-dubbing";
 import { useClipPreview } from "@/hooks/use-clip-preview";
 import type { Voice } from "@/lib/api";
-import { type LineFilter, lineAt, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
+import { hasVoice } from "@/lib/dub-result";
+import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
 import { soundNotice } from "@/lib/dub-state";
 import { type Dubbing, type DubbingSettings, type LineChange, previewDubbingLine, showDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage, fileSize } from "@/lib/format";
@@ -25,6 +26,8 @@ const FILTERS: { id: LineFilter; name: string }[] = [
 ];
 /** Before anything is read, nothing is shortened yet. */
 const REVIEW_FILTERS: typeof FILTERS = [...FILTERS.slice(0, 2), { id: "long", name: "Có thể quá dài" }];
+/** Nothing has to fit a voice. */
+const SUBTITLE_FILTERS = FILTERS.slice(0, 2);
 
 interface Props {
   /** Holds the buttons for the whole video. */
@@ -35,7 +38,10 @@ interface Props {
 }
 
 export function DubEditor({ actions, project, dubbing, voices }: Props) {
-  const { id, lines, kind, notes, names, voice, originalVoice, waitsForReview: reviewing } = project;
+  const { id, kind, notes, names, voice, originalVoice, adds, burnSubtitles, waitsForReview: reviewing } = project;
+  const readAloud = hasVoice(adds);
+  const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
+  const lines = useMemo(() => linesFor(adds, project.lines, videoSeconds), [adds, project.lines, videoSeconds]);
   const player = useRef<PlayerHandle>(null);
   const [playable, setPlayable] = useState(true);
   const [now, setNow] = useState(-1);
@@ -44,11 +50,11 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
   const [held, setHeld] = useState<string | null>(null);
   const [open, setOpen] = useState<"settings" | "export" | null>(null);
   const [replacing, setReplacing] = useState(false);
-  const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice });
+  const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice, adds, burnSubtitles });
   const { preview, toggle } = useClipPreview();
-  const filters = reviewing ? REVIEW_FILTERS : FILTERS;
+  const filters = !readAloud ? SUBTITLE_FILTERS : reviewing ? REVIEW_FILTERS : FILTERS;
   const filter = filters.some(({ id }) => id === chosenFilter) ? chosenFilter : "all";
-  const tooLong = useMemo(() => lines.map((line, index) => reviewing && mayBeTooLong(line, lines[index + 1])), [lines, reviewing]);
+  const tooLong = useMemo(() => lines.map((line, index) => reviewing && readAloud && mayBeTooLong(line, lines[index + 1])), [lines, reviewing, readAloud]);
   const counts = useMemo(
     () => Object.fromEntries(filters.map(({ id }) => [id, lines.filter((line, index) => passes(line, id, tooLong[index])).length])),
     [filters, lines, tooLong],
@@ -75,18 +81,26 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
   const changeSettings = (part: Partial<DubbingSettings>) => {
     const next = { ...settings, ...part };
     setSettings(next);
-    // Text is saved when the window closes, not for every letter.
-    if (part.notes === undefined && part.names === undefined) void dubbing.changeSettings(id, next);
+    // Text is saved when the window closes, not for every letter. So is the result: looking at another one would already
+    // mark the finished video as old.
+    if (part.kind !== undefined || part.voice !== undefined || part.originalVoice !== undefined) void dubbing.changeSettings(id, { ...next, adds, burnSubtitles });
+  };
+  const openSettings = () => {
+    // An export may have chosen another result.
+    setSettings((previous) => ({ ...previous, adds, burnSubtitles }));
+    setOpen("settings");
   };
   const closeSettings = () => {
     setOpen(null);
-    if (settings.notes !== notes || settings.names !== names) void dubbing.changeSettings(id, settings);
+    const isOther = settings.adds !== adds || settings.burnSubtitles !== burnSubtitles;
+    if (isOther || settings.notes !== notes || settings.names !== names) void dubbing.changeSettings(id, settings);
   };
 
   const show = () => showDubbedVideo(id).catch((e) => toast.error(errorMessage(e)));
   const isThere = project.output !== null && project.outputBytes !== null;
   const isSaved = isThere && project.exported;
   const notice = soundNotice(project);
+  const noVoice = readAloud && !voices.some((known) => known.id === voice);
 
   return (
     <>
@@ -98,8 +112,8 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
                 <FolderOpenIcon /> Mở thư mục
               </Button>
             )}
-            <Button variant="outline" size="lg" onClick={() => setOpen("settings")}>
-              <SlidersHorizontalIcon /> Giọng và ghi chú
+            <Button variant="outline" size="lg" onClick={openSettings}>
+              <SlidersHorizontalIcon /> Tùy chọn
             </Button>
             {reviewing && untranslated > 0 && (
               <Button size="lg" className="px-4" disabled={!project.videoFound} onClick={() => void dubbing.translateMissing(id)}>
@@ -111,10 +125,10 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
                 size="lg"
                 variant={untranslated > 0 ? "outline" : "default"}
                 className="px-4"
-                disabled={!project.videoFound || untranslated > 0}
+                disabled={!project.videoFound || untranslated > 0 || noVoice}
                 onClick={() => void dubbing.approve(id)}
               >
-                <CheckCircleIcon weight="fill" /> {project.output ? "Duyệt và đọc" : "Duyệt và tạo video"}
+                <CheckCircleIcon weight="fill" /> {!project.output ? "Duyệt và tạo video" : readAloud ? "Duyệt và đọc" : "Duyệt bản dịch"}
               </Button>
             ) : (
               <Button size="lg" className="px-4" disabled={!project.videoFound} onClick={() => setOpen("export")}>
@@ -127,9 +141,9 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
       <div className="grid h-full grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-6 pr-4 pl-7">
         <div className="min-h-0 overflow-y-auto pb-6">
           {project.videoFound && playable ? (
-            <DubPlayer ref={player} project={project} onTime={showTime} onFail={fail} />
+            <DubPlayer ref={player} project={project} lines={lines} onTime={showTime} onFail={fail} />
           ) : (
-            <p className="text-muted-foreground text-sm">Không phát được video này trong ứng dụng. Bạn vẫn sửa lời, nghe từng câu và xuất như thường.</p>
+            <p className="text-muted-foreground text-sm">Không phát được video này trong ứng dụng. Bạn vẫn sửa lời và xuất như thường.</p>
           )}
           {reviewing && (
             <div className="bg-accent/50 mt-4 rounded-lg px-3 py-2.5 text-sm" role="status">
@@ -137,7 +151,15 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
               <p>
                 {untranslated > 0
                   ? "Sửa hết các câu tiếng Anh cần sửa rồi dịch lại một lượt, hoặc tự viết câu tiếng Việt."
-                  : "Sửa lời ở bảng bên cạnh, chữ được lưu ngay. Duyệt xong giọng Việt mới được đọc."}
+                  : `Sửa lời ở bảng bên cạnh, chữ được lưu ngay. ${
+                      noVoice
+                        ? "Giọng đọc của video này không còn, hãy chọn giọng khác trong “Tùy chọn” rồi mới duyệt."
+                        : readAloud
+                          ? "Duyệt xong giọng Việt mới được đọc."
+                          : project.output
+                            ? "Duyệt xong hãy xuất lại video."
+                            : "Duyệt xong phụ đề mới được ghi vào video."
+                    }`}
               </p>
             </div>
           )}
@@ -181,7 +203,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
               <MagnifyingGlassIcon /> Tìm và thay
             </Button>
           </div>
-          {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, changesFor)} />}
+          {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)))} />}
           <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
             {lines.map(
               (line, index) =>
@@ -192,6 +214,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
                     line={line}
                     current={index === now}
                     reviewing={reviewing}
+                    readAloud={readAloud}
                     tooLong={tooLong[index]}
                     preview={preview?.key === index ? preview.phase : null}
                     onSeek={seek}
@@ -205,10 +228,18 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
         </section>
       </div>
 
-      <DubExport open={open === "export"} onOpenChange={(isOpen) => setOpen(isOpen ? "export" : null)} burnedBefore={project.burnSubtitles} onExport={(burn) => void dubbing.exportVideo(id, burn)} />
+      <DubExport
+        // The options may have changed what is offered first.
+        key={`${adds}-${burnSubtitles}`}
+        open={open === "export"}
+        onOpenChange={(isOpen) => setOpen(isOpen ? "export" : null)}
+        project={project}
+        voices={voices}
+        onExport={(adds, burn) => void dubbing.exportVideo(id, adds, burn)}
+      />
       <Dialog open={open === "settings"} onOpenChange={(isOpen) => !isOpen && closeSettings()}>
-        <DialogContent title="Giọng và ghi chú">
-          <DialogDescription className="sr-only">Cách đọc và cách dịch của video này</DialogDescription>
+        <DialogContent title="Tùy chọn">
+          <DialogDescription className="sr-only">Video nhận được, cách đọc và cách dịch</DialogDescription>
           <DubSettings settings={settings} voices={voices} onChange={changeSettings} />
           <Button
             className="mt-5 w-full"

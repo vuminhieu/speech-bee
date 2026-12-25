@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lineAt, lineProblem, mayBeTooLong, needsTranslation, passes, readText, replaceAll, subtitleAt } from "./dub-lines.ts";
+import { lineAt, lineProblem, linesFor, mayBeTooLong, needsTranslation, passes, readText, replaceAll, subtitleAt } from "./dub-lines.ts";
 
 const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "", vi, spoken: null, edited: false, skip: false, placed: null, ...more });
 
@@ -71,4 +71,15 @@ test("lines that may not fit are pointed out before they are read", () => {
   assert.equal(mayBeTooLong(line(0, "ngắn"), undefined), false);
   assert.equal(mayBeTooLong({ ...long, skip: true }, line(1, "b")), false);
   assert.ok(passes(long, "long", true) && !passes(long, "long", false) && !passes(long, "problems", true));
+});
+
+test("without a voice the full translation is shown while the original is said", () => {
+  const lines = [line(1, "đầy đủ", { spoken: "ngắn", placed: { at: 3, until: 4, speed: 1.35 } }), line(5, "a".repeat(34)), line(6.5, "b".repeat(34))];
+  assert.equal(linesFor("both", lines, 60), lines);
+  const shown = linesFor("subtitles", lines, 7);
+  // As long as it takes to read, but not into the next line or beyond the video.
+  assert.deepEqual(shown.map(({ placed }) => [placed?.at, placed?.until]), [[1, 2], [5, 6.5], [6.5, 7]]);
+  assert.deepEqual([1.5, 3.5, 6.4, 6.6].map((s) => subtitleAt(shown, s)?.slice(0, 3) ?? null), ["đầy", null, "aaa", "bbb"]);
+  assert.ok(shown.every((l) => lineProblem(l) === null && !passes(l, "shortened")));
+  assert.match(lineProblem(line(5, "", { skip: true }), false) ?? "", /không có phụ đề/);
 });

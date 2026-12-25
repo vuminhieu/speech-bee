@@ -32,6 +32,34 @@ fn subtitles_of_the_user_are_not_replaced() {
 }
 
 #[test]
+fn old_subtitles_do_not_stay_beside_a_video_without_any() {
+    let folder = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&folder).unwrap();
+    let (written, video) = (folder.join("written.txt"), folder.join("a.mp4"));
+    put_subtitles_beside(&written, "một", &video).unwrap();
+    fs::write(folder.join("a.vi.srt"), "by the user").unwrap();
+    fs::write(folder.join("b.srt"), "một").unwrap();
+    remove_subtitles_beside(&written, &video);
+    assert!(!folder.join("a.srt").exists() && folder.join("a.vi.srt").exists() && folder.join("b.srt").exists());
+    // Corrected by the user.
+    fs::write(folder.join("a.srt"), "một!").unwrap();
+    remove_subtitles_beside(&written, &video);
+    assert!(folder.join("a.srt").exists());
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn each_kind_of_video_has_its_own_name() {
+    let name = |earlier: &str, adds| name_for(Path::new(earlier), adds).to_string_lossy().into_owned();
+    assert_eq!(name("a (tiếng Việt).mp4", Adds::Subtitles), "a (vietsub).mp4");
+    assert_eq!(name("a (b) (tiếng Việt 12).mkv", Adds::Voice), "a (b) (lồng tiếng).mkv");
+    assert_eq!(name("a (vietsub).mp4", Adds::Both), "a (tiếng Việt).mp4");
+    for same in ["a (vietsub 2).mp4", "của tôi.mp4", "a (tiếng Việt cũ).mp4", "tiếng Việt).mp4"] {
+        assert_eq!(name(same, Adds::Subtitles), same);
+    }
+}
+
+#[test]
 fn a_file_that_is_there_already_is_not_replaced() {
     let folder = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
     fs::create_dir(&folder).unwrap();
@@ -284,4 +312,57 @@ fn a_trimmed_dubbing_is_exported_again_without_the_engine() {
     project.undo(&[Step::Write]);
     work(&mut project, Step::Write).unwrap();
     assert_eq!((project.exports.len(), videos().len()), (1, 2));
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn subtitles_only_need_no_voice_until_the_user_wants_one() {
+    use crate::ffmpeg::tests::Setup;
+    let setup = Setup::new();
+    let video = setup.make("a.mp4", "-f lavfi -i testsrc2=size=64x64:duration=2 -f lavfi -i sine=duration=2 -preset ultrafast");
+    let home = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let projects = setup.folder.join("projects");
+    let studio = Studio::new(DataRoot::at(home), projects.clone(), &setup.folder, PathBuf::new());
+    // No engine there: reading a line fails.
+    let tts = TtsEngine::new(DataRoot::at(&setup.folder), setup.folder.join("tts.log"));
+    let mut project = Project::new(video.clone(), Kind::Film, String::new());
+    project.adds = Adds::Subtitles;
+    project.lines = vec![Line { vi: "Một câu.".into(), ..Line::new(0.5, 1.5, "One.".into()) }];
+    [Step::Listen, Step::Translate].into_iter().for_each(|step| project.finish(step));
+    project.save(&projects).unwrap();
+    let seen = RefCell::new(Vec::new());
+    let work = |project: &mut Project| studio.work(project, Step::Write, &tts, &Words::default(), &Job::default(), |step, _| seen.borrow_mut().push(step), |_| {});
+
+    work(&mut project).unwrap();
+    let out = setup.folder.join("a (vietsub).mp4");
+    assert_eq!((project.output.as_ref(), project.next_step()), (Some(&out), None));
+    assert!(seen.borrow().iter().all(|&step| step == Step::Write));
+    assert!(fs::read_to_string(out.with_extension("srt")).unwrap().contains("00:00:00,500 --> 00:00:01,500\nMột câu."));
+    let hash = |file: &Path| setup.ask("ffmpeg", "-i", file, "-map 0:V -map 0:a -c copy -f streamhash -hash md5 -");
+    assert_eq!(hash(&out), hash(&video));
+    assert_eq!(project.exports[0].subtitles, Some(out.with_extension("srt")));
+
+    // Now with the voice: it goes on with reading.
+    seen.borrow_mut().clear();
+    project.change_result(Adds::Both, false);
+    assert!(work(&mut project).is_err() && seen.borrow().first() == Some(&Step::Read));
+
+    // Only the voice, over the video from before: its subtitles would be shown with it.
+    let sound = setup.make("mix.wav", "-f lavfi -i sine=frequency=500:duration=2 -ar 44100 -ac 2");
+    fs::copy(&sound, projects.join(&project.id).join(DUBBED)).unwrap();
+    [Step::Read, Step::RemoveVoice, Step::Mix].into_iter().for_each(|step| project.finish(step));
+    project.change_result(Adds::Voice, false);
+    work(&mut project).unwrap();
+    assert!(!out.with_extension("srt").exists() && project.exports.len() == 1 && project.exports[0].subtitles.is_none());
+    assert!(!setup.ask("ffprobe", "-show_entries stream=codec_type -of csv=p=0", &out, "").contains("subtitle"));
+
+    // Every line left out.
+    project.lines[0].skip = true;
+    project.lines[0].placed = None;
+    project.change_result(Adds::Subtitles, false);
+    project.output = None;
+    let error = work(&mut project).unwrap_err();
+    assert!(error.starts_with("Không có câu nào có phụ đề"), "another place would not help: {error}");
+    project.change_result(Adds::Both, false);
+    work(&mut project).unwrap();
 }

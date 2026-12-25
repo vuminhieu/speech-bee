@@ -9,7 +9,7 @@ export interface NavItem<Id extends string> {
   icon: Icon;
   /** Optional group label for section organization. */
   group?: "create" | "tools";
-  /** Keyboard shortcut hint (1..7). */
+  /** Keyboard shortcut hint (1..6). */
   shortcut?: string;
   /** Something on this screen waits for the user. */
   notice?: string;

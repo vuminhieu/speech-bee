@@ -13,6 +13,9 @@ const KINDS = [
   { name: "Giữ tiếng gốc", color: "border border-(--wave)" },
 ];
 
+/** Without a voice nothing is read, shortened or late. */
+const SUBTITLE_KINDS = [{ ...KINDS[0], name: "Có phụ đề" }, KINDS[2], { ...KINDS[3], name: "Không phụ đề" }];
+
 function colorOf(line: DubLine): string {
   if (line.skip) return KINDS[3].color;
   if (lineProblem(line)) return KINDS[2].color;
@@ -21,12 +24,13 @@ function colorOf(line: DubLine): string {
 
 interface Props {
   lines: DubLine[];
+  readAloud: boolean;
   seconds: number;
   onSeek: (seconds: number) => void;
 }
 
 /** The lines of the minute being played. Only for the mouse: the slider and the list do the same for the keyboard. */
-export function DubTimeline({ lines, seconds, onSeek }: Props) {
+export function DubTimeline({ lines, readAloud, seconds, onSeek }: Props) {
   const bar = useRef<HTMLDivElement>(null);
   const start = Math.floor(seconds / SHOWN) * SHOWN;
   const shown = lines.slice(Math.max(0, lineAt(lines, start) - 1), lineAt(lines, start + SHOWN) + 2);
@@ -59,7 +63,7 @@ export function DubTimeline({ lines, seconds, onSeek }: Props) {
         />
       </div>
       <p className="text-muted-foreground mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
-        {KINDS.map(({ name, color }) => (
+        {(readAloud ? KINDS : SUBTITLE_KINDS).map(({ name, color }) => (
           <span key={name} className="flex items-center gap-1.5">
             <span className={cn("size-2.5 rounded-sm", color)} />
             {name}

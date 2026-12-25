@@ -160,3 +160,35 @@ fn missing_translations_are_made_when_the_work_goes_on() {
     project.translate_missing();
     assert_eq!(project.next_step(), Some(Step::Read));
 }
+
+#[test]
+fn a_project_from_before_the_choice_gets_voice_and_subtitles() {
+    let folder = temp_folder();
+    let mut project = example();
+    project.adds = Adds::Subtitles;
+    project.save(&folder).unwrap();
+    assert_eq!(Project::open(&folder, &project.id).unwrap().adds, Adds::Subtitles);
+    let file = folder.join(&project.id).join(PROJECT_FILE);
+    let old = fs::read_to_string(&file).unwrap().replacen("\"adds\": \"subtitles\",", "", 1);
+    assert!(!old.contains("adds"));
+    fs::write(&file, old).unwrap();
+    assert_eq!(Project::open(&folder, &project.id).unwrap().adds, Adds::Both);
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn a_chosen_place_is_kept_until_something_was_written_there() {
+    let folder = temp_folder();
+    fs::create_dir(&folder).unwrap();
+    let out = folder.join("film.mp4");
+    let mut project = example();
+    let left = |project: &mut Project| { project.output = Some(out.clone()); project.leave_written_output(); project.output.is_some() };
+    assert!(left(&mut project), "the export was stopped before");
+    // Never over a file, whoever made it.
+    fs::write(&out, "").unwrap();
+    assert!(!left(&mut project));
+    project.remember_export(Export::of(&out, None).unwrap());
+    fs::remove_file(&out).unwrap();
+    assert!(!left(&mut project), "written once, and deleted by the user");
+    fs::remove_dir_all(folder).unwrap();
+}

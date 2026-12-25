@@ -23,13 +23,11 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `npm run tauri dev` | Chạy app khi phát triển |
 | `npm run build` | Kiểm tra kiểu và build giao diện |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Test phần Rust |
-| `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_` | Thêm test cần mô hình và công cụ đã tải, của `download-ai`, `download-dubbing` và `download-video-tools` |
+| `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_` | Thêm test cần mô hình và công cụ đã tải, của `download-ai` và `download-dubbing` |
 | `SPEECH_BEE_VIDEO=<tệp> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_video` | Lồng tiếng một video có thật. Chạy `cargo build` trước |
-| `SPEECH_BEE_LINKS="<link> <link>" cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_links` | Tải thật các link cùng lúc, dừng giữa chừng rồi tải tiếp. Thêm `SPEECH_BEE_KEEP=1` để giữ tệp |
 | `SPEECH_BEE_DOCUMENTS=<thư mục> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_documents` | In ra chữ lấy được từ các tệp Word có thật |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo `ai-components.json` |
 | `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng theo `dubbing-components.json`, khoảng 14 GB |
-| `npm run download-video-tools` | Tải công cụ tải video theo `download-components.json`, cùng ffmpeg đã ghim trong `dubbing-components.json` |
 | `npm test` | Test script tải và `src/lib/` |
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
@@ -40,17 +38,18 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 ```text
 src/                    Giao diện React
 ├── styles/theme.css    Màu, font, bo góc: đổi giao diện ở đây
-├── screens/            Bảy màn hình: speak, transcribe, download, dub, voices, storage, settings
+├── screens/            Sáu màn hình: speak, transcribe, dub, voices, storage, settings
 ├── components/         Trang giấy nhập văn bản, bảng tổ ong, sóng âm, các bản đã đọc, form tạo giọng
 ├── components/ui/      Component shadcn/ui, sửa trực tiếp được
 ├── hooks/              Danh sách giọng, đọc và hủy, bản nháp, kéo thả tệp, nghe thử, cài đặt
 ├── lib/playback.ts     Mỗi lúc chỉ phát một âm thanh
 ├── lib/dub-state.ts    Chữ và nút theo trạng thái bản lồng tiếng; có test
+├── lib/dub-result.ts   Ba loại video, bước cần làm và thời gian dự kiến; có test
 ├── lib/storage-items.ts  Lọc, sắp, chọn trên màn Dung lượng; có test
 ├── lib/settings.ts     Lựa chọn lúc mở app, chuyển lựa chọn của bản cũ; có test
 ├── lib/word-list.ts    Tìm trong bảng cách đọc; có test
 ├── lib/dub-lines.ts    Câu cần xem, tìm và thay; có test
-└── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, tải video ở download-api.ts, dữ liệu đã lưu ở saved-api.ts, cài đặt ở settings-api.ts
+└── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, dữ liệu đã lưu ở saved-api.ts, cài đặt ở settings-api.ts
 src-tauri/src/          Phần Rust
 ├── commands.rs         Các lệnh giao diện gọi được
 ├── tts.rs              Mở, gọi và tắt engine VieNeu
@@ -78,12 +77,6 @@ src-tauri/src/          Phần Rust
 │   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
 │   ├── remove_voice.rs, stft.rs   Tách lời, ở tiến trình riêng
 │   ├── mix.rs, sound.rs, subtitles.rs, write_video.rs   Trộn, phụ đề, ghi tệp
-├── downloads/          Tải video từ YouTube và X
-│   ├── commands.rs     Các lệnh của màn Tải video
-│   ├── link.rs         Link nào trỏ tới video nào; từ chối phần còn lại
-│   ├── list.rs         Danh sách trên đĩa, video đang chạy, 3 chỗ tải
-│   ├── yt_dlp.rs       Chạy yt-dlp, quy tắc chọn bản, giải thích lỗi
-│   └── progress.rs     Đổi dòng yt-dlp in ra thành tiến độ
 ├── pinned_tools.rs     Công cụ nào chưa cài
 ├── activity.rs         Không cho thay engine khi đang đọc, tạo giọng, chép lời
 ├── audio.rs            Đọc MP3/M4A/WAV..., ghi WAV, cắt file dài
@@ -113,23 +106,19 @@ src-tauri/src/          Phần Rust
 - **Cài đặt** được đưa vào trang bằng `initialization_script` trước khi vẽ, để không nháy sai nền.
 - **Giọng nhân bản** lưu ở `engines/vieneu/voices/`. Engine không có lệnh đổi tên, nên app sửa trường `name` trong tệp JSON và chép nguyên văn phần còn lại; engine đọc lại tệp mỗi lần liệt kê.
 - **Lồng tiếng** chạy sáu bước: chép lời, dịch, đọc, tách lời, trộn tiếng, ghi video. Tiếng đã trộn (`dubbed.wav`) là tiếng nghe thử trong app và cũng là tiếng được ghi vào video. Bước đã xong được ghi trong `project.json`, nên tắt app rồi vẫn làm tiếp.
-  - `run_dubbing` với `write: true` (lần đầu và "Làm tiếp") chạy tới khi có tệp cạnh video gốc, chọn tên còn trống. Sau khi sửa lời, "Cập nhật giọng" dùng `write: false` nên chỉ làm tiếng; người dùng tự xuất lại.
+  - **Loại video** là `adds` trong `project.json`: `both`, `subtitles`, `voice`; thiếu trường này là `both`. `Project::needs` cho biết bước nào cần. Bước không cần vẫn giữ dấu đã xong, nên đổi qua lại không phải đọc lại; đổi loại chỉ bỏ bước ghi video.
+  - Vietsub dùng `cues_for_original`: bản dịch đầy đủ `vi`, theo giờ lời gốc. Hai loại kia dùng `spoken` và `placed`. `linesFor` trong `dub-lines.ts` tính y như vậy cho phần xem trước; sửa một bên thì sửa cả bên kia.
+  - MP4 và MOV không tắt được phụ đề: không luồng nào là mặc định thì ffmpeg tự bật luồng đầu. Vì vậy khi không được hiện phụ đề, `write_video` bỏ hẳn các luồng đó, chỉ MKV giữ lại.
+  - `run_dubbing` với `write: true` (lần đầu và "Làm tiếp") chạy tới khi có tệp cạnh video gốc, chọn tên còn trống; nơi người dùng đã chọn mà chưa ghi được thì vẫn giữ. Sau khi sửa lời, "Cập nhật giọng" dùng `write: false` nên chỉ làm tiếng; người dùng tự xuất lại.
   - **Duyệt bản dịch:** `approved` trong `project.json` là `false` thì `last_allowed` không cho việc nào qua bước dịch, dù màn hình yêu cầu gì. Thiếu trường này nghĩa là đã duyệt, nên bản cũ không bị hỏi. Đừng thêm "Duyệt" thành một `Step`: bản đã xong sẽ thành chưa xong.
   - Sửa câu Anh khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
-  - Hình chỉ được chép (`-c:v copy`). Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
+  - Hình chỉ được chép (`-c:v copy`), trừ khi in phụ đề vào hình. Vietsub chép cả tiếng gốc. Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
   - Câu không vừa giờ được đọc sớm tối đa 0,3 giây khi trước nó không có ai nói, viết gọn lại (trừ câu từ 5 chữ trở xuống), tăng tốc tối đa 1,35 lần, rồi lấn sang khoảng lặng. Không bao giờ làm chậm hình.
   - Bản đọc được giữ theo nội dung câu nên sửa một câu chỉ đọc lại câu đó. Đổi thông số giọng trong `read_steadily` thì tăng `READING_VERSION`.
   - Tách lời chạy bằng chính tệp `.exe` của app với tham số `remove-voice`. Nó cần ONNX Runtime DirectML 1.24.4, mà bản này làm đổi dấu câu của VietNote, và một tiến trình chỉ nạp được một bản.
   - `llama-server` cần `--load-mode none`, thiếu thì mô hình nằm thêm một bản trong RAM; và `--cache-ram 0`, thiếu thì nó giữ lời nhắc cũ, tới 8 GB. Nó chiếm khoảng 10,5 GB bộ nhớ card nên được tắt trước khi tách lời.
   - **Xóa video đã xuất** chỉ dựa vào `exports` trong `project.json`, ghi sau khi video đã ghi xong. Đừng dùng `output`: nó có thể là tệp người dùng chọn ghi đè rồi hủy. Video đã đổi, hoặc là video gốc của bất kỳ bản nào, được giữ lại. Chỉ chuyển vào Thùng rác, không bao giờ thay bằng xóa hẳn.
   - **Dọn tệp nặng** xóa `original.wav`, `background.wav`, `dubbed.wav`. `undo_missing` cho chạy lại đúng bước còn thiếu; dấu "đã xuất" được giữ vì video không đổi. Giữ `voice.wav`, vì ghép lại nó cần đúng giọng và đúng `READING_VERSION` cũ.
-- **Tải video** chạy mỗi link một tiến trình yt-dlp, tối đa 3 tiến trình cùng lúc.
-  - Link được viết lại từ mã video, nên không có gì khác trong chữ người dùng dán tới được yt-dlp.
-  - Quy tắc chọn bản là `BEST` và `FORMATS` trong `yt_dlp.rs`. `lang` phải đứng đầu, nếu không có thể nhận tiếng lồng tự động. Bản "AI-upscaled" của YouTube bị loại.
-  - Không dựa vào bitrate và dung lượng X khai trước: chúng cao gấp 3 lần thực tế.
-  - Phần đang tải nằm ở `<thư mục lưu>/.dang-tai/<mã>`. Dừng hay tắt app đều giữ lại; bỏ khỏi danh sách thì xóa. Tệp đã xong chỉ vào Thùng rác khi người dùng chọn, theo cùng quy tắc với video đã xuất: có trong `written`, chưa thay đổi, và không phải video gốc của bản lồng tiếng nào.
-  - Nút "Cập nhật bộ tải" chạy `yt-dlp --update-to stable`, nên bản trên máy có thể mới hơn bản ghim. Chạy lại `npm run download-video-tools` không hạ nó xuống, trừ khi bản ghim đổi.
-  - Lỗi gốc của yt-dlp nằm ở `errorDetail` trong `downloads.json`.
 - **Cập nhật** có hai phần. Tauri updater tải bộ cài nhỏ của app từ GitHub Releases và kiểm chữ ký. Sau đó app so `ai-components.json` được biên dịch sẵn bên trong với tệp trên máy, rồi tải phần khác từ GitHub và Hugging Face của tác giả.
 - **Thay engine và mô hình** diễn ra trong thư mục `.update/`: tệp cũ được giữ tới khi engine mới đọc được một câu. App bị tắt giữa chừng thì lần mở sau trả lại tệp cũ.
 - App tìm `engines/` và `models/` theo thứ tự: biến `SPEECH_BEE_HOME`, các thư mục phía trên file `.exe`, rồi thư mục dữ liệu của người dùng.

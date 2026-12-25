@@ -5,7 +5,8 @@ import { SegmentedChoice } from "@/components/segmented-choice";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { subtitleAt } from "@/lib/dub-lines";
-import { type Dubbing, fileUrl, soundUrl } from "@/lib/dubbing-api";
+import { hasSubtitles, hasVoice } from "@/lib/dub-result";
+import { type Dubbing, type DubLine, fileUrl, soundUrl } from "@/lib/dubbing-api";
 import { clock } from "@/lib/format";
 import { claimPlayback, releasePlayback } from "@/lib/playback";
 
@@ -26,13 +27,15 @@ export interface PlayerHandle {
 
 interface Props {
   project: Dubbing;
+  /** From `linesFor`. */
+  lines: DubLine[];
   onTime: (seconds: number) => void;
   onFail: () => void;
   ref: Ref<PlayerHandle>;
 }
 
-/** Plays the original picture with the Vietnamese sound beside it, so that nothing has to be exported to hear it. */
-export function DubPlayer({ project, onTime, onFail, ref }: Props) {
+/** Plays the original picture with the Vietnamese sound beside it, if there is one, so that nothing has to be exported to see the result. */
+export function DubPlayer({ project, lines, onTime, onFail, ref }: Props) {
   const video = useRef<HTMLVideoElement>(null);
   const sound = useRef<HTMLAudioElement>(null);
   /** The sound is being started, and the picture waits for it. */
@@ -43,7 +46,8 @@ export function DubPlayer({ project, onTime, onFail, ref }: Props) {
   const [wanted, setWanted] = useState<"dubbed" | "original">("dubbed");
   const [soundFailed, setSoundFailed] = useState(false);
   // While a translation waits for review, any sound there is has the one before it.
-  const newest = project.sound && !project.waitsForReview ? soundUrl(project.sound) : null;
+  const readAloud = hasVoice(project.adds);
+  const newest = readAloud && project.sound && !project.waitsForReview ? soundUrl(project.sound) : null;
   // Another one may work.
   useEffect(() => setSoundFailed(false), [newest]);
   const url = soundFailed ? null : newest;
@@ -98,7 +102,8 @@ export function DubPlayer({ project, onTime, onFail, ref }: Props) {
   useEffect(follow, [url, follow]);
   useEffect(() => () => releasePlayback(pause), [pause]);
 
-  const subtitle = heard === "dubbed" || project.waitsForReview ? subtitleAt(project.lines, seconds) : null;
+  const isShown = project.waitsForReview || !readAloud || (heard === "dubbed" && hasSubtitles(project.adds));
+  const subtitle = isShown ? subtitleAt(lines, seconds) : null;
   const toggle = () => (playing ? pause() : void start());
 
   return (
@@ -150,7 +155,7 @@ export function DubPlayer({ project, onTime, onFail, ref }: Props) {
         <Slider aria-label="Vị trí trong video" className="min-w-10 flex-1" min={0} max={Math.max(1, length)} step={1} value={[seconds]} onValueChange={([to]) => move(to)} />
         {url && <SegmentedChoice label="Tiếng đang nghe" labelHidden options={HEARD} value={heard} onChange={setWanted} />}
       </div>
-      <DubTimeline lines={project.lines} seconds={seconds} onSeek={move} />
+      <DubTimeline lines={lines} readAloud={readAloud} seconds={seconds} onSeek={move} />
     </div>
   );
 }

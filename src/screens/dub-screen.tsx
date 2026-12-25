@@ -19,15 +19,11 @@ interface Props {
   onPercent: (percent: number | null) => void;
   /** Whether the open dubbing waits for the user to approve its translation. */
   onWaiting: (waiting: boolean) => void;
-  /** A video chosen on another screen, or null. */
-  given: string | null;
-  /** The given video is shown now. */
-  onTaken: () => void;
   /** Another number whenever another screen may have deleted dubbings or changed how words are read. */
   changes: number;
 }
 
-export function DubScreen({ active, voices, onPercent, onWaiting, given, onTaken, changes }: Props) {
+export function DubScreen({ active, voices, onPercent, onWaiting, changes }: Props) {
   const dubbing = useDubbing();
   /** Where the editor puts its buttons, next to the title. */
   const [actions, setActions] = useState<HTMLElement | null>(null);
@@ -43,12 +39,6 @@ export function DubScreen({ active, voices, onPercent, onWaiting, given, onTaken
   useEffect(() => {
     if (changes > 0) void refresh();
   }, [changes, refresh]);
-  // Another project may be open. It is saved, and makes room for the given video.
-  const { close } = dubbing;
-  const inTheWay = given !== null && current !== null && running === null;
-  useEffect(() => {
-    if (inTheWay) void close();
-  }, [inTheWay]);
   const resting = running === null && !finished;
   // Before the translation is finished there is nothing to correct yet.
   const unfinished = current !== null && (current.nextStep === "listen" || current.nextStep === "translate");
@@ -99,7 +89,7 @@ export function DubScreen({ active, voices, onPercent, onWaiting, given, onTaken
         </div>
       )}
       {running && <DubProgress running={running} picture={current?.picture ?? null} onCancel={dubbing.cancel} />}
-      {!running && finished && current && <DubDone project={current} onEdit={dubbing.edit} onExport={(burn) => void dubbing.exportVideo(current.id, burn)} />}
+      {!running && finished && current && <DubDone project={current} voices={voices.voices} onEdit={dubbing.edit} onExport={(adds, burn) => void dubbing.exportVideo(current.id, adds, burn)} />}
       {resting && current && !current.videoFound && (
         <div className="grid gap-2 px-7 pb-4">
           <p className="selectable text-destructive">Không tìm thấy video gốc tại {current.video}. Hãy chỉ lại nơi đang để nó.</p>
@@ -113,7 +103,7 @@ export function DubScreen({ active, voices, onPercent, onWaiting, given, onTaken
           />
         </div>
       )}
-      {!running && !current && <DubSetup active={active} dubbing={dubbing} voices={voices} given={given} onTaken={onTaken} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
+      {!running && !current && <DubSetup active={active} dubbing={dubbing} voices={voices} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
       {!running && current && unfinished && current.videoFound && (
         <div className="px-7">
           <p className="mb-4">{current.nextStep === "listen" ? "Video này chưa được chép lời." : "Bản dịch chưa xong."} Phần đã làm vẫn được giữ.</p>
