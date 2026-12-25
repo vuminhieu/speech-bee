@@ -23,13 +23,11 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `npm run tauri dev` | Chạy app khi phát triển |
 | `npm run build` | Kiểm tra kiểu và build giao diện |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Test phần Rust |
-| `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_` | Thêm test cần mô hình và công cụ đã tải, của `download-ai`, `download-dubbing` và `download-video-tools` |
+| `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_` | Thêm test cần mô hình và công cụ đã tải, của `download-ai` và `download-dubbing` |
 | `SPEECH_BEE_VIDEO=<tệp> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_video` | Lồng tiếng một video có thật. Chạy `cargo build` trước |
-| `SPEECH_BEE_LINKS="<link> <link>" cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_links` | Tải thật các link cùng lúc, dừng giữa chừng rồi tải tiếp. Thêm `SPEECH_BEE_KEEP=1` để giữ tệp |
 | `SPEECH_BEE_DOCUMENTS=<thư mục> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_documents` | In ra chữ lấy được từ các tệp Word có thật |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo `ai-components.json` |
 | `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng theo `dubbing-components.json`, khoảng 14 GB |
-| `npm run download-video-tools` | Tải công cụ tải video theo `download-components.json`, cùng ffmpeg đã ghim trong `dubbing-components.json` |
 | `npm test` | Test script tải và `src/lib/` |
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
@@ -40,7 +38,7 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 ```text
 src/                    Giao diện React
 ├── styles/theme.css    Màu, font, bo góc: đổi giao diện ở đây
-├── screens/            Bảy màn hình: speak, transcribe, download, dub, voices, storage, settings
+├── screens/            Sáu màn hình: speak, transcribe, dub, voices, storage, settings
 ├── components/         Trang giấy nhập văn bản, bảng tổ ong, sóng âm, các bản đã đọc, form tạo giọng
 ├── components/ui/      Component shadcn/ui, sửa trực tiếp được
 ├── hooks/              Danh sách giọng, đọc và hủy, bản nháp, kéo thả tệp, nghe thử, cài đặt
@@ -50,7 +48,7 @@ src/                    Giao diện React
 ├── lib/settings.ts     Lựa chọn lúc mở app, chuyển lựa chọn của bản cũ; có test
 ├── lib/word-list.ts    Tìm trong bảng cách đọc; có test
 ├── lib/dub-lines.ts    Câu cần xem, tìm và thay; có test
-└── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, tải video ở download-api.ts, dữ liệu đã lưu ở saved-api.ts, cài đặt ở settings-api.ts
+└── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, dữ liệu đã lưu ở saved-api.ts, cài đặt ở settings-api.ts
 src-tauri/src/          Phần Rust
 ├── commands.rs         Các lệnh giao diện gọi được
 ├── tts.rs              Mở, gọi và tắt engine VieNeu
@@ -78,12 +76,6 @@ src-tauri/src/          Phần Rust
 │   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
 │   ├── remove_voice.rs, stft.rs   Tách lời, ở tiến trình riêng
 │   ├── mix.rs, sound.rs, subtitles.rs, write_video.rs   Trộn, phụ đề, ghi tệp
-├── downloads/          Tải video từ YouTube và X
-│   ├── commands.rs     Các lệnh của màn Tải video
-│   ├── link.rs         Link nào trỏ tới video nào; từ chối phần còn lại
-│   ├── list.rs         Danh sách trên đĩa, video đang chạy, 3 chỗ tải
-│   ├── yt_dlp.rs       Chạy yt-dlp, quy tắc chọn bản, giải thích lỗi
-│   └── progress.rs     Đổi dòng yt-dlp in ra thành tiến độ
 ├── pinned_tools.rs     Công cụ nào chưa cài
 ├── activity.rs         Không cho thay engine khi đang đọc, tạo giọng, chép lời
 ├── audio.rs            Đọc MP3/M4A/WAV..., ghi WAV, cắt file dài
@@ -123,13 +115,6 @@ src-tauri/src/          Phần Rust
   - `llama-server` cần `--load-mode none`, thiếu thì mô hình nằm thêm một bản trong RAM; và `--cache-ram 0`, thiếu thì nó giữ lời nhắc cũ, tới 8 GB. Nó chiếm khoảng 10,5 GB bộ nhớ card nên được tắt trước khi tách lời.
   - **Xóa video đã xuất** chỉ dựa vào `exports` trong `project.json`, ghi sau khi video đã ghi xong. Đừng dùng `output`: nó có thể là tệp người dùng chọn ghi đè rồi hủy. Video đã đổi, hoặc là video gốc của bất kỳ bản nào, được giữ lại. Chỉ chuyển vào Thùng rác, không bao giờ thay bằng xóa hẳn.
   - **Dọn tệp nặng** xóa `original.wav`, `background.wav`, `dubbed.wav`. `undo_missing` cho chạy lại đúng bước còn thiếu; dấu "đã xuất" được giữ vì video không đổi. Giữ `voice.wav`, vì ghép lại nó cần đúng giọng và đúng `READING_VERSION` cũ.
-- **Tải video** chạy mỗi link một tiến trình yt-dlp, tối đa 3 tiến trình cùng lúc.
-  - Link được viết lại từ mã video, nên không có gì khác trong chữ người dùng dán tới được yt-dlp.
-  - Quy tắc chọn bản là `BEST` và `FORMATS` trong `yt_dlp.rs`. `lang` phải đứng đầu, nếu không có thể nhận tiếng lồng tự động. Bản "AI-upscaled" của YouTube bị loại.
-  - Không dựa vào bitrate và dung lượng X khai trước: chúng cao gấp 3 lần thực tế.
-  - Phần đang tải nằm ở `<thư mục lưu>/.dang-tai/<mã>`. Dừng hay tắt app đều giữ lại; bỏ khỏi danh sách thì xóa. Tệp đã xong chỉ vào Thùng rác khi người dùng chọn, theo cùng quy tắc với video đã xuất: có trong `written`, chưa thay đổi, và không phải video gốc của bản lồng tiếng nào.
-  - Nút "Cập nhật bộ tải" chạy `yt-dlp --update-to stable`, nên bản trên máy có thể mới hơn bản ghim. Chạy lại `npm run download-video-tools` không hạ nó xuống, trừ khi bản ghim đổi.
-  - Lỗi gốc của yt-dlp nằm ở `errorDetail` trong `downloads.json`.
 - **Cập nhật** có hai phần. Tauri updater tải bộ cài nhỏ của app từ GitHub Releases và kiểm chữ ký. Sau đó app so `ai-components.json` được biên dịch sẵn bên trong với tệp trên máy, rồi tải phần khác từ GitHub và Hugging Face của tác giả.
 - **Thay engine và mô hình** diễn ra trong thư mục `.update/`: tệp cũ được giữ tới khi engine mới đọc được một câu. App bị tắt giữa chừng thì lần mở sau trả lại tệp cũ.
 - App tìm `engines/` và `models/` theo thứ tự: biến `SPEECH_BEE_HOME`, các thư mục phía trên file `.exe`, rồi thư mục dữ liệu của người dùng.

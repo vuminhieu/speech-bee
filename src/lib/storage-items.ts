@@ -1,4 +1,4 @@
-export type StorageKind = "reading" | "transcript" | "dubbing" | "download";
+export type StorageKind = "reading" | "transcript" | "dubbing";
 
 /** One thing the app keeps, whatever it is. */
 export interface StorageItem {

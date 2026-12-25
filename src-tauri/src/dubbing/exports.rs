@@ -87,14 +87,14 @@ pub fn finished_videos(projects: &Path, project: &Project) -> FinishedVideos {
 
 impl FinishedVideo {
     /// Looks whether the app may delete a video it wrote.
-    pub fn look(export: &Export, subtitles: Option<PathBuf>, originals: &Originals) -> Self {
+    fn look(export: &Export, subtitles: Option<PathBuf>, originals: &Originals) -> Self {
         let kept_because = if export.is_unchanged() { originals.reason_to_keep(&export.path) } else { Some("đã bị thay đổi sau khi ứng dụng ghi ra".into()) };
         Self { path: export.path.clone(), bytes: fs::metadata(&export.path).map_or(0, |file| file.len()), subtitles, kept_because }
     }
 }
 
 /// The videos all dubbings on this computer were made from.
-pub struct Originals {
+struct Originals {
     /// With what the app calls the dubbing.
     videos: Vec<(PathBuf, String)>,
     /// One of the dubbings cannot be read, so its video is not known.
@@ -102,7 +102,7 @@ pub struct Originals {
 }
 
 impl Originals {
-    pub fn find(projects: &Path) -> Self {
+    fn find(projects: &Path) -> Self {
         let mut found = Self { videos: Vec::new(), incomplete: false };
         let Ok(entries) = fs::read_dir(projects) else { return Self { incomplete: true, ..found } };
         for entry in entries.flatten().filter(|entry| Project::exists_in(&entry.path())) {
@@ -130,7 +130,7 @@ pub fn trash_videos(projects: &Path, project: &mut Project, trash: impl Fn(&Path
 }
 
 /// Passes over the videos that have a reason to be kept.
-pub fn move_away(videos: Vec<FinishedVideo>, trash: impl Fn(&Path) -> Result<(), String>) -> Deleted {
+fn move_away(videos: Vec<FinishedVideo>, trash: impl Fn(&Path) -> Result<(), String>) -> Deleted {
     // Checked again after it: some drives have no recycle bin.
     let away = |path: &Path| trash(path).and_then(|()| if path.exists() { Err("Windows không chuyển được tệp này vào Thùng rác".to_owned()) } else { Ok(()) });
     let mut result = Deleted { deleted: false, trashed: Vec::new(), kept: Vec::new() };

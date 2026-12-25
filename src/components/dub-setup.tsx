@@ -1,5 +1,5 @@
 import { FilmSlateIcon, SpinnerIcon } from "@phosphor-icons/react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { AudioFilePicker } from "@/components/audio-file-picker";
 import { DubRecent } from "@/components/dub-recent";
 import { DubSettings } from "@/components/dub-settings";
@@ -25,9 +25,6 @@ interface Props {
   active: boolean;
   dubbing: DubbingState;
   voices: Voices;
-  /** A video chosen on another screen, or null. */
-  given: string | null;
-  onTaken: () => void;
   stopForReview: boolean;
   onStopForReview: (stop: boolean) => void;
 }
@@ -39,7 +36,7 @@ interface Chosen {
   error: string | null;
 }
 
-export function DubSetup({ active, dubbing, voices, given, onTaken, stopForReview, onStopForReview }: Props) {
+export function DubSetup({ active, dubbing, voices, stopForReview, onStopForReview }: Props) {
   const [video, setVideo] = useState<Chosen | null>(null);
   const [chosen, setChosen] = useState<DubbingSettings>({ kind: "film", notes: "", names: [], voice: USUAL_VOICE, originalVoice: "clear" });
   const [creating, setCreating] = useState(false);
@@ -57,12 +54,6 @@ export function DubSetup({ active, dubbing, voices, given, onTaken, stopForRevie
       show({ error: errorMessage(e) });
     }
   };
-
-  useEffect(() => {
-    if (given === null) return;
-    void pick(given);
-    onTaken();
-  }, [given, onTaken]);
 
   const start = async () => {
     if (!video) return;

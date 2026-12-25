@@ -1,4 +1,4 @@
-import { DownloadSimpleIcon, FilmSlateIcon, GearSixIcon, HardDrivesIcon, MicrophoneStageIcon, SpeakerHighIcon, SubtitlesIcon } from "@phosphor-icons/react";
+import { FilmSlateIcon, GearSixIcon, HardDrivesIcon, MicrophoneStageIcon, SpeakerHighIcon, SubtitlesIcon } from "@phosphor-icons/react";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { type NavItem, Sidebar } from "@/components/sidebar";
@@ -11,7 +11,6 @@ import { useVoices } from "@/hooks/use-voices";
 import { useWords } from "@/hooks/use-words";
 import { type AppStatus, appStatus } from "@/lib/api";
 import { stopPlayback } from "@/lib/playback";
-import { DownloadScreen } from "@/screens/download-screen";
 import { DubScreen } from "@/screens/dub-screen";
 import { SettingsScreen, type SettingsTab } from "@/screens/settings-screen";
 import { SpeakScreen } from "@/screens/speak-screen";
@@ -19,18 +18,17 @@ import { StorageScreen } from "@/screens/storage-screen";
 import { TranscribeScreen } from "@/screens/transcribe-screen";
 import { VoicesScreen } from "@/screens/voices-screen";
 
-type ScreenId = "speak" | "transcribe" | "download" | "dub" | "voices" | "storage" | "settings";
+type ScreenId = "speak" | "transcribe" | "dub" | "voices" | "storage" | "settings";
 
 const SCREENS: NavItem<ScreenId>[] = [
   { id: "speak", label: "Đọc văn bản", icon: SpeakerHighIcon, group: "create", shortcut: "1" },
   { id: "transcribe", label: "Chép lời từ tệp", icon: SubtitlesIcon, group: "create", shortcut: "2" },
   { id: "dub", label: "Lồng tiếng video", icon: FilmSlateIcon, group: "create", shortcut: "3" },
   { id: "voices", label: "Giọng của tôi", icon: MicrophoneStageIcon, group: "create", shortcut: "4" },
-  { id: "download", label: "Tải video", icon: DownloadSimpleIcon, group: "tools", shortcut: "5" },
-  { id: "storage", label: "Dung lượng", icon: HardDrivesIcon, group: "tools", shortcut: "6" },
+  { id: "storage", label: "Dung lượng", icon: HardDrivesIcon, group: "tools", shortcut: "5" },
 ];
 
-const SHORTCUT_ORDER: ScreenId[] = ["speak", "transcribe", "dub", "voices", "download", "storage", "settings"];
+const SHORTCUT_ORDER: ScreenId[] = ["speak", "transcribe", "dub", "voices", "storage", "settings"];
 
 export function App() {
   const [screen, setScreen] = useState<ScreenId>("speak");
@@ -43,10 +41,6 @@ export function App() {
   const transcripts = useTranscripts();
   const [dubPercent, setDubPercent] = useState<number | null>(null);
   const [dubWaiting, setDubWaiting] = useState(false);
-  const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
-  /** A downloaded video on its way to the dubbing screen. */
-  const [toDub, setToDub] = useState<string | null>(null);
-  const forgetToDub = useCallback(() => setToDub(null), []);
 
   /** Counts deletions on the storage screen, for the screens with their own lists. */
   const [storageChanges, setStorageChanges] = useState(0);
@@ -81,7 +75,7 @@ export function App() {
     [screen, updates.waiting],
   );
 
-  // Desktop ergonomics: Ctrl+1..7 jumps cleanly between screens.
+  // Desktop ergonomics: Ctrl+1..6 jumps cleanly between screens.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
@@ -95,10 +89,9 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [navigate]);
 
-  const items = SCREENS.map((item) => {
-    if (item.id === "download") return { ...item, percent: downloadPercent };
-    return item.id === "dub" ? { ...item, percent: dubPercent, notice: dubWaiting ? "Bản dịch chờ duyệt" : undefined } : item;
-  });
+  const items = SCREENS.map((item) =>
+    item.id === "dub" ? { ...item, percent: dubPercent, notice: dubWaiting ? "Bản dịch chờ duyệt" : undefined } : item,
+  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -110,7 +103,7 @@ export function App() {
               id: "settings",
               label: "Cài đặt",
               icon: GearSixIcon,
-              shortcut: "7",
+              shortcut: "6",
               notice: updates.waiting ? "Có bản mới" : undefined,
             }}
             current={screen}
@@ -124,28 +117,12 @@ export function App() {
             <div className={screen === "transcribe" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "transcribe"}>
               <TranscribeScreen active={screen === "transcribe"} status={status} transcripts={transcripts} />
             </div>
-            <div className={screen === "download" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "download"}>
-              <DownloadScreen
-                onPercent={setDownloadPercent}
-                changes={storageChanges}
-                onDub={
-                  dubPercent === null
-                    ? (path) => {
-                        setToDub(path);
-                        navigate("dub");
-                      }
-                    : null
-                }
-              />
-            </div>
             <div className={screen === "dub" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "dub"}>
               <DubScreen
                 active={screen === "dub"}
                 voices={voices}
                 onPercent={setDubPercent}
                 onWaiting={setDubWaiting}
-                given={toDub}
-                onTaken={forgetToDub}
                 changes={storageChanges + wordChanges}
               />
             </div>

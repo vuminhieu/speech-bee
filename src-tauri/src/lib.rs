@@ -3,7 +3,6 @@ mod ai_components;
 mod audio;
 mod commands;
 mod document;
-mod downloads;
 mod dubbing;
 mod ffmpeg;
 mod http;
@@ -60,7 +59,6 @@ pub fn run() -> ExitCode {
             let program = tauri::process::current_binary(&app.env())?;
             app.manage(dubbing::studio::Studio::new(root.clone(), projects.clone(), &logs, program));
             app.manage(dubbing::library::Library::new(projects));
-            app.manage(downloads::list::Downloads::load(app.path().app_local_data_dir()?.join("downloads.json"), paths::downloaded_videos(handle)?));
             app.manage(root);
 
             // Windows made from the configuration alone ask for permission on every paste button click.
@@ -79,9 +77,6 @@ pub fn run() -> ExitCode {
             // What is done stays saved.
             if let (PageLoadEvent::Started, Some(library)) = (page.event(), webview.try_state::<dubbing::library::Library>()) {
                 library.cancel();
-            }
-            if let (PageLoadEvent::Started, Some(downloads)) = (page.event(), webview.try_state::<downloads::list::Downloads>()) {
-                downloads.stop_all();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -136,18 +131,6 @@ pub fn run() -> ExitCode {
             dubbing::commands::preview_dubbing_line,
             dubbing::commands::show_dubbed_video,
             dubbing::commands::play_dubbed_video,
-            downloads::commands::download_tools,
-            downloads::commands::update_download_tools,
-            downloads::commands::list_downloads,
-            downloads::commands::choose_download_folder,
-            downloads::commands::add_downloads,
-            downloads::commands::run_download,
-            downloads::commands::stop_download,
-            downloads::commands::remove_download,
-            downloads::commands::downloaded_videos,
-            downloads::commands::delete_download,
-            downloads::commands::show_download,
-            downloads::commands::play_download,
             storage::storage_usage,
             storage::show_data_folder,
             updates::ai_component_status,
