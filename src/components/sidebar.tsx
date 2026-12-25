@@ -1,4 +1,4 @@
-import type { Icon } from "@phosphor-icons/react";
+import { type Icon, SidebarSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { m } from "motion/react";
 import { SPRING_SNAPPY } from "@/components/motion-primitives";
@@ -23,15 +23,24 @@ interface Props<Id extends string> {
   last: NavItem<Id>;
   current: Id;
   onNavigate: (id: Id) => void;
+  /** Shows only the icons. */
+  narrow: boolean;
+  onNarrow: (narrow: boolean) => void;
 }
+
+const BUTTON =
+  "group focus-visible:ring-ring/50 relative flex h-10 cursor-pointer items-center gap-3 overflow-hidden rounded-xl px-3 text-left transition-colors duration-150 outline-none focus-visible:ring-3";
+const QUIET = "text-muted-foreground hover:text-foreground hover:bg-muted/70";
 
 function NavButton<Id extends string>({
   item,
   current,
+  narrow,
   onNavigate,
 }: {
   item: NavItem<Id>;
   current: boolean;
+  narrow: boolean;
   onNavigate: (id: Id) => void;
 }) {
   const { id, label, icon: ItemIcon, notice, percent = null, shortcut } = item;
@@ -42,8 +51,8 @@ function NavButton<Id extends string>({
       title={shortcut ? `${label} (Ctrl + ${shortcut})` : label}
       onClick={() => onNavigate(id)}
       className={cn(
-        "group focus-visible:ring-ring/50 relative flex h-10 cursor-pointer items-center gap-3 overflow-hidden rounded-xl px-3 text-left transition-colors duration-150 outline-none focus-visible:ring-3",
-        current ? "text-foreground font-medium" : "text-muted-foreground hover:text-foreground hover:bg-muted/70",
+        BUTTON,
+        current ? "text-foreground font-medium" : QUIET,
       )}
     >
       {current && (
@@ -63,17 +72,20 @@ function NavButton<Id extends string>({
           current && "text-ring",
         )}
       />
-      <span className="relative z-10 truncate whitespace-nowrap">{label}</span>
+      <span className={narrow ? "sr-only" : "relative z-10 truncate whitespace-nowrap"}>{label}</span>
       {notice && (
         <span
           role="img"
           aria-label={notice}
           title={notice}
-          className="hexagon bg-primary relative z-10 ml-auto h-3 w-2.5 shrink-0 animate-pulse"
+          className={cn("hexagon bg-primary z-10 h-3 w-2.5 shrink-0 animate-pulse", narrow ? "absolute top-1 right-1" : "relative ml-auto")}
         />
       )}
       {percent !== null && (
-        <span className="bg-accent text-accent-foreground relative z-10 ml-auto rounded-full px-1.5 py-0.5 text-[0.7rem] font-semibold tabular-nums">
+        <span className={cn(
+            "bg-accent text-accent-foreground z-10 rounded-full font-semibold tabular-nums",
+            narrow ? "absolute top-0.5 right-0.5 px-1 text-[0.625rem]" : "relative ml-auto px-1.5 py-0.5 text-[0.7rem]",
+          )}>
           {percent}%
         </span>
       )}
@@ -89,16 +101,16 @@ function NavButton<Id extends string>({
   );
 }
 
-export function Sidebar<Id extends string>({ items, last, current, onNavigate }: Props<Id>) {
+export function Sidebar<Id extends string>({ items, last, current, onNavigate, narrow, onNarrow }: Props<Id>) {
   const createItems = items.filter((item) => item.group !== "tools");
   const toolItems = items.filter((item) => item.group === "tools");
   const busy = items.some((item) => item.percent !== null && item.percent !== undefined);
 
   return (
-    <aside className="flex w-62 shrink-0 flex-col px-3.5 py-5">
-      <div className="mb-6 flex items-center gap-3 px-2">
+    <aside className={cn("flex shrink-0 flex-col overflow-x-hidden overflow-y-auto px-3.5 py-5", narrow ? "w-18" : "w-62")}>
+      <div className={cn("mb-6 flex items-center gap-3", narrow ? "justify-center" : "px-2")}>
         <Logo active={busy} />
-        <div className="min-w-0">
+        <div className={narrow ? "sr-only" : "min-w-0"}>
           <span className="font-heading block text-[1.125rem] leading-tight font-semibold tracking-tight">Speech Bee</span>
           <span className="text-muted-foreground block text-[0.72rem] leading-tight">Phòng thu giọng Việt</span>
         </div>
@@ -106,23 +118,34 @@ export function Sidebar<Id extends string>({ items, last, current, onNavigate }:
 
       <nav aria-label="Điều hướng chính" className="flex flex-1 flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <p className="text-muted-foreground/80 px-3 pb-1 text-[0.6875rem] font-semibold tracking-wider uppercase">Sáng tạo</p>
+          <p className={narrow ? "sr-only" : "text-muted-foreground/80 px-3 pb-1 text-[0.6875rem] font-semibold tracking-wider uppercase"}>Sáng tạo</p>
           {createItems.map((item) => (
-            <NavButton key={item.id} item={item} current={current === item.id} onNavigate={onNavigate} />
+            <NavButton key={item.id} item={item} current={current === item.id} narrow={narrow} onNavigate={onNavigate} />
           ))}
         </div>
 
         {toolItems.length > 0 && (
-          <div className="flex flex-col gap-1">
-            <p className="text-muted-foreground/80 px-3 pb-1 text-[0.6875rem] font-semibold tracking-wider uppercase">Công cụ</p>
+          <div className={cn("flex flex-col gap-1", narrow && "border-t pt-3")}>
+            <p className={narrow ? "sr-only" : "text-muted-foreground/80 px-3 pb-1 text-[0.6875rem] font-semibold tracking-wider uppercase"}>Công cụ</p>
             {toolItems.map((item) => (
-              <NavButton key={item.id} item={item} current={current === item.id} onNavigate={onNavigate} />
+              <NavButton key={item.id} item={item} current={current === item.id} narrow={narrow} onNavigate={onNavigate} />
             ))}
           </div>
         )}
 
-        <div className="mt-auto border-t pt-3">
-          <NavButton item={last} current={current === last.id} onNavigate={onNavigate} />
+        <div className="mt-auto flex flex-col gap-1 border-t pt-3">
+          <button
+            type="button"
+            aria-expanded={!narrow}
+            aria-label="Thanh bên đầy đủ"
+            title={`${narrow ? "Mở rộng" : "Thu gọn"} thanh bên (Ctrl + B)`}
+            onClick={() => onNarrow(!narrow)}
+            className={cn(BUTTON, QUIET)}
+          >
+            <SidebarSimpleIcon className="size-5 shrink-0" />
+            {!narrow && <span className="truncate whitespace-nowrap">Thu gọn</span>}
+          </button>
+          <NavButton item={last} current={current === last.id} narrow={narrow} onNavigate={onNavigate} />
         </div>
       </nav>
     </aside>

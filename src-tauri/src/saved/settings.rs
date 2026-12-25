@@ -12,6 +12,14 @@ pub enum Theme {
     System,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TextSize {
+    Small,
+    Normal,
+    Large,
+}
+
 /// `None` is what was never chosen.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -20,12 +28,18 @@ pub struct Settings {
     pub auto_update_check: Option<bool>,
     /// Id of the voice new dubbings start with.
     pub dubbing_voice: Option<String>,
+    pub text_size: Option<TextSize>,
 }
 
 impl Store {
     /// What cannot be read counts as never chosen.
     pub fn settings(&self) -> Settings {
-        Settings { theme: self.setting("theme"), auto_update_check: self.setting("autoUpdateCheck"), dubbing_voice: self.setting("dubbingVoice") }
+        Settings {
+            theme: self.setting("theme"),
+            auto_update_check: self.setting("autoUpdateCheck"),
+            dubbing_voice: self.setting("dubbingVoice"),
+            text_size: self.setting("textSize"),
+        }
     }
 
     /// Leaves alone what is `None`.
@@ -40,6 +54,9 @@ impl Store {
         }
         if let Some(voice) = new.dubbing_voice {
             values.push(("dubbingVoice", json(serde_json::to_string(&voice))?));
+        }
+        if let Some(size) = new.text_size {
+            values.push(("textSize", json(serde_json::to_string(&size))?));
         }
         self.with(|db| {
             let change = db.transaction()?;

@@ -1,5 +1,9 @@
 /** Choices from the settings screen. */
 export type ThemeChoice = "light" | "dark" | "system";
+export type TextSize = "small" | "normal" | "large";
+
+/** Size of the root element in pixels. Everything measured in rem grows and shrinks with it. */
+export const ROOT_PIXELS: Record<TextSize, number> = { small: 15, normal: 16, large: 18 };
 
 /** Null is what was never chosen. The same as `Settings` in `src-tauri/src/saved/settings.rs`. */
 export interface Settings {
@@ -7,6 +11,7 @@ export interface Settings {
   autoUpdateCheck: boolean | null;
   /** Id of the voice new dubbings start with. */
   dubbingVoice: string | null;
+  textSize: TextSize | null;
 }
 
 /** What earlier versions kept in `localStorage`, as it is written there. */
@@ -16,6 +21,7 @@ export interface StartSettings {
   theme: ThemeChoice;
   autoUpdateCheck: boolean;
   dubbingVoice: string | null;
+  textSize: TextSize;
   /** Choices of an earlier version that still have to be saved in the new place. */
   toMove: Settings | null;
 }
@@ -28,6 +34,7 @@ export function startSettings(saved: Settings | undefined, old: OldSettings): St
     theme: saved?.theme ?? theme ?? "system",
     autoUpdateCheck: saved?.autoUpdateCheck ?? autoUpdateCheck ?? true,
     dubbingVoice: saved?.dubbingVoice ?? null,
-    toMove: theme !== null || autoUpdateCheck !== null ? { theme, autoUpdateCheck, dubbingVoice: null } : null,
+    textSize: saved?.textSize ?? "normal",
+    toMove: theme !== null || autoUpdateCheck !== null ? { theme, autoUpdateCheck, dubbingVoice: null, textSize: null } : null,
   };
 }
