@@ -8,6 +8,7 @@ import { DubLineRow } from "@/components/dub-line-row";
 import { DubPlayer, type PlayerHandle } from "@/components/dub-player";
 import { DubReplace } from "@/components/dub-replace";
 import { DubSettings } from "@/components/dub-settings";
+import { SplitView } from "@/components/split-view";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import type { DubbingState } from "@/hooks/use-dubbing";
@@ -18,6 +19,10 @@ import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, pass
 import { soundNotice } from "@/lib/dub-state";
 import { type Dubbing, type DubbingSettings, type LineChange, previewDubbingLine, showDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage, fileSize } from "@/lib/format";
+import type { PaneSize } from "@/lib/pane-width";
+
+/** The video and the lines both need much room, so they share it. */
+const LINES: PaneSize = { unit: "%", usual: 48, min: 35, max: 60 };
 
 const FILTERS: { id: LineFilter; name: string }[] = [
   { id: "all", name: "Tất cả" },
@@ -138,8 +143,61 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
           </>,
           actions,
         )}
-      <div className="grid h-full grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] gap-6 pr-4 pl-7">
-        <div className="min-h-0 overflow-y-auto pb-6">
+      <SplitView
+        id="dub-lines"
+        label="Lời từng câu"
+        narrow="keep"
+        size={LINES}
+        side={
+            <section className="flex min-h-0 flex-1 flex-col pr-4 pl-4" aria-label="Lời từng câu">
+              <div className="flex flex-wrap items-center gap-1.5 pb-3">
+                {filters.map(({ id, name }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-pressed={filter === id}
+                    onClick={() => {
+                      setFilter(id);
+                      setHeld(null);
+                    }}
+                    className={cn(
+                      "hover:bg-muted focus-visible:ring-ring/50 h-7 rounded-full border px-2.5 text-[0.8125rem] tabular-nums outline-none focus-visible:ring-3",
+                      filter === id && "bg-foreground text-background hover:bg-foreground border-transparent",
+                    )}
+                  >
+                    {name} {counts[id].toLocaleString("vi-VN")}
+                  </button>
+                ))}
+                <Button variant="ghost" size="sm" className="ml-auto" aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
+                  <MagnifyingGlassIcon /> Tìm và thay
+                </Button>
+              </div>
+              {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)))} />}
+              <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
+                {lines.map(
+                  (line, index) =>
+                    (passes(line, filter, tooLong[index]) || held === `dub-line-${index}`) && (
+                      <DubLineRow
+                        key={index}
+                        index={index}
+                        line={line}
+                        current={index === now}
+                        reviewing={reviewing}
+                        readAloud={readAloud}
+                        tooLong={tooLong[index]}
+                        preview={preview?.key === index ? preview.phase : null}
+                        onSeek={seek}
+                        onChange={change}
+                        onPreview={listen}
+                      />
+                    ),
+                )}
+                {counts[filter] === 0 && held === null && <li className="text-muted-foreground p-4">Không có câu nào.</li>}
+              </ol>
+            </section>
+        }
+      >
+        <div className="h-full overflow-y-auto pr-5 pb-6 pl-7">
           {project.videoFound && playable ? (
             <DubPlayer ref={player} project={project} lines={lines} onTime={showTime} onFail={fail} />
           ) : (
@@ -179,54 +237,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
           )}
           {project.exported && !isThere && <p className="text-muted-foreground mt-4 text-sm">Tệp video đã xuất không còn ở chỗ cũ. Bấm “Xuất video” để tạo lại.</p>}
         </div>
-
-        <section className="flex min-h-0 flex-col" aria-label="Lời từng câu">
-          <div className="flex flex-wrap items-center gap-1.5 pb-3">
-            {filters.map(({ id, name }) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={filter === id}
-                onClick={() => {
-                  setFilter(id);
-                  setHeld(null);
-                }}
-                className={cn(
-                  "hover:bg-muted focus-visible:ring-ring/50 h-7 rounded-full border px-2.5 text-[0.8125rem] tabular-nums outline-none focus-visible:ring-3",
-                  filter === id && "bg-foreground text-background hover:bg-foreground border-transparent",
-                )}
-              >
-                {name} {counts[id].toLocaleString("vi-VN")}
-              </button>
-            ))}
-            <Button variant="ghost" size="sm" className="ml-auto" aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
-              <MagnifyingGlassIcon /> Tìm và thay
-            </Button>
-          </div>
-          {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)))} />}
-          <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
-            {lines.map(
-              (line, index) =>
-                (passes(line, filter, tooLong[index]) || held === `dub-line-${index}`) && (
-                  <DubLineRow
-                    key={index}
-                    index={index}
-                    line={line}
-                    current={index === now}
-                    reviewing={reviewing}
-                    readAloud={readAloud}
-                    tooLong={tooLong[index]}
-                    preview={preview?.key === index ? preview.phase : null}
-                    onSeek={seek}
-                    onChange={change}
-                    onPreview={listen}
-                  />
-                ),
-            )}
-            {counts[filter] === 0 && held === null && <li className="text-muted-foreground p-4">Không có câu nào.</li>}
-          </ol>
-        </section>
-      </div>
+      </SplitView>
 
       <DubExport
         // The options may have changed what is offered first.

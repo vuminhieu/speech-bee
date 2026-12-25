@@ -62,7 +62,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, current, revie
             className={cn(BOX, "text-muted-foreground text-[0.8125rem]")}
           />
         ) : (
-          <p className="selectable text-muted-foreground text-[0.8125rem]">{line.en}</p>
+          <p className="selectable text-muted-foreground text-[0.8125rem] [overflow-wrap:anywhere]">{line.en}</p>
         )}
         <textarea
           aria-label={`Lời Việt câu ${number}`}
