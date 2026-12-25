@@ -1,0 +1,375 @@
+//! Takes a project through its steps, going on where it stopped.
+
+use super::{
+    exports::{mark, Export, WRITTEN_SUBTITLES},
+    job::Job,
+    llama_server::LlamaServer,
+    project::{Project, Source, Step},
+    read_lines::{ReadLines, Reader, READINGS, VOICE_TRACK},
+    remove_voice::remove_voice,
+    sentences::sentences,
+    sound::{self, Sources},
+    subtitles,
+    transcribe::transcribe,
+    translate::translate,
+    write_video::{check_copy, write_video, Parts},
+};
+use crate::{
+    ffmpeg::{Ffmpeg, Video},
+    paths::DataRoot,
+    tts::TtsEngine,
+};
+use std::{
+    fs,
+    path::{Component, Path, PathBuf, Prefix},
+};
+use tauri::async_runtime::block_on;
+
+/// Made once for each project and kept, because every export needs them.
+pub const ORIGINAL: &str = "original.wav";
+pub const BACKGROUND: &str = "background.wav";
+/// The finished sound: what the exported video has as its first sound track.
+pub const DUBBED: &str = "dubbed.wav";
+/// A frame of the video.
+pub const PICTURE: &str = "picture.jpg";
+/// Bytes for each second of video: the two files above, the finished sound, the voice as one track and as single
+/// readings, and the voice once more while it is mixed.
+const WORKING_BYTES: f64 = 900_000.0;
+/// The part of these for the last two.
+const MIXING_BYTES: f64 = 360_000.0;
+/// Bytes the Vietnamese sound adds to each second of the finished video.
+const ADDED_BYTES: f64 = 30_000.0;
+
+pub struct Studio {
+    root: DataRoot,
+    /// Holds a folder for each project.
+    projects: PathBuf,
+    ffmpeg: Ffmpeg,
+    translator: LlamaServer,
+    /// The app's program file, which also removes voices.
+    program: PathBuf,
+}
+
+impl Studio {
+    pub fn new(root: DataRoot, projects: PathBuf, logs: &Path, program: PathBuf) -> Self {
+        Self { projects, program, ffmpeg: Ffmpeg::in_root(&root), translator: LlamaServer::new(&root, logs.join("translator.log")), root }
+    }
+
+    pub fn probe(&self, video: &Path) -> Result<Video, String> {
+        if !video.is_file() {
+            return Err(format!("Không tìm thấy video {}.", video.display()));
+        }
+        self.ffmpeg.probe(video)
+    }
+
+    /// Looks into a video the user chose and refuses what could not be exported in the end. Leaves a frame of it at `picture`.
+    pub fn look_at(&self, video: &Path, picture: &Path) -> Result<Video, String> {
+        let video = self.probe(video)?;
+        check_copy(&self.ffmpeg, &video, &std::env::temp_dir())?;
+        // Nice to have, no more.
+        let _ = self.ffmpeg.picture(&video, picture);
+        Ok(video)
+    }
+
+    /// Fails when the drives have too little space for what is left to do.
+    fn check_space(&self, project: &Project, last: Step) -> Result<(), String> {
+        let Some(source) = &project.source else { return Ok(()) };
+        let folder = self.projects.join(&project.id);
+        let mut needs = Vec::new();
+        if project.next_step().is_some_and(|next| next < Step::Write) {
+            let there: u64 = [folder.clone(), folder.join(READINGS)].iter().map(|folder| size_of_files(folder)).sum();
+            // The mix is always made anew next to the old one.
+            let least = source.seconds * MIXING_BYTES;
+            needs.push((folder, ((source.seconds * WORKING_BYTES) as u64).saturating_sub(there).max(least as u64)));
+        }
+        let out = project.output.as_deref().and_then(Path::parent).or(project.video.parent());
+        if let (Step::Write, Some(out)) = (last, out) {
+            needs.push((out.to_path_buf(), source.bytes + (source.seconds * ADDED_BYTES) as u64));
+        }
+        check_space(&needs.iter().map(|(folder, bytes)| (folder.as_path(), *bytes)).collect::<Vec<_>>())
+    }
+
+    /// Looks whether the video is still the one the project was made from. Its sound is taken out again when the file
+    /// changed, and another film is refused.
+    pub fn check_source(&self, project: &mut Project) -> Result<(), String> {
+        let seconds = self.probe(&project.video)?.seconds;
+        let file = fs::metadata(&project.video).and_then(|file| Ok((file.len(), file.modified()?)));
+        let (bytes, modified) = file.map_err(|e| format!("Không đọc được {}: {e}", project.video.display()))?;
+        let found = Source { seconds, bytes, modified };
+        if project.source.as_ref() == Some(&found) {
+            return Ok(());
+        }
+        if project.source.as_ref().is_some_and(|known| !project.lines.is_empty() && (known.seconds - seconds).abs() > 1.0) {
+            return Err("Video này không dài bằng video đã chép lời. Hãy chọn đúng video gốc, hoặc lồng tiếng nó như một video mới.".into());
+        }
+        if project.source.is_some() {
+            for name in [ORIGINAL, BACKGROUND] {
+                let _ = fs::remove_file(self.projects.join(&project.id).join(name));
+            }
+            project.undo(&[Step::RemoveVoice, Step::Mix, Step::Write]);
+        }
+        project.source = Some(found);
+        Ok(())
+    }
+
+    /// Does what is left up to and including `last`. Blocks for a long time, so call it on a thread of its own.
+    /// `on_saved` gets the project whenever some lines more are done.
+    pub fn work(
+        &self,
+        project: &mut Project,
+        last: Step,
+        tts: &TtsEngine,
+        job: &Job,
+        on_progress: impl Fn(Step, f64),
+        on_saved: impl Fn(&Project),
+    ) -> Result<(), String> {
+        let worked = self.steps(project, last, tts, job, on_progress, on_saved);
+        // It fills most of the graphics card.
+        block_on(self.translator.stop());
+        worked
+    }
+
+    fn steps(
+        &self,
+        project: &mut Project,
+        last: Step,
+        tts: &TtsEngine,
+        job: &Job,
+        on_progress: impl Fn(Step, f64),
+        on_saved: impl Fn(&Project),
+    ) -> Result<(), String> {
+        self.check_source(project)?;
+        // Where the video goes is not known yet, and a full drive there must not keep the sound from being made.
+        self.check_space(project, if project.output.is_none() { last.min(Step::Mix) } else { last })?;
+        while let Some(step) = project.next_step().filter(|&step| step <= last) {
+            job.check()?;
+            let on_share = |share| on_progress(step, share);
+            on_share(0.0);
+            let save = |project: &Project| {
+                project.save(&self.projects)?;
+                on_saved(project);
+                Ok(())
+            };
+            match step {
+                Step::Listen => self.listen(project, job, on_share)?,
+                Step::Translate => block_on(translate(project, &self.translator, job, save, on_share))?,
+                Step::Read => {
+                    let video = self.probe(&project.video)?;
+                    let voice = project.voice.clone();
+                    let reader = StudioReader { tts, ffmpeg: &self.ffmpeg, voice: &voice, job };
+                    let folder = self.projects.join(&project.id);
+                    let reading = ReadLines { reader: &reader, translator: &self.translator, folder: &folder, job };
+                    block_on(reading.run(project, video.seconds, save, on_share))?;
+                }
+                Step::RemoveVoice => {
+                    // Both do not fit onto the graphics card together.
+                    block_on(self.translator.stop());
+                    let video = self.probe(&project.video)?;
+                    self.background(project, &video, job, on_share)?;
+                }
+                Step::Mix => self.mix(project, job, on_share).map(drop)?,
+                Step::Write if project.output.is_none() => self
+                    .check_space(project, last)
+                    .and_then(|()| self.write(project, job, on_share))
+                    .map_err(|e| format!("Giọng Việt đã xong nhưng chưa lưu được video cạnh video gốc. Hãy bấm “Xuất video” để chọn nơi khác. ({e})"))?,
+                Step::Write => self.write(project, job, on_share)?,
+            }
+            after_step(project, step);
+            save(project)?;
+        }
+        Ok(())
+    }
+
+    /// The original sound for mixing.
+    fn original_sound(&self, project: &Project, video: &Video, job: &Job) -> Result<PathBuf, String> {
+        let path = self.projects.join(&project.id).join(ORIGINAL);
+        if !path.is_file() {
+            self.ffmpeg.extract_audio(video, 44_100, 2, &path, job, |_| {})?;
+        }
+        Ok(path)
+    }
+
+    fn background(&self, project: &Project, video: &Video, job: &Job, on_share: impl Fn(f64)) -> Result<PathBuf, String> {
+        let path = self.projects.join(&project.id).join(BACKGROUND);
+        if !path.is_file() {
+            let original = self.original_sound(project, video, job)?;
+            remove_voice(&self.program, &self.root, &original, &path, job, on_share)?;
+        }
+        Ok(path)
+    }
+
+    fn mix(&self, project: &Project, job: &Job, on_share: impl Fn(f64)) -> Result<PathBuf, String> {
+        let video = self.probe(&project.video)?;
+        let folder = self.projects.join(&project.id);
+        let original = self.original_sound(project, &video, job)?;
+        let background = self.background(project, &video, job, |_| {})?;
+        // Under another name until it is finished, like everything that takes time.
+        let (mixed, dubbed) = (folder.join("mix.wav"), folder.join(DUBBED));
+        let sources = Sources { original: &original, voiceless: &background, voice: &folder.join(VOICE_TRACK) };
+        sound::mix(&self.ffmpeg, project, &sources, &mixed, job, on_share)?;
+        fs::rename(&mixed, &dubbed).map_err(|e| format!("Không ghi được {}: {e}", dubbed.display()))?;
+        Ok(dubbed)
+    }
+
+    fn write(&self, project: &mut Project, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
+        let video = self.probe(&project.video)?;
+        let folder = self.projects.join(&project.id);
+        let mut dubbed = folder.join(DUBBED);
+        if !dubbed.is_file() {
+            dubbed = self.mix(project, job, |_| {})?;
+        }
+
+        // The kind of file always fits the picture, whatever name was asked for.
+        let out = project.output.clone().unwrap_or_else(|| free_name(&dubbed_name(&video))).with_extension(video.container.extension());
+        project.output = Some(out.clone());
+        let text = subtitles::to_srt(&subtitles::cues(&project.lines));
+        let new_subtitles = folder.join("subtitles.new.srt");
+        fs::write(&new_subtitles, &text).map_err(|e| format!("Không ghi được {}: {e}", new_subtitles.display()))?;
+        let parts = Parts { video: &video, sound: &dubbed, subtitles: &new_subtitles, burn: project.burn_subtitles };
+        let written = write_video(&self.ffmpeg, &parts, &out, job, on_share);
+        let _ = fs::remove_file(&new_subtitles);
+        written?;
+        let subtitles = put_subtitles_beside(&folder.join(WRITTEN_SUBTITLES), &text, &out)?;
+        // Without this the video is only never offered for deleting.
+        if let Ok(export) = Export::of(&out, Some(subtitles)) {
+            project.remember_export(export);
+        }
+        Ok(())
+    }
+
+    fn listen(&self, project: &mut Project, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
+        /// Taking the sound out of the video is quick compared with listening to it.
+        const EXTRACTING: f64 = 0.1;
+        let video = self.probe(&project.video)?;
+        let folder = self.projects.join(&project.id);
+        fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
+        let wav = folder.join("speech.wav");
+        self.ffmpeg.extract_audio(&video, 16_000, 1, &wav, job, |share| on_share(EXTRACTING * share))?;
+        let words = transcribe(&self.root, &wav, job, |share| on_share(EXTRACTING + (1.0 - EXTRACTING) * share));
+        let _ = fs::remove_file(&wav);
+        project.lines = sentences(&words?);
+        if project.lines.is_empty() {
+            return Err("Không nghe thấy lời nói tiếng Anh trong video này.".into());
+        }
+        Ok(())
+    }
+}
+
+/// Remembers that a step ran to its end, and what follows from that.
+pub fn after_step(project: &mut Project, step: Step) {
+    project.finish(step);
+    if step == Step::Mix {
+        if project.trimmed {
+            // The sound that was removed is back, and it is the one in the exported video. Changes undo the export themselves.
+            project.trimmed = false;
+        } else {
+            // Whatever was exported before has another sound.
+            project.undo(&[Step::Write]);
+        }
+    }
+}
+
+/// After trimming, the steps that made the missing files have to run again under their own names: only `RemoveVoice`
+/// makes room on the graphics card first. The export still counts, because nothing about the video changed.
+/// Returns whether it turned out that nothing is missing.
+pub fn undo_missing(folder: &Path, project: &mut Project) -> bool {
+    if !project.trimmed {
+        return false;
+    }
+    let is_missing = |name: &str| !folder.join(name).is_file();
+    let mut anything = false;
+    for (name, steps) in [(VOICE_TRACK, &[Step::Read, Step::Mix][..]), (BACKGROUND, &[Step::RemoveVoice, Step::Mix]), (DUBBED, &[Step::Mix])] {
+        if is_missing(name) {
+            project.undo(steps);
+            anything = true;
+        }
+    }
+    project.trimmed = anything;
+    !anything
+}
+
+/// Next to the original.
+pub fn dubbed_name(video: &Video) -> PathBuf {
+    let name = video.path.file_stem().unwrap_or_default().to_string_lossy();
+    video.path.with_file_name(format!("{name} (tiếng Việt).{}", video.container.extension()))
+}
+
+/// The same name, or with a number when something is there already: `film (tiếng Việt 2).mp4`.
+fn free_name(wanted: &Path) -> PathBuf {
+    let stem = wanted.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = wanted.extension().unwrap_or_default().to_string_lossy();
+    let stem = stem.strip_suffix(')').unwrap_or(&stem);
+    let numbered = (2..).map(|i| wanted.with_file_name(format!("{stem} {i}).{extension}")));
+    std::iter::once(wanted.to_owned()).chain(numbered).find(|path| !path.exists()).unwrap_or_default()
+}
+
+/// Writes the subtitles next to the video too, for players that do not show the ones inside it. `written` remembers what
+/// this project ever put anywhere. A file with other contents belongs to the user, or was corrected by them, and stays.
+fn put_subtitles_beside(written: &Path, text: &str, video: &Path) -> Result<PathBuf, String> {
+    let known = fs::read_to_string(written).unwrap_or_default();
+    let is_free = |path: &PathBuf| !path.exists() || fs::read(path).is_ok_and(|there| known.contains(&mark(&there)));
+    let names = ["srt".to_owned(), "vi.srt".into()].into_iter().chain((2..100).map(|i| format!("vi.{i}.srt")));
+    let beside = names.map(|name| video.with_extension(name)).find(is_free).ok_or("Có quá nhiều tệp phụ đề cạnh video này.")?;
+    let unwritable = |path: &Path, e: std::io::Error| format!("Không ghi được {}: {e}", path.display());
+    let new = mark(text.as_bytes());
+    if !known.contains(&new) {
+        fs::write(written, format!("{known}{new}\n")).map_err(|e| unwritable(written, e))?;
+    }
+    fs::write(&beside, text).map_err(|e| unwritable(&beside, e))?;
+    Ok(beside)
+}
+
+/// Fails when a drive has less space than all folders on it need together.
+fn check_space(needs: &[(&Path, u64)]) -> Result<(), String> {
+    const GB: f64 = 1e9;
+    /// What Windows and other programs should keep.
+    const SPARE: u64 = 500_000_000;
+    for (folder, _) in needs {
+        let needed = needs.iter().filter(|(other, _)| drive(other) == drive(folder)).fold(SPARE, |sum, (_, bytes)| sum.saturating_add(*bytes));
+        // The folder itself may not have been made yet. A drive that does not tell is not a reason to stop.
+        let Some(free) = folder.ancestors().find(|f| f.is_dir()).and_then(|f| fs4::available_space(f).ok()) else { continue };
+        if free < needed {
+            let (needed, free) = (needed as f64 / GB, free as f64 / GB);
+            return Err(format!("Ổ đĩa chứa {} không đủ chỗ: cần khoảng {needed:.1} GB, chỉ còn {free:.1} GB.", folder.display()));
+        }
+    }
+    Ok(())
+}
+
+/// The letter of the drive, however the path is written. Other systems have one tree for all drives.
+fn drive(path: &Path) -> Option<u8> {
+    match path.components().next()? {
+        Component::Prefix(prefix) => match prefix.kind() {
+            Prefix::Disk(letter) | Prefix::VerbatimDisk(letter) => Some(letter.to_ascii_uppercase()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn size_of_files(folder: &Path) -> u64 {
+    let files = fs::read_dir(folder).into_iter().flatten().flatten();
+    files.filter_map(|entry| entry.metadata().ok()).filter(|file| file.is_file()).map(|file| file.len()).sum()
+}
+
+/// The app's own speech engine, with the voice of one project.
+struct StudioReader<'a> {
+    tts: &'a TtsEngine,
+    ffmpeg: &'a Ffmpeg,
+    voice: &'a str,
+    job: &'a Job,
+}
+
+impl Reader for StudioReader<'_> {
+    async fn read(&self, text: &str) -> Result<Vec<u8>, String> {
+        self.tts.read_steadily(text, self.voice).await
+    }
+
+    fn speed_up(&self, from: &Path, to: &Path, speed: f64) -> Result<(), String> {
+        self.ffmpeg.speed_up(from, to, speed, self.job)
+    }
+}
+
+#[cfg(test)]
+#[path = "studio_tests.rs"]
+mod tests;

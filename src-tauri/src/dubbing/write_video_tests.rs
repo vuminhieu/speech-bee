@@ -1,0 +1,293 @@
+//! The promise of the whole feature: the picture stays the original one, bit for bit.
+
+use super::*;
+use crate::ffmpeg::tests::{Setup, ENCODE, PICTURE};
+use std::path::PathBuf;
+
+const SOUND: &str = "-f lavfi -i sine=duration=3";
+/// Frames that are stored in another order than they are shown, as in most films.
+const REORDERED: &str = "-c:v libx264 -preset medium -bf 3 -c:a aac";
+
+impl Setup {
+    /// Dubs a video with a tone of the given length.
+    fn dub(&self, film: &Path, sound_seconds: f64) -> PathBuf {
+        let sound = self.make("mix.wav", &format!("-y -f lavfi -i sine=frequency=880:duration={sound_seconds} -ac 2 -ar 44100"));
+        let subtitles = self.folder.join("phụ đề.srt");
+        std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào các bạn\n\n").unwrap();
+        let video = self.tools.probe(film).unwrap();
+        let out = self.folder.join("bản lồng tiếng").with_extension(video.container.extension());
+        write_video(&self.tools, &Parts { video: &video, sound: &sound, subtitles: &subtitles, burn: false }, &out, &Job::default(), |_| {}).unwrap();
+        out
+    }
+
+    fn picture(&self, file: &Path) -> String {
+        self.ask("ffmpeg", "-i", file, "-map 0:V -c copy -f streamhash -hash md5 -")
+    }
+
+    /// Time and length of every frame.
+    fn frames(&self, file: &Path) -> Vec<String> {
+        let times = self.ask("ffprobe", "-select_streams v:0 -show_entries packet=pts_time,duration_time -of csv=p=0", file, "");
+        times.lines().map(str::to_owned).collect()
+    }
+
+    fn tracks(&self, file: &Path) -> String {
+        self.ask("ffprobe", "-show_entries stream=codec_type,codec_name:stream_disposition=default:stream_tags=language -of csv=p=0", file, "")
+    }
+
+    fn assert_same_picture(&self, film: &Path, out: &Path) {
+        assert_eq!(self.picture(out), self.picture(film), "{}", film.display());
+        let (got, want) = (self.frames(out), self.frames(film));
+        assert_eq!(got.len(), want.len(), "{}", film.display());
+        let moved = got.iter().zip(&want).find(|(got, want)| got != want);
+        assert!(moved.is_none(), "{}: time of a frame and what it should be: {moved:?}", film.display());
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn the_picture_is_the_original_bit_for_bit() {
+    let setup = Setup::new();
+    for (name, encode) in [("a.mp4", ENCODE), ("a.mov", ENCODE), ("a.mkv", ENCODE), ("b.mp4", REORDERED), ("b.mkv", REORDERED), ("a.mkv", "-y -c:v libx265 -preset ultrafast -c:a ac3"), ("b.mov", "-c:v prores -c:a pcm_s16le")] {
+        let film = setup.make(name, &format!("{PICTURE} {SOUND} {encode}"));
+        assert_eq!(setup.frames(&film).len(), 75);
+        let out = setup.dub(&film, 3.0);
+        setup.assert_same_picture(&film, &out);
+        assert_eq!(out.extension(), film.extension());
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn webm_becomes_mkv_without_encoding_again() {
+    let setup = Setup::new();
+    let film = setup.make("a.webm", &format!("{PICTURE} {SOUND} -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -c:a libopus"));
+    let out = setup.dub(&film, 3.0);
+    setup.assert_same_picture(&film, &out);
+    assert_eq!(out.extension().unwrap(), "mkv");
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn sound_shorter_or_longer_than_the_picture_changes_nothing() {
+    let setup = Setup::new();
+    let film = setup.make("a.mp4", &format!("{PICTURE} {SOUND} {ENCODE}"));
+    for seconds in [1.0, 5.0] {
+        setup.assert_same_picture(&film, &setup.dub(&film, seconds));
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn the_sound_is_where_it_was_mixed() {
+    let setup = Setup::new();
+    for name in ["a.mp4", "a.mkv"] {
+        // The original has a tone from 1.25 s on. It goes through the same steps as in the app.
+        let film = setup.make(name, &format!("{PICTURE} {SOUND} -af adelay=1250:all=1 {ENCODE}"));
+        let video = setup.tools.probe(&film).unwrap();
+        let sound = setup.folder.join("sound.wav");
+        setup.tools.extract_audio(&video, 44_100, 2, &sound, &Job::default(), |_| {}).unwrap();
+        let subtitles = setup.folder.join("s.srt");
+        std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào\n\n").unwrap();
+        let out = setup.folder.join(format!("out-{name}"));
+        write_video(&setup.tools, &Parts { video: &video, sound: &sound, subtitles: &subtitles, burn: false }, &out, &Job::default(), |_| {}).unwrap();
+        let start_of = |track: usize| {
+            let text = setup.ask("ffmpeg", "-i", &out, &format!("-map 0:a:{track} -af silencedetect=noise=-30dB:d=0.5,ametadata=print:key=lavfi.silence_end:file=- -f null -"));
+            let end = text.lines().find_map(|line| line.strip_prefix("lavfi.silence_end=")).unwrap_or_else(|| panic!("{name}: {text}"));
+            end.parse::<f64>().unwrap()
+        };
+        assert!((start_of(0) - start_of(1)).abs() < 0.003, "{name}: {} and {}", start_of(0), start_of(1));
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn changing_frame_rates_are_kept() {
+    let setup = Setup::new();
+    for name in ["a.mp4", "a.mkv"] {
+        // Every fourth frame is missing, so the time between frames changes all the time.
+        let film = setup.make(name, &format!("{PICTURE} {SOUND} -vf select=mod(n\\,4) -fps_mode vfr {ENCODE}"));
+        assert_eq!(setup.frames(&film).len(), 56);
+        setup.assert_same_picture(&film, &setup.dub(&film, 3.0));
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn a_picture_that_starts_late_stays_late() {
+    let setup = Setup::new();
+    for name in ["a.mp4", "a.mkv"] {
+        let film = setup.make(name, &format!("-itsoffset 0.5 {PICTURE} {SOUND} {ENCODE}"));
+        let first: f64 = setup.frames(&film)[0].split(',').next().unwrap().parse().unwrap();
+        assert!((first - 0.5).abs() < 0.03, "{first}");
+        setup.assert_same_picture(&film, &setup.dub(&film, 3.5));
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn a_film_that_starts_late_as_a_whole_keeps_its_times() {
+    let setup = Setup::new();
+    for name in ["a.mp4", "a.mkv"] {
+        let film = setup.make(name, &format!("-itsoffset 2 {PICTURE} -itsoffset 2 {SOUND} {ENCODE}"));
+        let first: f64 = setup.frames(&film)[0].split(',').next().unwrap().parse().unwrap();
+        assert!((first - 2.0).abs() < 0.03, "{first}");
+        let out = setup.dub(&film, 3.0);
+        setup.assert_same_picture(&film, &out);
+        // The new sound starts together with the old one.
+        let start = |track: usize| -> f64 {
+            let times = setup.ask("ffprobe", &format!("-select_streams a:{track} -show_entries packet=pts_time -of csv=p=0"), &out, "");
+            times.lines().next().unwrap().trim_end_matches(',').parse().unwrap()
+        };
+        assert!((start(0) - start(1)).abs() < 0.05, "{name}: {} and {}", start(0), start(1));
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn a_cover_image_does_not_become_a_second_film() {
+    let setup = Setup::new();
+    let plain = setup.make("plain.mkv", &format!("{PICTURE} {SOUND} {ENCODE}"));
+    let cover = setup.make("cover.jpg", "-f lavfi -i testsrc2=size=64x64 -frames:v 1");
+    let film = setup.folder.join("film.mkv");
+    let made = std::process::Command::new(setup.tools.program("ffmpeg"))
+        .args(["-v", "error", "-i"]).arg(&plain).args(["-c", "copy", "-attach"]).arg(&cover).args(["-metadata:s:t", "mimetype=image/jpeg"]).arg(&film).output().unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    assert_eq!(setup.tracks(&film).matches("video").count(), 2);
+    let out = setup.dub(&film, 3.0);
+    setup.assert_same_picture(&film, &out);
+    assert_eq!(setup.tracks(&out).matches("video").count(), 1);
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn every_original_track_is_still_there() {
+    let setup = Setup::new();
+    let write = |name: &str, text: &str| { let path = setup.folder.join(name); std::fs::write(&path, text).unwrap(); path };
+    write("en.srt", "1\n00:00:00,100 --> 00:00:02,000\nOriginal subtitle\n\n");
+    write("chapters.txt", ";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1\nSTART=0\nEND=1\ntitle=One\n[CHAPTER]\nTIMEBASE=1/1\nSTART=1\nEND=3\ntitle=Two\n");
+    for (name, subtitles) in [("a.mp4", "mov_text"), ("a.mkv", "srt")] {
+        let first = setup.make(&format!("plain-{name}"), &format!("{PICTURE} {SOUND} {SOUND} -map 0 -map 1 -map 2 -metadata:s:a:0 language=eng -metadata:s:a:1 language=fra {ENCODE}"));
+        // The folder has spaces in its name, so files inside it are given one by one.
+        let film = setup.folder.join(name);
+        let made = std::process::Command::new(setup.tools.program("ffmpeg"))
+            .args(["-v", "error", "-i"]).arg(&first).arg("-i").arg(setup.folder.join("en.srt")).arg("-i").arg(setup.folder.join("chapters.txt"))
+            .args(["-map", "0", "-map", "1", "-map_chapters", "2", "-c", "copy", "-c:s", subtitles, "-metadata:s:s:0", "language=eng", "-disposition:s:0", "default"]).arg(&film)
+            .output().unwrap();
+        assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+        let out = setup.dub(&film, 3.0);
+        let got = setup.tracks(&out);
+        let picture = setup.tracks(&film).lines().next().unwrap().to_owned();
+        let want = format!("{picture}\naac,audio,1,vie\naac,audio,0,eng\naac,audio,0,fra\n{codec},subtitle,1,vie\n{codec},subtitle,0,eng\n", codec = if subtitles == "srt" { "subrip" } else { subtitles });
+        let tidy = |text: &str| text.lines().map(|l| l.trim_end_matches(',').replace(",und", "")).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
+        // Files with chapters carry an extra data track for them.
+        let got: Vec<_> = tidy(&got).lines().filter(|l| !l.contains("data")).map(str::to_owned).collect();
+        assert_eq!(got.join("\n"), tidy(&want), "{name}");
+        let chapters = setup.ask("ffprobe", "-show_chapters -of csv=p=0", &out, "");
+        assert!(chapters.contains("One") && chapters.contains("Two"), "{name}: {chapters}");
+        let original_sound = |file: &Path, track: usize| setup.ask("ffmpeg", "-i", file, &format!("-map 0:a:{track} -c copy -f streamhash -hash md5 -"));
+        let sum = |text: String| text.rsplit('=').next().unwrap().to_owned();
+        assert_eq!(sum(original_sound(&out, 1)), sum(original_sound(&film, 0)));
+        assert_eq!(sum(original_sound(&out, 2)), sum(original_sound(&film, 1)));
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+fn subtitles_can_be_drawn_into_the_picture() {
+    let setup = Setup::new();
+    let film = setup.make("a.mp4", &format!("-f lavfi -i color=black:size=640x360:rate=25:duration=3 {SOUND} {ENCODE}"));
+    setup.dub(&film, 3.0);
+    let video = setup.tools.probe(&film).unwrap();
+    let (sound, subtitles) = (setup.folder.join("mix.wav"), setup.folder.join("s.srt"));
+    std::fs::copy(setup.folder.join("phụ đề.srt"), &subtitles).unwrap();
+    let out = setup.folder.join("burned.mp4");
+    write_video(&setup.tools, &Parts { video: &video, sound: &sound, subtitles: &subtitles, burn: true }, &out, &Job::default(), |_| {}).unwrap();
+    // The same frames at the same times, but with letters while the subtitle is shown.
+    let times = |file: &Path| {
+        let mut times: Vec<_> = setup.frames(file).iter().map(|f| f.split(',').next().unwrap().to_owned()).collect();
+        // Stored in another order than shown.
+        times.sort();
+        times
+    };
+    assert_eq!(times(&out), times(&film));
+    let brightest = |at: &str| {
+        let text = setup.ask("ffmpeg", &format!("-ss {at} -i"), &out, "-frames:v 1 -vf signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=- -f null -");
+        text.lines().find_map(|l| l.strip_prefix("lavfi.signalstats.YMAX=")).unwrap().parse::<f64>().unwrap()
+    };
+    assert!(brightest("1.0") > 150.0 && brightest("2.5") < 40.0, "{} and {}", brightest("1.0"), brightest("2.5"));
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn the_original_file_is_never_touched() {
+    let setup = Setup::new();
+    let film = setup.make("a.mp4", &format!("{PICTURE} {SOUND} {ENCODE}"));
+    let before = std::fs::read(&film).unwrap();
+    setup.dub(&film, 3.0);
+    let video = setup.tools.probe(&film).unwrap();
+    let (sound, subtitles) = (setup.folder.join("mix.wav"), setup.folder.join("phụ đề.srt"));
+    let parts = Parts { video: &video, sound: &sound, subtitles: &subtitles, burn: false };
+    // The same file, written in another way.
+    let same = setup.folder.join(".").join("A.MP4");
+    let refused = write_video(&setup.tools, &parts, &same, &Job::default(), |_| {});
+    assert_eq!(refused.unwrap_err(), "Không ghi đè lên video gốc. Hãy chọn tên khác.");
+    assert!(std::fs::read(&film).unwrap() == before);
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn cancelling_leaves_no_output() {
+    let setup = Setup::new();
+    let film = setup.make("a.mp4", &format!("{PICTURE} {SOUND} {ENCODE}"));
+    let done = setup.dub(&film, 3.0);
+    std::fs::remove_file(&done).unwrap();
+    let before = setup.files();
+    let video = setup.tools.probe(&film).unwrap();
+    let (sound, subtitles) = (setup.folder.join("mix.wav"), setup.folder.join("phụ đề.srt"));
+    let job = Job::default();
+    // Reported once more after the last frame, so a quick machine may be finished by then.
+    let result = write_video(&setup.tools, &Parts { video: &video, sound: &sound, subtitles: &subtitles, burn: false }, &done, &job, |_| job.cancel());
+    if result.is_ok() {
+        std::fs::remove_file(&done).unwrap();
+    }
+    assert_eq!(setup.files(), before);
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn a_film_that_cannot_be_written_again_is_noticed_early() {
+    let setup = Setup::new();
+    // MP4 cannot hold this sound, though ffmpeg can read such a file.
+    let film = setup.folder.join("điện thoại.mp4");
+    let made = setup.make("a.3gp", &format!("{PICTURE} {SOUND} -c:v libx264 -preset ultrafast -c:a libopencore_amrnb -ar 8000 -ac 1 -b:a 12.2k"));
+    std::fs::rename(made, &film).unwrap();
+    let before = setup.files();
+    let error = check_copy(&setup.tools, &setup.tools.probe(&film).unwrap(), &setup.folder).unwrap_err();
+    assert!(error.contains("amr_nb"), "{error}");
+    let good = setup.make("b.mp4", &format!("{PICTURE} {SOUND} {ENCODE}"));
+    check_copy(&setup.tools, &setup.tools.probe(&good).unwrap(), &setup.folder).unwrap();
+    assert_eq!(setup.files().len(), before.len() + 1);
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn captions_that_mp4_cannot_hold_are_left_out() {
+    let setup = Setup::new();
+    std::fs::write(setup.folder.join("cc.scc"), "Scenarist_SCC V1.0\n\n00:00:00:10\t9420 9420 94ae 94ae 9470 9470 c8e5 ecec ef80 942f 942f\n\n").unwrap();
+    let plain = setup.make("plain.mp4", &format!("{PICTURE} {SOUND} {ENCODE}"));
+    let (mov, film) = (setup.folder.join("cc.mov"), setup.folder.join("cc.m4v"));
+    let made = std::process::Command::new(setup.tools.program("ffmpeg"))
+        .args(["-v", "error", "-i"]).arg(&plain).arg("-i").arg(setup.folder.join("cc.scc")).args(["-map", "0", "-map", "1", "-c", "copy"]).arg(&mov).output().unwrap();
+    assert!(made.status.success(), "{}", String::from_utf8_lossy(&made.stderr));
+    // Such files come from shops, not from ffmpeg: only the name of the format differs.
+    let mut bytes = std::fs::read(&mov).unwrap();
+    bytes[8..12].copy_from_slice(b"M4V ");
+    std::fs::write(&film, bytes).unwrap();
+    let video = setup.tools.probe(&film).unwrap();
+    assert_eq!(video.container, Container::Mp4);
+    assert!(setup.tracks(&film).contains("eia_608"));
+    check_copy(&setup.tools, &video, &setup.folder).unwrap();
+    let out = setup.dub(&film, 3.0);
+    setup.assert_same_picture(&film, &out);
+    assert!(!setup.tracks(&out).contains("eia_608"));
+}

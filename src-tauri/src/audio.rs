@@ -100,20 +100,11 @@ pub fn write_wav(path: &Path, samples: &[f32], sample_rate: u32) -> Result<(), S
 /// Splits audio into pieces of at most 20 seconds, cutting at the quietest
 /// moment of each piece's last 8 seconds so words are not cut in half.
 pub fn split_at_pauses(samples: &[f32], sample_rate: u32) -> Vec<Range<usize>> {
-    let rate = sample_rate as usize;
-    let (longest, search, frame) = (20 * rate, 8 * rate, (rate / 10).max(1));
-    let energy = |frame: &[f32]| frame.iter().map(|s| s * s).sum::<f32>();
+    let longest = 20 * sample_rate as usize;
     let mut pieces = Vec::new();
     let mut start = 0;
     while samples.len() - start > longest {
-        let window = start + longest - search;
-        let quietest = samples[window..start + longest]
-            .chunks_exact(frame)
-            .map(energy)
-            .enumerate()
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map_or(0, |(i, _)| i);
-        let cut = window + quietest * frame + frame / 2;
+        let cut = start + quietest_moment(&samples[start..start + longest], sample_rate, 8);
         pieces.push(start..cut);
         start = cut;
     }
@@ -121,6 +112,17 @@ pub fn split_at_pauses(samples: &[f32], sample_rate: u32) -> Vec<Range<usize>> {
         pieces.push(start..samples.len());
     }
     pieces
+}
+
+/// Where the last `seconds` of the samples are quietest: the best place to cut without halving a word.
+pub fn quietest_moment(samples: &[f32], sample_rate: u32, seconds: usize) -> usize {
+    let rate = sample_rate as usize;
+    let frame = (rate / 10).max(1);
+    let window = samples.len().saturating_sub(seconds * rate);
+    let energy = |frame: &[f32]| frame.iter().map(|s| s * s).sum::<f32>();
+    let frames = samples[window..].chunks_exact(frame).map(energy).enumerate();
+    let quietest = frames.min_by(|a, b| a.1.total_cmp(&b.1)).map_or(0, |(i, _)| i);
+    window + quietest * frame + frame / 2
 }
 
 #[cfg(test)]
@@ -144,6 +146,20 @@ mod tests {
         assert!(pieces.iter().all(|p| p.len() <= 20_000));
         assert!(pieces.windows(2).all(|p| p[0].end == p[1].start));
         assert_eq!((pieces[0].start, pieces.last().unwrap().end), (0, samples.len()));
+    }
+
+    /// Where the cuts fall decides what the transcribe screen writes, so they must not move.
+    #[test]
+    fn transcribe_screen_still_gets_pieces_of_20_seconds() {
+        let mut seed = 1_u32;
+        let noise: Vec<f32> = std::iter::repeat_with(|| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 16) as f32 / 65_536.0 - 0.5
+        })
+        .take(70_000)
+        .collect();
+        let ends: Vec<usize> = split_at_pauses(&noise, RATE).iter().map(|p| p.end).collect();
+        assert_eq!(ends, [17_550, 31_800, 46_250, 59_200, 70_000]);
     }
 
     #[test]

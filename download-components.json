@@ -1,0 +1,36 @@
+[
+  {
+    "id": "yt-dlp",
+    "name": "Bộ tải video yt-dlp",
+    "source": "github-release",
+    "repo": "yt-dlp/yt-dlp",
+    "version": "2026.12.12",
+    "license": "GPL-3.0",
+    "files": [
+      {
+        "path": "yt-dlp_win.zip",
+        "to": "engines/downloads/yt-dlp_win-2026.12.12.zip",
+        "sha256": "838224680e56894d2873fad6441c29a6f52641d96f7ecfd03dd3c799be53a9d7",
+        "size": 23971608,
+        "unpack": { "to": "engines/yt-dlp", "strip": 0, "needs": ["yt-dlp.exe", "_internal"] }
+      }
+    ]
+  },
+  {
+    "id": "deno",
+    "name": "Bộ chạy JavaScript Deno",
+    "source": "github-release",
+    "repo": "denoland/deno",
+    "version": "v2.9.10",
+    "license": "MIT",
+    "files": [
+      {
+        "path": "deno-x86_64-pc-windows-msvc.zip",
+        "to": "engines/downloads/deno-v2.9.10-x86_64-pc-windows-msvc.zip",
+        "sha256": "a450f28de01bcad49005eb4a1963883e871c19a0a1f642292882e5d079f3482d",
+        "size": 44231544,
+        "unpack": { "to": "engines/deno", "strip": 0, "needs": ["deno.exe"] }
+      }
+    ]
+  }
+]

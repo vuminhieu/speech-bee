@@ -1,0 +1,100 @@
+//! What the translator is asked, and how its answers are read.
+
+use super::project::{Kind, Line, Name};
+use std::ops::Range;
+
+/// Lines around a group that show the translator what is being talked about.
+const LINES_BEFORE: usize = 6;
+const LINES_AFTER: usize = 4;
+
+/// What kind of video it is, and what the user added to that.
+pub fn background(kind: Kind, notes: &str, names: &[Name]) -> String {
+    let style = match kind {
+        Kind::Film => "Dialogue of a film for Vietnamese voice-over. Use natural spoken Vietnamese and consistent forms of address.",
+        Kind::Talk => "A talk or presentation for Vietnamese voice-over. Use clear Vietnamese that is easy to follow when read aloud.",
+    };
+    let names: Vec<_> = names.iter().map(|n| n.name.trim()).filter(|name| !name.is_empty()).collect();
+    let names = if names.is_empty() { String::new() } else { format!("Names, always written exactly like this: {}.", names.join(", ")) };
+    [style, notes.trim(), &names].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n")
+}
+
+/// Asks for several lines at once, numbered from 1 for the whole video.
+pub fn group(background: &str, lines: &[Line], range: Range<usize>) -> String {
+    let before = &lines[range.start.saturating_sub(LINES_BEFORE)..range.start];
+    let before: Vec<_> = before.iter().filter(|l| !l.vi.is_empty()).map(|l| format!("{} => {}", l.en, l.vi)).collect();
+    let after: Vec<_> = lines[range.end..].iter().take(LINES_AFTER).map(|l| l.en.as_str()).collect();
+    let source: Vec<_> = range.clone().map(|i| format!("{}| {}", i + 1, lines[i].en)).collect();
+    let mut prompt = format!("[Background Information]\n{background}\n");
+    if !before.is_empty() {
+        prompt += &format!("Previous lines and their translation:\n{}\n", before.join("\n"));
+    }
+    if !after.is_empty() {
+        prompt += &format!("Next lines: {}\n", after.join(" "));
+    }
+    prompt
+        + "\nPlease translate the following numbered lines into Vietnamese, taking the provided background information into \
+           consideration. Keep exactly one output line per input line, in the form `number| translation`. Only output the \
+           translated result.\n\n[Source Text]\n"
+        + &source.join("\n")
+}
+
+pub fn single(background: &str, line: &Line) -> String {
+    format!(
+        "{background}\n\nTranslate the following text into Vietnamese. Note that you should only output the translated result \
+         without any additional explanation:\n\n{}",
+        line.en
+    )
+}
+
+/// Asks for another wording of `current`, the translation of `line`, that takes less time to say.
+pub fn shorter(background: &str, line: &Line, current: &str, words: usize) -> String {
+    format!(
+        "[Background Information]\n{background}\n\n[Source Text]\n{}\n\n[Current translation]\n{current}\n\n[Translation Tasks]\n\
+         1. The current translation has {} Vietnamese words and is too long to be spoken in time. Rewrite it in at most {words} words.\n\
+         2. Keep the key facts, names and numbers. Drop fillers, repetition and polite padding.\n\
+         3. Write complete, natural Vietnamese that is easy to understand by ear. Do not introduce abbreviations.\n\
+         4. Only output the shorter Vietnamese line.",
+        line.en,
+        current.split_whitespace().count()
+    )
+}
+
+/// The answer to `shorter`, or `None` when it is no improvement.
+pub fn read_shorter(answer: &str, line: &Line, current: &str) -> Option<String> {
+    let text = answer.lines().map(str::trim).find(|text| !text.is_empty())?;
+    let is_abbreviation = |word: &&str| word.chars().count() > 1 && word.chars().all(char::is_uppercase);
+    let split = |text| str::split(text, |c: char| !c.is_alphanumeric());
+    let known: Vec<_> = split(&line.en).chain(split(&line.vi)).collect();
+    let is_new = split(text).filter(is_abbreviation).any(|word| !known.contains(&word));
+    let is_shorter = text.split_whitespace().count() < current.split_whitespace().count();
+    (is_shorter && !is_new && text.contains(char::is_alphanumeric)).then(|| text.to_owned())
+}
+
+/// The translations for `range`, or `None` when one is missing, came twice or cannot be right.
+pub fn read_answer(answer: &str, range: Range<usize>, sources: &[&str]) -> Option<Vec<String>> {
+    let mut found = vec![None; range.len()];
+    for line in answer.lines() {
+        let line = line.trim_start();
+        let digits = line.len() - line.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let (number, rest) = line.split_at(digits);
+        let Some(text) = rest.trim_start().strip_prefix(['|', '.', ':', ')']).map(str::trim) else { continue };
+        let Some(i) = number.parse::<usize>().ok().and_then(|n| n.checked_sub(range.start + 1)).filter(|&i| i < found.len()) else { continue };
+        if found[i].is_some() || !is_plausible(text, sources[i]) {
+            return None;
+        }
+        found[i] = Some(text.to_owned());
+    }
+    found.into_iter().collect()
+}
+
+/// The answer to `single`, or `None` when it cannot be a translation.
+pub fn read_single(answer: &str, source: &str) -> Option<String> {
+    let text = answer.lines().map(str::trim).find(|line| !line.is_empty())?;
+    is_plausible(text, source).then(|| text.to_owned())
+}
+
+/// Models sometimes do not stop: a short line comes back as a paragraph.
+fn is_plausible(text: &str, source: &str) -> bool {
+    let words = |text: &str| text.split_whitespace().count();
+    !text.is_empty() && (words(text) <= 40 || words(text) <= 4 * words(source))
+}

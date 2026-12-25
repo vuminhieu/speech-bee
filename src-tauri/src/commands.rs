@@ -5,8 +5,14 @@ use crate::{
     audio,
     document::{self, Document},
     paths::{audio_cache, DataRoot},
+    saved::{
+        checked_name,
+        readings::{NewReading, Reading},
+        transcripts::SavedTranscript,
+        Store,
+    },
     speech::{self, SpeechProgress},
-    stt::{SttEngine, SttModel, Transcript},
+    stt::{SttEngine, SttModel},
     text_chunks,
     tts::{TtsEngine, Voice, VoiceList},
 };
@@ -39,10 +45,10 @@ pub struct AppStatus {
 /// An audio file inside the cache folder that the UI can play.
 #[derive(Serialize)]
 pub struct Clip {
-    path: PathBuf,
-    seconds: f64,
+    pub path: PathBuf,
+    pub seconds: f64,
     /// Outline of the audio, so that long clips can be drawn without loading them.
-    peaks: Vec<f32>,
+    pub peaks: Vec<f32>,
 }
 
 /// How often speech was cancelled. Each reading compares the count with the one
@@ -55,6 +61,10 @@ pub struct SpeechCancels(AtomicU64);
 pub struct Speech {
     clip: Clip,
     elapsed_seconds: f64,
+    /// Only for readings that were to be saved.
+    reading: Option<Reading>,
+    /// Why it will be gone when the app closes.
+    not_saved: Option<String>,
 }
 
 #[tauri::command]
@@ -72,7 +82,7 @@ pub async fn list_voices(activity: State<'_, Activity>, tts: State<'_, TtsEngine
     tts.voices().await
 }
 
-/// Reads the text part by part. Returns `None` when `cancel_speech` was called meanwhile.
+/// Reads the text part by part, and saves the result when `save_as` has the name of the voice. Returns `None` when `cancel_speech` was called meanwhile.
 #[tauri::command]
 pub async fn synthesize(
     app: AppHandle,
@@ -81,7 +91,8 @@ pub async fn synthesize(
     cancels: State<'_, SpeechCancels>,
     text: String,
     voice: String,
-    speed: f32,
+    speed: f64,
+    save_as: Option<String>,
     on_progress: Channel<SpeechProgress>,
 ) -> Result<Option<Speech>, String> {
     let _busy = activity.begin().await;
@@ -95,21 +106,41 @@ pub async fn synthesize(
         return Err("Văn bản không có chữ nào để đọc.".into());
     }
     let path = new_cache_file(&app)?;
-    let (tts, voice) = (&*tts, &voice);
+    let (tts, voice_id) = (&*tts, &voice);
     let summary = speech::read_aloud(
         &chunks,
         &path,
-        |part| async move { tts.speak(&part, voice, speed).await },
+        |part| async move { tts.speak(&part, voice_id, speed as f32).await },
         || cancels.0.load(Ordering::Relaxed) != cancels_before,
         |progress| {
             let _ = on_progress.send(progress);
         },
     )
     .await?;
-    Ok(summary.map(|s| Speech {
-        clip: Clip { path, seconds: s.seconds, peaks: s.peaks },
-        elapsed_seconds: started.elapsed().as_secs_f64(),
-    }))
+    let Some(summary) = summary else {
+        return Ok(None);
+    };
+    let clip = Clip { path, seconds: summary.seconds, peaks: summary.peaks };
+    let elapsed_seconds = started.elapsed().as_secs_f64();
+    let new = save_as.map(|voice_name| NewReading {
+        text,
+        voice_id: voice,
+        voice_name,
+        speed,
+        seconds: clip.seconds,
+        elapsed_seconds,
+        peaks: clip.peaks.clone(),
+    });
+    blocking(move || Ok(Some(finish_speech(&app.state::<Store>(), clip, elapsed_seconds, new)))).await
+}
+
+fn finish_speech(store: &Store, mut clip: Clip, elapsed_seconds: f64, save: Option<NewReading>) -> Speech {
+    let Some(new) = save else {
+        return Speech { clip, elapsed_seconds, reading: None, not_saved: None };
+    };
+    let (reading, not_saved) = store.keep_reading(&new, &clip.path);
+    clip.path = reading.path.clone();
+    Speech { clip, elapsed_seconds, reading: Some(reading), not_saved }
 }
 
 /// Takes effect when the part being read is finished, within a few seconds.
@@ -166,13 +197,26 @@ pub async fn clone_voice(
 }
 
 #[tauri::command]
+pub async fn rename_voice(activity: State<'_, Activity>, tts: State<'_, TtsEngine>, id: String, name: String) -> Result<(), String> {
+    let _busy = activity.begin().await;
+    let name = checked_name(&name)?.ok_or("Hãy đặt tên cho giọng.")?;
+    tts.rename_voice(&id, &name)
+}
+
+#[tauri::command]
 pub async fn delete_voice(activity: State<'_, Activity>, tts: State<'_, TtsEngine>, id: String) -> Result<(), String> {
     let _busy = activity.begin().await;
-    // The id becomes part of a URL; cloned ids only use these characters.
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        return Err("Mã giọng không hợp lệ.".into());
-    }
     tts.delete_voice(&id).await
+}
+
+/// A new transcript.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Transcribed {
+    #[serde(flatten)]
+    saved: SavedTranscript,
+    /// Why it will be gone when the app closes.
+    not_saved: Option<String>,
 }
 
 #[tauri::command]
@@ -182,12 +226,16 @@ pub async fn transcribe(
     path: PathBuf,
     model: SttModel,
     on_progress: Channel<f64>,
-) -> Result<Transcript, String> {
+) -> Result<Transcribed, String> {
     let _busy = activity.begin().await;
     blocking(move || {
-        app.state::<SttEngine>().transcribe(&app.state::<DataRoot>(), model, &path, |done| {
+        let transcript = app.state::<SttEngine>().transcribe(&app.state::<DataRoot>(), model, &path, |done| {
             let _ = on_progress.send(done);
-        })
+        })?;
+        let kept = app.state::<Store>().keep_transcript(&path, model, &transcript);
+        let not_saved = kept.as_ref().err().cloned();
+        let (id, created_at) = kept.unwrap_or_default();
+        Ok(Transcribed { saved: SavedTranscript { id, created_at, name: None, path, model, source_exists: true, transcript }, not_saved })
     })
     .await
 }
@@ -198,10 +246,10 @@ pub async fn read_document(path: PathBuf) -> Result<Document, String> {
     blocking(move || document::read(&path)).await
 }
 
-/// Asks where to save a generated clip. Returns false when cancelled.
+/// Asks where to save a generated clip, saved in the app or not. Returns false when cancelled.
 #[tauri::command]
 pub async fn export_audio(app: AppHandle, clip: PathBuf, file_name: String) -> Result<bool, String> {
-    let source = cached(&app, &clip)?;
+    let source = clip_in(&[app.state::<Store>().sounds(), audio_cache(&app).map_err(|e| e.to_string())?], &clip)?;
     blocking(move || save_with_dialog(&app, &file_name, "WAV", "wav", |to| fs::copy(&source, to).map(drop))).await
 }
 
@@ -219,18 +267,60 @@ fn save_with_dialog(app: &AppHandle, file_name: &str, label: &str, extension: &s
     Ok(true)
 }
 
-fn new_cache_file(app: &AppHandle) -> Result<PathBuf, String> {
+pub fn new_cache_file(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = audio_cache(app).map_err(|e| e.to_string())?;
     Ok(dir.join(format!("{}.wav", uuid::Uuid::new_v4())))
 }
 
-/// Resolves a path from the UI to a file in the cache, ignoring any folder part.
 fn cached(app: &AppHandle, clip: &Path) -> Result<PathBuf, String> {
+    clip_in(&[audio_cache(app).map_err(|e| e.to_string())?], clip)
+}
+
+/// Resolves a path from the UI to a file in one of the folders, ignoring any folder part.
+pub fn clip_in(folders: &[PathBuf], clip: &Path) -> Result<PathBuf, String> {
     let name = clip.file_name().ok_or("Tệp âm thanh không hợp lệ.")?;
-    let path = audio_cache(app).map_err(|e| e.to_string())?.join(name);
-    path.is_file().then_some(path).ok_or_else(|| "Âm thanh này không còn nữa, hãy tạo lại.".into())
+    let found = folders.iter().map(|folder| folder.join(name)).find(|path| path.is_file());
+    found.ok_or_else(|| "Âm thanh này không còn nữa, hãy tạo lại.".into())
 }
 
 pub async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
     spawn_blocking(work).await.map_err(|e| format!("Tác vụ dừng đột ngột: {e}"))?
+}
+
+/// Shows a file in Explorer: selected in its folder with the option `/select,`, or opened in its own program without one.
+pub fn explore(file: &Path, option: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer reads its arguments in its own way; file names cannot contain quotes.
+        let shown = std::process::Command::new("explorer").raw_arg(format!("{option}\"{}\"", file.display())).spawn();
+        shown.map_err(|e| format!("Không mở được {}: {e}", file.display()))?;
+    }
+    #[cfg(not(windows))]
+    let _ = (file, option);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn voice_samples_are_not_saved() {
+        let folder = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
+        let store = Store::open(&folder);
+        let path = folder.join("sample.wav");
+        fs::write(&path, "RIFF").unwrap();
+        let clip = || Clip { path: path.clone(), seconds: 1.0, peaks: vec![0.5] };
+        let sample = finish_speech(&store, clip(), 0.5, None);
+        assert!(sample.reading.is_none() && sample.clip.path == path && path.is_file());
+        assert_eq!(store.readings(200).total, 0);
+
+        let new = NewReading { text: "một".into(), voice_id: "a".into(), voice_name: "A".into(), speed: 1.0, seconds: 1.0, elapsed_seconds: 0.5, peaks: vec![0.5] };
+        let speech = finish_speech(&store, clip(), 0.5, Some(new));
+        assert!(!path.exists() && speech.clip.path.is_file() && speech.not_saved.is_none());
+        assert_eq!(store.readings(200).readings[0].path, speech.clip.path);
+        drop(store);
+        fs::remove_dir_all(folder).unwrap();
+    }
 }

@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { lineAt, lineProblem, passes, readText, replaceAll, subtitleAt } from "./dub-lines.ts";
+
+const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "", vi, spoken: null, edited: false, skip: false, placed: null, ...more });
+
+test("the shorter wording is what is read", () => {
+  assert.equal(readText(line(0, "đầy đủ", { spoken: "ngắn" })), "ngắn");
+  assert.equal(readText(line(0, "đầy đủ")), "đầy đủ");
+});
+
+test("only lines that sound wrong are pointed out", () => {
+  const placed = (at: number, speed: number) => ({ placed: { at, until: at + 1, speed } });
+  assert.equal(lineProblem(line(5, "a", placed(5, 1.2))), null);
+  assert.match(lineProblem(line(5, "a", placed(5, 1.35))) ?? "", /nhanh/);
+  assert.match(lineProblem(line(5, "a", placed(6.5, 1))) ?? "", /1,5 giây/);
+  assert.match(lineProblem(line(5, "", { skip: true })) ?? "", /Chưa dịch/);
+  assert.equal(lineProblem(line(5, "a", { skip: true, ...placed(5, 1.35) })), null);
+});
+
+test("the line at a time of the video is found", () => {
+  const lines = [line(1, "a"), line(4, "b"), line(9, "c")];
+  assert.deepEqual([0, 1, 3.9, 4, 100].map((seconds) => lineAt(lines, seconds)), [-1, 0, 0, 1, 2]);
+  assert.equal(lineAt([], 5), -1);
+});
+
+test("text is replaced everywhere and counted", () => {
+  const lines = [line(0, "Pete và Pete"), line(1, "không có"), line(2, "dài", { spoken: "chào pete" })];
+  assert.deepEqual(replaceAll(lines, "Pete", "Peter", true), { changes: [{ index: 0, vi: "Peter và Peter" }], count: 2 });
+  assert.deepEqual(replaceAll(lines, "Pete", "Peter", false).changes.map((c) => c.vi), ["Peter và Peter", "chào Peter"]);
+  assert.deepEqual(replaceAll(lines, "", "x", false), { changes: [], count: 0 });
+});
+
+test("signs are taken as they are and accents match in both forms", () => {
+  assert.equal(replaceAll([line(0, "giá 5$ (rẻ)")], "5$ (", "$& (", true).changes[0].vi, "giá $& (rẻ)");
+  const apart = "Hải".normalize("NFD");
+  assert.equal(replaceAll([line(0, `anh ${apart}`)], "Hải", "Nam", true).changes[0].vi, "anh Nam");
+  assert.equal(replaceAll([line(0, "ĐỨC")], "đức", "An", false).count, 1);
+});
+
+test("a line that was emptied on purpose is no problem", () => {
+  assert.equal(lineProblem(line(5, "", { edited: true })), null);
+});
+
+test("lines are filtered by what was done to them", () => {
+  const short = line(0, "đầy đủ", { spoken: "ngắn" });
+  assert.deepEqual([short, line(1, "a"), line(2, "a", { spoken: "a" })].map((l) => passes(l, "shortened")), [true, false, false]);
+  assert.ok(!passes({ ...short, skip: true }, "shortened") && passes(short, "all") && !passes(short, "problems"));
+});
+
+test("subtitles follow the reading, not the original voice", () => {
+  const placed = (at: number, until: number) => ({ placed: { at, until, speed: 1 } });
+  const lines = [line(1, "a", placed(1, 3)), line(4, "b", placed(3.7, 4.5)), line(9, "c", { skip: true }), line(12, "d")];
+  assert.deepEqual([0, 1, 2.9, 3.2, 3.8, 4.6, 9.5, 12.5].map((s) => subtitleAt(lines, s)), [null, "a", "a", null, "b", null, null, "d"]);
+});

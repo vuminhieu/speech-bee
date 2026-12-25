@@ -1,5 +1,6 @@
 /** Typed wrappers around the Rust commands in `src-tauri/src/commands.rs`. */
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
+import type { SavedReading, SavedTranscript } from "@/lib/saved-api";
 
 export type Region = "Bắc" | "Trung" | "Nam";
 
@@ -16,7 +17,7 @@ export interface VoiceList {
   defaultId: string | null;
 }
 
-/** An audio file in the app cache; play it through `clipUrl`. */
+/** An audio file of the app; play it through `clipUrl`. */
 export interface Clip {
   path: string;
   seconds: number;
@@ -27,6 +28,10 @@ export interface Clip {
 export interface Speech {
   clip: Clip;
   elapsedSeconds: number;
+  /** Only when it was to be saved. */
+  reading: SavedReading | null;
+  /** Why it will be gone when the app closes. */
+  notSaved: string | null;
 }
 
 /** Long text is read in parts. */
@@ -76,24 +81,33 @@ export const prepareReference = (path: string) => invoke<Clip>("prepare_referenc
 export const cloneVoice = (name: string, clip: Clip, start: number, end: number) =>
   invoke<Voice>("clone_voice", { name, clip: clip.path, start, end });
 export const readDocument = (path: string) => invoke<TextDocument>("read_document", { path });
+/** Only the name; it still sounds and is found the same. */
+export const renameVoice = (id: string, name: string) => invoke<void>("rename_voice", { id, name });
 export const deleteVoice = (id: string) => invoke<void>("delete_voice", { id });
 /** Resolves to false when the user cancels the save dialog. */
-export const exportAudio = (clip: Clip, fileName: string) =>
+export const exportAudio = (clip: Pick<Clip, "path">, fileName: string) =>
   invoke<boolean>("export_audio", { clip: clip.path, fileName });
 export const exportText = (text: string, fileName: string) =>
   invoke<boolean>("export_text", { text, fileName });
 
 /** Resolves to null when `cancelSpeech` was called meanwhile. */
-export function synthesize(text: string, voice: string, speed: number, onProgress: (progress: SpeechProgress) => void = () => {}) {
+export function synthesize(
+  text: string,
+  voice: string,
+  speed: number,
+  /** Saves the reading under this name of the voice. */
+  saveAs: string | null = null,
+  onProgress: (progress: SpeechProgress) => void = () => {},
+) {
   const channel = new Channel<SpeechProgress>();
   channel.onmessage = onProgress;
-  return invoke<Speech | null>("synthesize", { text, voice, speed, onProgress: channel });
+  return invoke<Speech | null>("synthesize", { text, voice, speed, saveAs, onProgress: channel });
 }
 
 export function transcribe(path: string, model: SttModel, onProgress: (done: number) => void) {
   const channel = new Channel<number>();
   channel.onmessage = onProgress;
-  return invoke<Transcript>("transcribe", { path, model, onProgress: channel });
+  return invoke<SavedTranscript & { notSaved: string | null }>("transcribe", { path, model, onProgress: channel });
 }
 
 /** The speech engine or one model, as this version of the app needs it. */

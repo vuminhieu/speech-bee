@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
-import { cancelSpeech, type Speech, type SpeechProgress, synthesize } from "@/lib/api";
+import { cancelSpeech, type Speech, type SpeechProgress, synthesize, type Voice } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 
 /** A reading being made. */
@@ -17,12 +17,12 @@ export function useSpeech() {
   const [error, setError] = useState<string | null>(null);
 
   /** Resolves to null when cancelled or failed. */
-  const speak = async (text: string, voice: string, speed: number): Promise<Speech | null> => {
+  const speak = async (text: string, voice: Voice, speed: number): Promise<Speech | null> => {
     const started = performance.now();
     setRunning({ progress: null, secondsLeft: null, cancelling: false });
     setError(null);
     try {
-      const speech = await synthesize(text, voice, speed, (progress) => {
+      const speech = await synthesize(text, voice.id, speed, voice.name, (progress) => {
         const elapsed = (performance.now() - started) / 1000;
         const secondsLeft = progress.share > 0 ? (elapsed / progress.share) * (1 - progress.share) : null;
         setRunning((previous) => previous && { ...previous, progress, secondsLeft });

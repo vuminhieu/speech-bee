@@ -1,0 +1,268 @@
+use super::*;
+use crate::dubbing::{
+    fit::{Placed, FASTEST},
+    project::{Kind, Line},
+};
+use std::{cell::RefCell, collections::HashSet, path::PathBuf};
+use tauri::async_runtime::block_on;
+
+/// Reads 0.3 seconds for each word, with silence at both ends like the real engine.
+#[derive(Default)]
+struct FakeReader {
+    asked: RefCell<Vec<String>>,
+    /// Texts that fail, and how often.
+    failing: RefCell<Vec<(&'static str, usize)>>,
+}
+
+impl Reader for FakeReader {
+    async fn read(&self, text: &str) -> Result<Vec<u8>, String> {
+        self.asked.borrow_mut().push(text.to_owned());
+        if let Some((_, left)) = self.failing.borrow_mut().iter_mut().find(|(failing, left)| text == *failing && *left > 0) {
+            *left -= 1;
+            return Err("bộ đọc hỏng".into());
+        }
+        // A number is one word on paper and many when read.
+        let words: usize = text.split_whitespace().map(|word| if word.contains("42.000") { 9 } else { 1 }).sum();
+        let (silence, voice) = (vec![0_i16; 9_600], (0..words * 14_400).map(|i| if i % 100 < 50 { 9_000 } else { -9_000 }));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        let mut wav = hound::WavWriter::new(&mut bytes, SPEC).unwrap();
+        silence.iter().copied().chain(voice).chain(silence.iter().copied()).for_each(|s| wav.write_sample(s).unwrap());
+        wav.finalize().unwrap();
+        Ok(bytes.into_inner())
+    }
+
+    fn speed_up(&self, from: &Path, to: &Path, speed: f64) -> Result<(), String> {
+        let samples: Vec<i16> = hound::WavReader::open(from).unwrap().into_samples().map(Result::unwrap).collect();
+        let mut wav = hound::WavWriter::create(to, SPEC).unwrap();
+        (0..(samples.len() as f64 / speed) as usize).for_each(|i| wav.write_sample(samples[(i as f64 * speed) as usize]).unwrap());
+        wav.finalize().unwrap();
+        Ok(())
+    }
+}
+
+/// Gives these answers one after another; asking more often is a mistake.
+struct Answers(RefCell<Vec<&'static str>>, RefCell<Vec<String>>);
+
+impl Translator for Answers {
+    async fn ask(&self, prompt: &str, _: u32) -> Result<String, String> {
+        self.1.borrow_mut().push(prompt.to_owned());
+        assert!(!self.0.borrow().is_empty(), "asked too often: {prompt}");
+        Ok(self.0.borrow_mut().remove(0).to_owned())
+    }
+}
+
+struct Setup {
+    folder: PathBuf,
+    project: Project,
+    reader: FakeReader,
+    translator: Answers,
+}
+
+impl Setup {
+    /// Lines given as start, English and Vietnamese, in a video of 60 seconds.
+    fn new(lines: &[(f64, &str, &str)], answers: &[&'static str]) -> Self {
+        let mut project = Project::new("film.mp4".into(), Kind::Film, "voice".into());
+        project.lines = lines.iter().map(|&(start, en, vi)| Line { vi: vi.into(), ..Line::new(start, start + 1.0, en.into()) }).collect();
+        let folder = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
+        Self { folder, project, reader: FakeReader::default(), translator: Answers(RefCell::new(answers.to_vec()), RefCell::default()) }
+    }
+
+    fn run(&mut self) -> Result<(), String> {
+        let reading = ReadLines { reader: &self.reader, translator: &self.translator, folder: &self.folder, job: &Job::default() };
+        block_on(reading.run(&mut self.project, 60.0, |_| Ok(()), |_| {}))
+    }
+
+    fn asked(&self) -> Vec<String> {
+        self.reader.asked.take()
+    }
+
+    fn spoken(&self, line: usize) -> &str {
+        self.project.lines[line].spoken.as_deref().unwrap()
+    }
+
+    fn placed(&self, line: usize) -> Placed {
+        self.project.lines[line].placed.unwrap()
+    }
+}
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.folder);
+    }
+}
+
+#[test]
+fn lines_are_read_into_one_track_as_long_as_the_video() {
+    let mut setup = Setup::new(&[(1.0, "One two.", "một hai"), (10.0, "Three four five.", "ba bốn năm")], &[]);
+    setup.run().unwrap();
+    let samples: Vec<i16> = hound::WavReader::open(setup.folder.join(VOICE_TRACK)).unwrap().into_samples().map(Result::unwrap).collect();
+    assert_eq!(samples.len(), 60 * 48_000);
+    let is_loud = |from: f64, to: f64| samples[(from * 48e3) as usize..(to * 48e3) as usize].iter().any(|s| s.abs() > 8_000);
+    // The silence around a reading is removed, so it starts when the line starts.
+    assert!(!is_loud(0.0, 1.0) && is_loud(1.0, 1.1) && is_loud(1.5, 1.6) && !is_loud(1.75, 10.0) && is_loud(10.7, 10.9) && !is_loud(11.1, 60.0));
+    assert_eq!((setup.placed(0).at, setup.placed(1).at, setup.placed(0).speed), (1.0, 10.0, 1.0));
+}
+
+#[test]
+fn the_measured_length_decides_not_the_word_count() {
+    // Eight words fit into four seconds easily, but this number takes nine words of time by itself.
+    let mut setup = Setup::new(&[(0.0, "42,000 pounds of cargo arrived.", "42.000 pound hàng hóa đã đến"), (3.0, "Next.", "tiếp")], &["hàng đã đến"]);
+    setup.run().unwrap();
+    assert_eq!(setup.spoken(0), "hàng đã đến");
+    assert!(setup.translator.1.borrow()[0].contains("42,000 pounds of cargo arrived."));
+}
+
+const LONG: &str = "một hai ba bốn năm sáu bảy tám chín mười";
+
+#[test]
+fn at_most_two_rewrites_and_the_shortest_wins() {
+    let mut setup = Setup::new(&[(0.0, "A long line.", LONG), (1.5, "Next.", "tiếp")], &["một hai ba bốn năm sáu bảy", "một hai ba bốn năm sáu bảy tám"]);
+    setup.run().unwrap();
+    assert_eq!(setup.spoken(0), "một hai ba bốn năm sáu bảy");
+    assert_eq!(setup.placed(0).speed, FASTEST);
+    // Settled: doing it again asks nobody.
+    setup.asked();
+    setup.run().unwrap();
+    assert_eq!((setup.asked().len(), setup.spoken(0)), (0, "một hai ba bốn năm sáu bảy"));
+}
+
+#[test]
+fn a_longer_rewrite_is_ignored() {
+    let mut setup = Setup::new(&[(0.0, "A long line.", LONG), (2.0, "Next.", "tiếp")], &["một hai ba bốn năm sáu bảy tám chín mười mười một", ""]);
+    setup.run().unwrap();
+    assert_eq!(setup.spoken(0), LONG);
+    // It was not even read.
+    assert_eq!(setup.asked(), [LONG, "tiếp"]);
+}
+
+#[test]
+fn a_rewrite_may_not_add_abbreviations() {
+    let vi = "khoa học và công nghệ của NASA đã tiến rất xa";
+    let mut setup = Setup::new(&[(0.0, "NASA's science and technology went far.", vi), (2.0, "Next.", "tiếp")], &["KHCN của NASA tiến xa", "công nghệ NASA tiến xa"]);
+    setup.run().unwrap();
+    assert_eq!(setup.spoken(0), "công nghệ NASA tiến xa");
+    assert!(setup.translator.1.borrow()[0].contains("abbreviations"));
+}
+
+#[test]
+fn the_full_translation_is_kept_next_to_the_short_one() {
+    let mut setup = Setup::new(&[(0.0, "A long line.", LONG), (2.0, "Next.", "tiếp")], &["một hai ba"]);
+    setup.run().unwrap();
+    assert_eq!((setup.project.lines[0].vi.as_str(), setup.spoken(0)), (LONG, "một hai ba"));
+}
+
+#[test]
+fn an_edited_line_is_never_rewritten() {
+    let mut setup = Setup::new(&[(0.0, "A long line.", LONG), (2.0, "Next.", "tiếp")], &[]);
+    setup.project.lines[0].edited = true;
+    setup.run().unwrap();
+    assert_eq!((setup.spoken(0), setup.placed(0).speed), (LONG, FASTEST));
+}
+
+#[test]
+fn only_the_changed_line_is_read_again() {
+    let mut setup = Setup::new(&[(0.0, "One.", "một"), (5.0, "Two.", "hai"), (10.0, "Three.", "ba")], &[]);
+    setup.run().unwrap();
+    assert_eq!(setup.asked(), ["một", "hai", "ba"]);
+    setup.project.lines[1].vi = "số hai".into();
+    setup.project.lines[1].spoken = None;
+    setup.run().unwrap();
+    assert_eq!(setup.asked(), ["số hai"]);
+}
+
+#[test]
+fn a_skipped_line_is_not_read() {
+    let mut setup = Setup::new(&[(0.0, "One.", "một"), (5.0, "La la la.", "la la la"), (10.0, "...", "...")], &[]);
+    setup.project.lines[1].skip = true;
+    setup.run().unwrap();
+    assert_eq!(setup.asked(), ["một"]);
+    assert!(setup.project.lines[1].placed.is_none() && setup.project.lines[2].placed.is_none());
+}
+
+#[test]
+fn a_late_line_does_not_run_into_original_speech() {
+    let mut setup = Setup::new(&[(0.0, "A long line.", LONG), (1.0, "Original voice.", ""), (2.5, "Next.", "tiếp")], &["", ""]);
+    setup.project.lines[1].skip = true;
+    setup.project.lines[1].end = 2.8;
+    setup.run().unwrap();
+    assert!(setup.placed(2).at >= 2.8, "{:?}", setup.placed(2));
+    // The line before it was read as fast as allowed, which marks it for the user.
+    assert_eq!(setup.placed(0).speed, FASTEST);
+}
+
+#[test]
+fn a_failed_reading_is_tried_once_more_and_then_named() {
+    let lines = [(0.0, "One.", "một"), (5.0, "Two.", "hai")];
+    let mut setup = Setup::new(&lines, &[]);
+    setup.reader.failing.replace(vec![("hai", 1)]);
+    setup.run().unwrap();
+    assert_eq!(setup.asked(), ["một", "hai", "hai"]);
+    let mut setup = Setup::new(&lines, &[]);
+    setup.reader.failing.replace(vec![("hai", 2)]);
+    let error = setup.run().unwrap_err();
+    assert!(error.contains("câu 2") && error.contains("bộ đọc hỏng"), "{error}");
+}
+
+#[test]
+fn a_failed_question_for_a_shorter_wording_is_asked_once_more() {
+    struct Unsteady(RefCell<usize>, usize);
+    impl Translator for Unsteady {
+        async fn ask(&self, _: &str, _: u32) -> Result<String, String> {
+            *self.0.borrow_mut() += 1;
+            if *self.0.borrow() <= self.1 { Err("bộ dịch hỏng".into()) } else { Ok("một hai ba".into()) }
+        }
+    }
+    let run = |failures: usize| {
+        let mut setup = Setup::new(&[(0.0, "A long line.", LONG), (2.0, "Next.", "tiếp")], &[]);
+        let reading = ReadLines { reader: &setup.reader, translator: &Unsteady(RefCell::new(0), failures), folder: &setup.folder, job: &Job::default() };
+        let done = block_on(reading.run(&mut setup.project, 60.0, |_| Ok(()), |_| {}));
+        done.map(|()| setup.spoken(0).to_owned())
+    };
+    assert_eq!(run(1).unwrap(), "một hai ba");
+    assert!(run(2).unwrap_err().contains("bộ dịch hỏng"));
+}
+
+#[test]
+fn subtitles_keep_the_written_form() {
+    let mut setup = Setup::new(&[(0.0, "OpenAI said so.", "OpenAI nói vậy")], &[]);
+    setup.run().unwrap();
+    assert_eq!(setup.asked(), ["âu pần êi ai nói vậy"]);
+    assert_eq!(setup.spoken(0), "OpenAI nói vậy");
+}
+
+#[test]
+fn only_whole_words_are_pronounced_differently() {
+    assert_eq!(pronunciation::spoken_form("USD, GPT-4o và GPT-4."), "đô la Mỹ, <en>GPT four O</en> và GPT 4.");
+    assert_eq!(pronunciation::spoken_form("USDA APIs usd"), "USDA APIs usd");
+}
+
+#[test]
+fn every_reading_has_its_own_file() {
+    let mut setup = Setup::new(&[(0.0, "One.", "một"), (5.0, "One.", "một"), (10.0, "Two.", "hai")], &[]);
+    setup.run().unwrap();
+    let names: HashSet<_> = fs::read_dir(setup.folder.join(READINGS)).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!((names.len(), setup.asked().len()), (2, 2));
+}
+
+#[test]
+fn a_short_line_keeps_its_words() {
+    // Five words do not get shorter without losing their meaning. Nobody is asked.
+    let mut setup = Setup::new(&[(0.0, "How can I?", "làm sao tôi tin được"), (1.0, "Next.", "tiếp")], &[]);
+    setup.run().unwrap();
+    assert_eq!((setup.spoken(0), setup.placed(0).speed), ("làm sao tôi tin được", FASTEST));
+}
+
+#[test]
+fn a_rewrite_without_words_is_ignored() {
+    let mut setup = Setup::new(&[(0.0, "A long line.", LONG), (2.0, "Next.", "tiếp")], &["...", "một hai ba"]);
+    setup.run().unwrap();
+    assert_eq!(setup.spoken(0), "một hai ba");
+}
+
+#[test]
+fn a_rewrite_that_cannot_be_read_leaves_the_first_wording() {
+    let mut setup = Setup::new(&[(0.0, "A long line.", LONG), (2.0, "Next.", "tiếp")], &["một hai ba", ""]);
+    setup.reader.failing.replace(vec![("một hai ba", 2)]);
+    setup.run().unwrap();
+    assert_eq!(setup.spoken(0), LONG);
+}

@@ -3,10 +3,10 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { HoneycombVoicePicker } from "@/components/honeycomb-voice-picker";
 import { MAX_SPEED, MIN_SPEED, SpeechControls } from "@/components/speech-controls";
-import type { Take } from "@/components/take-list";
 import { TakesPanel } from "@/components/takes-panel";
 import { TaskError } from "@/components/task-error";
 import { type TextRange, TextSheet } from "@/components/text-sheet";
+import type { Readings } from "@/hooks/use-readings";
 import { useSpeech } from "@/hooks/use-speech";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { type Draft, useTextDraft } from "@/hooks/use-text-draft";
@@ -20,13 +20,12 @@ const PASTED_CHARS = 200;
 const isSpeed = (value: unknown): value is number => typeof value === "number" && value >= MIN_SPEED && value <= MAX_SPEED;
 const isLong = (text: string) => text.length >= LONG_TEXT_CHARS;
 
-export function SpeakScreen({ active, voices }: { active: boolean; voices: Voices }) {
+export function SpeakScreen({ active, voices, readings }: { active: boolean; voices: Voices; readings: Readings }) {
   const [draft, setDraft] = useTextDraft();
   const [selection, setSelection] = useState(NOTHING_SELECTED);
   const [expanded, setExpanded] = useState(() => isLong(draft.text));
   const [speed, setSpeed] = useStoredState("speed", 1, isSpeed);
-  const [takes, setTakes] = useState<Take[]>([]);
-  const [openPath, setOpenPath] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const { running, error, speak, cancel } = useSpeech();
   const textarea = useRef<HTMLTextAreaElement>(null);
   const voice = voices.selected;
@@ -49,11 +48,10 @@ export function SpeakScreen({ active, voices }: { active: boolean; voices: Voice
   const read = async (part: string) => {
     if (running || !voice || part === "" || part.length > MAX_SPEECH_CHARS) return;
     setLastRead(part);
-    const speech = await speak(part, voice.id, speed);
-    if (!speech) return;
-    const take: Take = { ...speech, voiceId: voice.id, voiceName: voice.name, speed, text: part, createdAt: new Date() };
-    setTakes((previous) => [take, ...previous]);
-    setOpenPath(take.clip.path);
+    const speech = await speak(part, voice, speed);
+    if (!speech?.reading) return;
+    await readings.add(speech.reading, { text: part, peaks: speech.clip.peaks }, speech.notSaved);
+    setOpenId(speech.reading.id);
   };
 
   const edit = (next: string) => {
@@ -101,7 +99,7 @@ export function SpeakScreen({ active, voices }: { active: boolean; voices: Voice
             onSelect={setSelection}
             onSubmit={() => void read(target)}
             expanded={expanded}
-            onToggleExpanded={takes.length > 0 ? () => setExpanded(!expanded) : undefined}
+            onToggleExpanded={readings.takes.length > 0 ? () => setExpanded(!expanded) : undefined}
           >
             <SpeechControls
               chars={target.length}
@@ -122,10 +120,9 @@ export function SpeakScreen({ active, voices }: { active: boolean; voices: Voice
           </div>
         )}
         <TakesPanel
-          takes={takes}
-          setTakes={setTakes}
-          openPath={openPath}
-          setOpenPath={setOpenPath}
+          readings={readings}
+          openId={openId}
+          setOpenId={setOpenId}
           currentText={text}
           onReuseText={(next) => replace({ text: next, fileName: null }, "Đã thay văn bản đang nhập")}
           listHidden={expanded}

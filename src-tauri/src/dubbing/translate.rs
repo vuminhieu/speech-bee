@@ -1,0 +1,75 @@
+//! Translates the lines of a project, in groups so that each line is understood in its context.
+
+use super::{
+    job::Job,
+    names,
+    project::Project,
+    translate_prompt as prompt,
+};
+use std::ops::Range;
+
+const GROUP: usize = 10;
+/// Tokens an answer may have, well above what a correct one needs.
+const GROUP_TOKENS: u32 = 2000;
+const LINE_TOKENS: u32 = 400;
+
+/// A language model. Tests use another one than the app, whose model has 13 GB.
+pub trait Translator {
+    async fn ask(&self, prompt: &str, max_tokens: u32) -> Result<String, String>;
+}
+
+/// Fills in the lines without a translation. `save` is called after each group, so that little is lost when it stops.
+pub async fn translate(
+    project: &mut Project,
+    translator: &impl Translator,
+    job: &Job,
+    mut save: impl FnMut(&Project) -> Result<(), String>,
+    on_share: impl Fn(f64),
+) -> Result<(), String> {
+    names::correct_lines(&mut project.lines, &project.names);
+    let background = prompt::background(project.kind, &project.notes, &project.names);
+    while let Some(range) = next_group(project) {
+        job.check()?;
+        on_share(range.start as f64 / project.lines.len() as f64);
+        let question = prompt::group(&background, &project.lines, range.clone());
+        let answer = job.unless_cancelled(translator.ask(&question, GROUP_TOKENS)).await;
+        let sources: Vec<_> = project.lines[range.clone()].iter().map(|line| line.en.as_str()).collect();
+        // An error may be over by the next question; if not, that one reports it.
+        match answer.ok().and_then(|answer| prompt::read_answer(&answer, range.clone(), &sources)) {
+            Some(translations) => {
+                for (line, vi) in project.lines[range].iter_mut().zip(translations) {
+                    line.vi = vi;
+                }
+            }
+            None => {
+                job.check()?;
+                one_by_one(project, range, &background, translator, job).await?;
+            }
+        }
+        save(project)?;
+    }
+    Ok(())
+}
+
+async fn one_by_one(project: &mut Project, range: Range<usize>, background: &str, translator: &impl Translator, job: &Job) -> Result<(), String> {
+    for line in &mut project.lines[range] {
+        let answer = job.unless_cancelled(translator.ask(&prompt::single(background, line), LINE_TOKENS)).await?;
+        match prompt::read_single(&answer, &line.en) {
+            Some(vi) => line.vi = vi,
+            // Better the original voice than nonsense.
+            None => line.skip = true,
+        }
+    }
+    Ok(())
+}
+
+/// The next neighbouring lines that still need a translation. Lines the user emptied do not.
+fn next_group(project: &Project) -> Option<Range<usize>> {
+    let missing = |i: &usize| project.lines.get(*i).is_some_and(|line| line.vi.is_empty() && !line.skip && !line.edited);
+    let start = (0..project.lines.len()).find(missing)?;
+    Some(start..start + (start..start + GROUP).take_while(missing).count())
+}
+
+#[cfg(test)]
+#[path = "translate_tests.rs"]
+mod tests;

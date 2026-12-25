@@ -8,6 +8,8 @@ export interface NavItem<Id extends string> {
   icon: Icon;
   /** Something on this screen waits for the user. */
   notice?: string;
+  /** How far the work on this screen is, 0 to 100. */
+  percent?: number | null;
 }
 
 interface Props<Id extends string> {
@@ -21,13 +23,13 @@ interface Props<Id extends string> {
 export function Sidebar<Id extends string>({ items, current, onNavigate, theme, onToggleTheme }: Props<Id>) {
   const ThemeIcon = theme === "dark" ? SunIcon : MoonIcon;
   return (
-    <aside className="flex w-56 shrink-0 flex-col px-3 py-5">
+    <aside className="flex w-60 shrink-0 flex-col px-3 py-5">
       <div className="mb-7 flex items-center gap-2.5 px-2">
         <Logo />
         <span className="font-heading text-lg font-semibold tracking-tight">Speech Bee</span>
       </div>
       <nav className="flex flex-col gap-1">
-        {items.map(({ id, label, icon: ItemIcon, notice }) => (
+        {items.map(({ id, label, icon: ItemIcon, notice, percent = null }) => (
           <button
             key={id}
             type="button"
@@ -38,9 +40,10 @@ export function Sidebar<Id extends string>({ items, current, onNavigate, theme, 
               current === id ? "bg-card font-medium shadow-xs" : "text-muted-foreground hover:text-foreground hover:bg-muted",
             )}
           >
-            <ItemIcon weight={current === id ? "fill" : "regular"} className={cn("size-5", current === id && "text-ring")} />
-            {label}
+            <ItemIcon weight={current === id ? "fill" : "regular"} className={cn("size-5 shrink-0", current === id && "text-ring")} />
+            <span className="whitespace-nowrap">{label}</span>
             {notice && <span role="img" aria-label={notice} className="hexagon bg-ring ml-auto h-3 w-2.5" />}
+            {percent !== null && <span className="text-ring -mr-1.5 ml-auto text-xs font-semibold tabular-nums">{percent}%</span>}
           </button>
         ))}
       </nav>

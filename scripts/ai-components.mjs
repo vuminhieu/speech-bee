@@ -12,14 +12,14 @@ export const engine = components.find((component) => component.id === "vieneu-en
 export const engineFolder = join(root, "engines", "vieneu");
 
 export function downloadUrl({ source, repo, version }, { path }) {
-  return source === "github-release"
-    ? `https://github.com/${repo}/releases/download/${version}/${path}`
-    : `https://huggingface.co/${repo}/resolve/${version}/${path}`;
+  if (source === "github-release") return `https://github.com/${repo}/releases/download/${version}/${path}`;
+  if (source === "pypi") return `https://files.pythonhosted.org/packages/${path}`;
+  return `https://huggingface.co/${repo}/resolve/${version}/${path}`;
 }
 
 /** Whether the file exists and is exactly the pinned one. */
-export async function isPinned({ to, sha256 }) {
-  const path = join(root, to);
+export async function isPinned({ to, sha256 }, folder = root) {
+  const path = join(folder, to);
   if (!existsSync(path)) return false;
   const hash = createHash("sha256");
   await pipeline(createReadStream(path), hash);

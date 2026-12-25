@@ -1,16 +1,24 @@
 //! Text-to-speech through the VieNeu engine, which runs as a separate local
 //! process so that a crash there cannot take the app down.
 
-use crate::{http, paths::DataRoot};
+use crate::{
+    http,
+    paths::DataRoot,
+    sidecar::{Launch, Sidecar},
+};
 use reqwest::{multipart, Client, RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{
+    json,
+    value::{to_raw_value, RawValue},
+    Value,
+};
 use std::{
-    fs::File,
-    net::TcpListener,
-    path::PathBuf,
-    process::{Child, Command, Stdio},
-    time::{Duration, Instant},
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
 };
 use tokio::sync::Mutex;
 
@@ -52,27 +60,11 @@ struct EngineVoices {
     custom: Vec<EngineVoice>,
 }
 
-struct Running {
-    child: Child,
-    url: String,
-    key: String,
-    /// Closing this handle, even when the app crashes, ends the engine.
-    #[cfg(windows)]
-    _job: win32job::Job,
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
 pub struct TtsEngine {
     root: DataRoot,
     log: PathBuf,
     http: Client,
-    running: Mutex<Option<Running>>,
+    running: Mutex<Option<Sidecar>>,
 }
 
 impl TtsEngine {
@@ -109,8 +101,23 @@ impl TtsEngine {
 
     /// Returns WAV bytes.
     pub async fn speak(&self, text: &str, voice: &str, speed: f32) -> Result<Vec<u8>, String> {
+        self.request_speech(json!({ "voice": voice, "input": text, "speed": speed, "response_format": "wav" })).await
+    }
+
+    /// Reads one line of a dubbed video, always with the same expression. Returns WAV bytes.
+    pub async fn read_steadily(&self, text: &str, voice: &str) -> Result<Vec<u8>, String> {
+        self.request_speech(json!({
+            "voice": voice, "input": text, "speed": 1.0, "response_format": "wav",
+            // Chosen by ear for the channel's voice.
+            "temperature": 0.68, "top_k": 22, "top_p": 0.92, "repetition_penalty": 1.12, "seed": 7,
+            // Cloned voices are otherwise read four times to keep the best one, which takes five times as long.
+            "clone_candidates": 1,
+        }))
+        .await
+    }
+
+    async fn request_speech(&self, body: Value) -> Result<Vec<u8>, String> {
         let (url, key) = self.ensure_running().await?;
-        let body = json!({ "voice": voice, "input": text, "speed": speed, "response_format": "wav" });
         let response = send(self.http.post(format!("{url}/v1/audio/speech")).bearer_auth(key).json(&body)).await?;
         Ok(response.bytes().await.map_err(unexpected)?.to_vec())
     }
@@ -126,7 +133,14 @@ impl TtsEngine {
         Ok(to_voice(created, true))
     }
 
+    /// The engine has no command for it, but looks into the files of cloned voices whenever it lists them.
+    pub fn rename_voice(&self, id: &str, name: &str) -> Result<(), String> {
+        check_voice_id(id)?;
+        rename_voice_file(&self.root.path().join("engines").join("vieneu").join("voices").join(format!("{id}.json")), name)
+    }
+
     pub async fn delete_voice(&self, id: &str) -> Result<(), String> {
+        check_voice_id(id)?;
         let (url, key) = self.ensure_running().await?;
         send(self.http.delete(format!("{url}/v1/voices/{id}")).bearer_auth(key)).await.map(drop)
     }
@@ -135,82 +149,30 @@ impl TtsEngine {
     async fn ensure_running(&self) -> Result<(String, String), String> {
         let mut slot = self.running.lock().await;
         if let Some(running) = slot.as_mut() {
-            if matches!(running.child.try_wait(), Ok(None)) {
+            if running.is_running() {
                 return Ok((running.url.clone(), running.key.clone()));
             }
         }
         *slot = None;
-        let mut started = self.spawn()?;
-        let deadline = Instant::now() + START_TIMEOUT;
-        loop {
-            let health = self.http.get(format!("{}/health", started.url)).timeout(Duration::from_secs(1)).send().await;
-            if health.is_ok_and(|r| r.status().is_success()) {
-                break;
-            }
-            let exited = !matches!(started.child.try_wait(), Ok(None));
-            if exited || Instant::now() > deadline {
-                return Err(format!("Bộ đọc giọng nói không khởi động được. Xem chi tiết trong {}.", self.log.display()));
-            }
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
+        let engine = self.root.engine();
+        let home = engine.parent().expect("engine has a folder").as_os_str();
+        let launch = Launch {
+            name: "bộ đọc giọng nói",
+            program: &engine,
+            args: &|port| {
+                let port = port.to_string();
+                let options = ["serve", "--host", "127.0.0.1", "--port", &port, "--idle-timeout", IDLE_UNLOAD_SECONDS, "--home"];
+                options.into_iter().map(Into::into).chain([home.to_owned()]).collect()
+            },
+            key_variable: "VIENEU_API_KEY",
+            log: &self.log,
+            timeout: START_TIMEOUT,
+        };
+        let started = Sidecar::start(&self.http, launch).await?;
         let address = (started.url.clone(), started.key.clone());
         *slot = Some(started);
         Ok(address)
     }
-
-    fn spawn(&self) -> Result<Running, String> {
-        let engine = self.root.engine();
-        if !engine.is_file() {
-            return Err(format!("Không tìm thấy bộ đọc giọng nói tại {}.", engine.display()));
-        }
-        let failed = |e: std::io::Error| format!("Không chạy được bộ đọc giọng nói: {e}");
-        let port = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(failed)?.port();
-        let key = uuid::Uuid::new_v4().simple().to_string();
-        let log = File::create(&self.log).map_err(failed)?;
-
-        let mut command = Command::new(&engine);
-        command
-            .args(["serve", "--host", "127.0.0.1", "--port", &port.to_string(), "--idle-timeout", IDLE_UNLOAD_SECONDS, "--home"])
-            .arg(engine.parent().expect("engine has a folder"))
-            // Through the environment, so the key is not visible in process lists.
-            .env("VIENEU_API_KEY", &key)
-            .stdin(Stdio::null())
-            .stdout(log.try_clone().map_err(failed)?)
-            .stderr(log);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-            command.creation_flags(CREATE_NO_WINDOW);
-        }
-        #[allow(unused_mut)]
-        let mut child = command.spawn().map_err(failed)?;
-        #[cfg(windows)]
-        let job = match kill_with_app(&child) {
-            Ok(job) => job,
-            Err(e) => {
-                let _ = child.kill();
-                return Err(format!("Không chạy được bộ đọc giọng nói: {e}"));
-            }
-        };
-        Ok(Running {
-            child,
-            url: format!("http://127.0.0.1:{port}"),
-            key,
-            #[cfg(windows)]
-            _job: job,
-        })
-    }
-}
-
-#[cfg(windows)]
-fn kill_with_app(child: &Child) -> Result<win32job::Job, win32job::JobError> {
-    use std::os::windows::io::AsRawHandle;
-    let mut limits = win32job::ExtendedLimitInfo::new();
-    limits.limit_kill_on_job_close();
-    let job = win32job::Job::create_with_limit_info(&limits)?;
-    job.assign_process(child.as_raw_handle() as isize)?;
-    Ok(job)
 }
 
 fn to_voice(v: EngineVoice, custom: bool) -> Voice {
@@ -239,9 +201,127 @@ async fn send(request: RequestBuilder) -> Result<Response, String> {
     Err(body["error"]["message"].as_str().map_or_else(|| format!("Bộ đọc giọng nói báo lỗi {status}."), str::to_owned))
 }
 
+/// The id becomes part of a URL and of a file name; cloned ids only use these characters.
+fn check_voice_id(id: &str) -> Result<(), String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return Err("Mã giọng không hợp lệ.".into());
+    }
+    Ok(())
+}
+
+/// Everything but the name is written back letter by letter: other numbers would be another voice.
+fn rename_voice_file(file: &Path, name: &str) -> Result<(), String> {
+    let failed = |e: &dyn std::fmt::Display| format!("Không đổi được tên giọng: {e}");
+    let saved = fs::read_to_string(file).map_err(|e| failed(&e))?;
+    let mut voice: BTreeMap<String, Box<RawValue>> = serde_json::from_str(&saved).map_err(|e| failed(&e))?;
+    voice.insert("name".into(), to_raw_value(name).map_err(|e| failed(&e))?);
+    let new = file.with_extension("json.new");
+    let write = || -> std::io::Result<()> {
+        let mut out = fs::File::create(&new)?;
+        out.write_all(&serde_json::to_vec(&voice)?)?;
+        out.sync_all()?;
+        drop(out);
+        fs::rename(&new, file)
+    };
+    write().map_err(|e| {
+        let _ = fs::remove_file(&new);
+        failed(&e)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{net::TcpStream, path::Path};
+    use tauri::async_runtime::block_on;
+
+    #[test]
+    fn renaming_a_voice_changes_nothing_else() {
+        let file = std::env::temp_dir().join(format!("speech-bee-{}.json", uuid::Uuid::new_v4()));
+        fs::write(&file, r#"{"format": 1, "name": "Cũ", "speaker_emb": [0.10000000149011612, -3.4e-7, 1e0], "new_field": {"a": null}}"#).unwrap();
+        rename_voice_file(&file, "Tên “mới”").unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        let voice: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(voice["name"] == "Tên “mới”" && voice["format"] == 1 && voice["new_field"]["a"].is_null());
+        assert!(text.contains("[0.10000000149011612, -3.4e-7, 1e0]"), "{text}");
+        fs::write(&file, "{").unwrap();
+        assert!(rename_voice_file(&file, "x").is_err() && fs::read_to_string(&file).unwrap() == "{");
+        fs::remove_file(&file).unwrap();
+        assert!(rename_voice_file(&file, "x").is_err() && !file.exists());
+        assert!(check_voice_id("../a").is_err() && check_voice_id("giong_1-a").is_ok());
+    }
+
+    #[test]
+    fn a_missing_engine_is_named_in_the_error() {
+        let home = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
+        let engine = TtsEngine::new(DataRoot::at(&home), home.join("engine.log"));
+        let error = block_on(engine.voices()).err().unwrap();
+        assert_eq!(error, format!("Không tìm thấy bộ đọc giọng nói tại {}.", DataRoot::at(&home).engine().display()));
+    }
+
+    #[test]
+    #[ignore = "needs the downloaded engine"]
+    fn engine_starts_answers_and_stops() {
+        let home = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let log = std::env::temp_dir().join(format!("speech-bee-{}.log", uuid::Uuid::new_v4()));
+        let engine = TtsEngine::new(DataRoot::at(home), log.clone());
+        let listening = |url: &str| TcpStream::connect(url.trim_start_matches("http://")).is_ok();
+        block_on(async {
+            assert!(!engine.voices().await.unwrap().voices.is_empty());
+            let url = engine.running.lock().await.as_ref().unwrap().url.clone();
+            assert!(listening(&url));
+            engine.stop().await;
+            assert!(!listening(&url));
+            // Asking again starts it again.
+            assert!(!engine.voices().await.unwrap().voices.is_empty());
+        });
+        engine.shutdown();
+        std::fs::remove_file(log).unwrap();
+    }
+
+    /// Runs `ask` against a server that answers once, and returns the JSON it was sent.
+    #[cfg(windows)]
+    fn request_of(ask: impl AsyncFnOnce(&TtsEngine) -> Result<Vec<u8>, String>) -> Value {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = Vec::new();
+            loop {
+                let mut buffer = [0; 4096];
+                let read = stream.read(&mut buffer).unwrap();
+                request.extend_from_slice(&buffer[..read]);
+                let text = String::from_utf8_lossy(&request);
+                let body = text.split_once("\r\n\r\n").and_then(|(_, body)| serde_json::from_str::<Value>(body).ok());
+                if let Some(body) = body {
+                    assert!(text.starts_with("POST /v1/audio/speech ") && text.to_lowercase().contains("authorization: bearer key"));
+                    stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 4\r\n\r\nRIFF").unwrap();
+                    return body;
+                }
+            }
+        });
+        let engine = TtsEngine::new(DataRoot::at(Path::new("unused")), PathBuf::new());
+        block_on(async {
+            *engine.running.lock().await = Some(Sidecar::pretend(url));
+            assert_eq!(ask(&engine).await.unwrap(), b"RIFF");
+        });
+        server.join().unwrap()
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn reading_aloud_sends_the_same_request_as_before() {
+        let request = request_of(async |engine| engine.speak("Xin chào.", "mai_anh", 1.5).await);
+        assert_eq!(request, json!({ "voice": "mai_anh", "input": "Xin chào.", "speed": 1.5, "response_format": "wav" }));
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn cloned_voices_are_read_once() {
+        let request = request_of(async |engine| engine.read_steadily("Xin chào.", "giong_kenh_cu").await);
+        assert_eq!((&request["clone_candidates"], &request["voice"], &request["input"]), (&json!(1), &json!("giong_kenh_cu"), &json!("Xin chào.")));
+    }
 
     #[test]
     fn cloned_voices_come_first_and_default_is_found() {
