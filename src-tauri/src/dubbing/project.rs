@@ -344,9 +344,9 @@ impl Project {
         line.voice.as_deref().unwrap_or(&self.voice)
     }
 
-    /// A video was made of what is approved, or of what was approved before some changes.
+    /// A video was made of it, maybe before some changes. From then on only the user decides what is made anew.
     pub fn has_video(&self) -> bool {
-        self.approved && !self.exports.is_empty()
+        !self.exports.is_empty()
     }
 
     pub fn is_finished(&self, step: Step) -> bool {
@@ -401,7 +401,12 @@ impl Project {
     pub fn take_names(&mut self, names: &[Name], notes: &str) -> bool {
         let own = self.names.iter().filter(|own| !names.iter().any(|name| name.name.trim() == own.name.trim())).cloned();
         let names: Vec<_> = names.iter().cloned().chain(own).collect();
-        let notes = if notes.trim().is_empty() { self.notes.clone() } else { notes.to_owned() };
+        // Both may matter: what is said about this episode alone was written by the user too.
+        let notes = match (self.notes.trim(), notes.trim()) {
+            (own, new) if own.contains(new) => self.notes.clone(),
+            ("", new) => new.to_owned(),
+            (own, new) => format!("{new}\n{own}"),
+        };
         if names == self.names && notes == self.notes {
             return false;
         }

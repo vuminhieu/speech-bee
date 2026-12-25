@@ -4,7 +4,7 @@ use super::{
     commands::make_project,
     edit::Settings,
     library::Library,
-    project::{Language, Project, Step},
+    project::{Adds, Language, Project, Step},
     queue_worker::{entries, tell, view, Queue, QueueView},
     studio::Studio,
     subtitle_file::SubtitleFile,
@@ -22,14 +22,24 @@ pub async fn dubbing_queue(app: AppHandle) -> Result<QueueView, String> {
     blocking(move || Ok(view(&app))).await
 }
 
-/// The videos among these files and right inside these folders.
+/// A name the app gives its own videos, such as `Tập 1 (tiếng Việt 2)`.
+fn is_finished_name(video: &Path) -> bool {
+    let stem = video.file_stem().unwrap_or_default().to_string_lossy();
+    let inside = stem.strip_suffix(')').and_then(|stem| stem.rsplit_once(" (")).map(|(_, inside)| inside.to_owned());
+    let labels = [Adds::Both, Adds::Subtitles, Adds::Voice].map(Adds::label);
+    let is_number = |rest: &str| rest.is_empty() || rest.trim_start().parse::<u32>().is_ok();
+    inside.is_some_and(|inside| labels.iter().any(|label| inside.strip_prefix(label).is_some_and(is_number)))
+}
+
+/// The videos among these files and right inside these folders. Finished ones lie beside the originals, and are left out
+/// of folders.
 #[tauri::command]
 pub async fn videos_in(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, String> {
     const VIDEOS: [&str; 5] = ["mp4", "m4v", "mov", "mkv", "webm"];
     let is_video = |path: &PathBuf| path.extension().is_some_and(|kind| VIDEOS.iter().any(|video| kind.eq_ignore_ascii_case(video))) && path.is_file();
     blocking(move || {
         let inside = |path: PathBuf| match std::fs::read_dir(&path) {
-            Ok(folder) => folder.flatten().map(|entry| entry.path()).collect(),
+            Ok(folder) => folder.flatten().map(|entry| entry.path()).filter(|path| !is_finished_name(path)).collect(),
             Err(_) => vec![path],
         };
         Ok(paths.into_iter().flat_map(inside).filter(is_video).collect())
@@ -41,7 +51,7 @@ pub async fn videos_in(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, String> {
 fn others(app: &AppHandle, id: &str) -> Result<(Project, Vec<Project>), String> {
     let source = Project::open(&app.state::<Library>().projects, id)?;
     let others = entries(app).into_iter().filter(|entry| entry.id != id).filter_map(|entry| entry.project);
-    let fits = |other: &Project| !other.approved && other.language == source.language && other.clone().take_names(&source.names, &source.notes);
+    let fits = |other: &Project| !other.approved && !other.has_video() && other.language == source.language && other.clone().take_names(&source.names, &source.notes);
     let others = others.filter(fits).collect();
     Ok((source, others))
 }
@@ -114,8 +124,12 @@ pub async fn add_to_dubbing_queue(app: AppHandle, videos: Vec<PathBuf>, language
                 Ok(id) => {
                     added.ids.push(id);
                     known.push(video);
-                    // Work can begin while the others are still looked at.
-                    queue.go();
+                    // Work can begin while the others are still looked at. The user may stop it meanwhile.
+                    if added.ids.len() == 1 {
+                        queue.go();
+                    } else {
+                        queue.look();
+                    }
                     tell(&app);
                 }
                 Err(reason) => added.refused.push(Refused { video, reason }),
@@ -167,7 +181,10 @@ pub async fn remove_from_dubbing_queue(app: AppHandle, id: String) -> Result<(),
 /// Before a dubbing is deleted too: its place would lead nowhere.
 pub fn leave_queue(app: &AppHandle, id: &str) -> Result<(), String> {
     app.state::<Store>().remove_from_queue(id)?;
-    app.state::<Queue>().leave(id);
+    let queue = app.state::<Queue>();
+    queue.leave(id);
+    // Others may have waited for its approval.
+    queue.look();
     tell(app);
     Ok(())
 }
@@ -182,4 +199,19 @@ pub async fn retry_in_dubbing_queue(app: AppHandle, id: String) -> Result<(), St
         Ok(())
     })
     .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finished_videos_are_known_by_their_names() {
+        for name in ["Tập 1 (tiếng Việt).mp4", "Tập 1 (vietsub 2).mkv", "a (b) (lồng tiếng).mp4"] {
+            assert!(is_finished_name(Path::new(name)), "{name}");
+        }
+        for name in ["Tập 1.mp4", "Tập 1 (2026).mp4", "Phim (tiếng Việt hay).mp4", "(tiếng Việt).mp4"] {
+            assert!(!is_finished_name(Path::new(name)), "{name}");
+        }
+    }
 }

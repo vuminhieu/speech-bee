@@ -8,7 +8,12 @@ use super::{
 };
 use crate::{saved::Store, stay_awake::StayAwake, tts::TtsEngine};
 use serde::Serialize;
-use std::cell::{Cell, RefCell};
+use std::{
+    cell::{Cell, RefCell},
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::Duration,
+};
 use tauri::{
     window::{ProgressBarState, ProgressBarStatus},
     AppHandle, Manager, UserAttentionType,
@@ -95,6 +100,28 @@ pub fn work(app: &AppHandle, run: &Run, on_progress: impl Fn(DubbingProgress), p
         Err(e) => Err(e),
         Ok(()) => Ok(Some(project)),
     }
+}
+
+/// Stops the translator when reading ahead was cancelled: whatever that was for may not use it, and it fills most of the
+/// graphics card. Tries again as long as something else runs.
+pub fn rest_later(app: &AppHandle) {
+    /// After this time nobody is likely to need it again.
+    const AFTER: Duration = Duration::from_secs(10);
+    static WAITS: AtomicBool = AtomicBool::new(false);
+    if WAITS.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let app = app.clone();
+    thread::spawn(move || {
+        loop {
+            thread::sleep(AFTER);
+            // Before it is done: what is cancelled from now on needs a new one.
+            WAITS.store(false, Ordering::SeqCst);
+            if app.state::<Library>().while_idle(|| app.state::<Studio>().rest()) || WAITS.swap(true, Ordering::SeqCst) {
+                return;
+            }
+        }
+    });
 }
 
 /// Lets the icon of the app blink when its window is behind others.

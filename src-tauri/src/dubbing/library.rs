@@ -180,11 +180,13 @@ impl Library {
         drop(self.without_ahead(None));
     }
 
-    /// Does this while nothing runs and nothing can start, or not at all.
-    pub fn while_idle(&self, act: impl FnOnce()) {
-        if let Ok(_place) = self.put(self.slot(), "", By::Ahead, &Arc::default()) {
+    /// Does this while nothing runs and nothing can start, or not at all. Returns whether it did.
+    pub fn while_idle(&self, act: impl FnOnce()) -> bool {
+        let place = self.put(self.slot(), "", By::Ahead, &Arc::default());
+        if place.is_ok() {
             act();
         }
+        place.is_ok()
     }
 
     /// The place, after reading ahead was stopped: that of the dubbing `of`, or any. Usually takes less than a second.

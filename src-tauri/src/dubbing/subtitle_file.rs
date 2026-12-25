@@ -45,11 +45,13 @@ impl SubtitleFile {
     pub fn read(&self, path: &Path, language: Language, video_seconds: f64) -> Result<Vec<Line>, String> {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let bytes = fs::read(path).map_err(|e| format!("Không mở được tệp phụ đề {name}: {e}"))?;
-        let cues = parse(&decode(&bytes, !self.vietnamese && language == Language::Chinese));
+        let mut cues = parse(&decode(&bytes, !self.vietnamese && language == Language::Chinese));
         let Some(last) = cues.last() else { return Err(format!("Không đọc được câu nào trong tệp phụ đề {name}. Hãy dùng tệp SRT hoặc VTT.")) };
         if last.start > video_seconds {
             return Err(format!("Tệp phụ đề {name} dài hơn video, nên có lẽ là của video khác."));
         }
+        cues.iter_mut().for_each(|cue| cue.end = cue.end.min(video_seconds));
+        cues.retain(|cue| cue.end > cue.start);
         Ok(if self.vietnamese { vietnamese_lines(cues) } else { sentences(&words(&cues, language)) })
     }
 }
@@ -97,7 +99,9 @@ fn times(line: &str) -> Option<(f64, f64)> {
 fn seconds(time: &str) -> Option<f64> {
     let time = time.replace(',', ".");
     let parts: Vec<f64> = time.split(':').map(|part| part.parse().ok()).collect::<Option<_>>()?;
-    (2..=3).contains(&parts.len()).then(|| parts.iter().fold(0.0, |sum, part| sum * 60.0 + part))
+    // "inf" and "nan" are numbers to Rust, but could not be saved.
+    let is_time = (2..=3).contains(&parts.len()) && parts.iter().all(|part| part.is_finite() && *part >= 0.0);
+    is_time.then(|| parts.iter().fold(0.0, |sum, part| sum * 60.0 + part))
 }
 
 /// Without marks for italics, colours and places.
@@ -168,7 +172,7 @@ mod tests {
         assert_eq!(texts, [(1.5, "Chào anh. Đi đâu đấy?"), (60.0, "Về & ngủ"), (63.0, "2026")]);
         let vtt = "WEBVTT\n\nNOTE x\n\n00:05.000 --> 00:06.250 align:start\nHello\n";
         assert_eq!(parse(vtt), [Cue { start: 5.0, end: 6.25, text: "Hello".into() }]);
-        assert!(parse("no subtitles\n1\n").is_empty());
+        assert!(parse("no subtitles\n1\n").is_empty() && parse("00:01 --> 00:inf\nx\n\n00:-1 --> 00:02\ny\n").is_empty());
     }
 
     #[test]

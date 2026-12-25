@@ -59,6 +59,10 @@ impl Project {
         if index + 1 >= self.lines.len() {
             return Err("Không có câu sau để gộp.".into());
         }
+        let [line, next] = [&self.lines[index], &self.lines[index + 1]];
+        if (line.needs_translation() && next.edited) || (next.needs_translation() && line.edited) {
+            return Err("Một trong hai câu chưa được dịch. Hãy dịch hoặc tự viết câu đó trước, để câu bạn đã sửa không bị mất.".into());
+        }
         let next = self.lines.remove(index + 1);
         let line = &mut self.lines[index];
         let both = |a: &str, b: &str| [a, b].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" ");
@@ -155,9 +159,13 @@ mod tests {
         let line = &project.lines[1];
         assert_eq!((line.vi.as_str(), line.start, line.end, line.edited), ("Chào, tôi là Lý. Tạm biệt.", 10.0, 14.0, true));
         assert!(project.edit_line(LineEdit::Join { index: 1 }).is_err());
-        // Half a translation would be worse than none.
+        // Half a translation would be worse than none, but what the user wrote must not go.
         project.lines[1].vi = String::new();
         project.lines[1].edited = false;
+        project.lines[0].edited = true;
+        let before = project.lines.clone();
+        assert!(project.edit_line(LineEdit::Join { index: 0 }).is_err() && project.lines == before);
+        project.lines[0].edited = false;
         project.edit_line(LineEdit::Join { index: 0 }).unwrap();
         assert!(project.lines[0].needs_translation() && project.lines.len() == 1);
     }

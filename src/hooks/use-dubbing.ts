@@ -265,6 +265,14 @@ export function useDubbing() {
     exportVideo: (id: string, adds: VideoAdds, burnSubtitles: boolean) => work((onProgress) => exportDubbing(id, adds, burnSubtitles, onProgress), id, VIDEO, adds),
     /** Resolves when everything the user typed so far was saved, or could not be. */
     settled: async () => void (await saving.current),
+    /** The same, and tells the user when something could not be. Resolves to whether all of it was saved. */
+    allSaved: async () => {
+      await saving.current;
+      const isLost = lost.current;
+      lost.current = false;
+      if (isLost) toast.error("Có thay đổi chưa lưu được. Hãy xem lại lời, rồi bấm lần nữa.");
+      return !isLost;
+    },
     /** The finished video once more, with what was changed since. */
     remake: (id: string, replace: boolean) => work((onProgress) => remakeDubbing(id, replace, onProgress), id, VIDEO),
     cancel: () => {

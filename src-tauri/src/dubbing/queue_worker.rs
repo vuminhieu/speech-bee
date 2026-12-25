@@ -5,7 +5,7 @@ use super::{
     library::Library,
     project::{Language, Name, Project, Step},
     queue::{next_task, state_of, State, Task},
-    run::{call_the_user, work, Run},
+    run::{call_the_user, rest_later, work, Run},
     studio::{Studio, PICTURE},
     tools::check_models,
 };
@@ -144,11 +144,15 @@ impl Queue {
 
     fn pass_names(&self, app: &AppHandle, id: &str) {
         let Some((names, notes)) = self.now().names.remove(id) else { return };
-        // It fails when the user deleted it, and then nothing is lost.
-        let _ = app.state::<Library>().change(id, |project| {
+        let library = app.state::<Library>();
+        let given = library.change(id, |project| {
             project.take_names(&names, &notes);
             Ok(())
         });
+        // Busy again: the next try is before the next step. When it was deleted nothing is lost.
+        if given.is_err() && Project::open(&library.projects, id).is_ok() {
+            self.now().names.entry(id.to_owned()).or_insert((names, notes));
+        }
     }
 
     /// Fails when it was paused meanwhile.
@@ -256,6 +260,8 @@ fn take_step(app: &AppHandle) {
     let (queue, library) = (app.state::<Queue>(), app.state::<Library>());
     // Before looking, so that a change in between is not missed.
     queue.now().look = false;
+    let unnamed: Vec<_> = queue.now().names.keys().cloned().collect();
+    unnamed.iter().for_each(|id| queue.pass_names(app, id));
     let running = match next_task(&states(app)) {
         None => return,
         Some(Task::Work(id)) => library.begin_for_queue(&id).map(|running| (id, running, true)),
@@ -268,6 +274,11 @@ fn take_step(app: &AppHandle) {
         return;
     };
     if !queue.enter(&id, &running.job) {
+        return;
+    }
+    // The user may have taken it out since it was chosen. From here on that cancels the job.
+    if !app.state::<Store>().dubbing_queue().is_ok_and(|places| places.iter().any(|place| place.id == id)) {
+        queue.now().current = None;
         return;
     }
     tell(app);
@@ -285,7 +296,7 @@ fn take_step(app: &AppHandle) {
             // Reading ahead gave way to something.
             if !is_work {
                 thread::sleep(LOOK_AGAIN);
-                library.while_idle(|| app.state::<Studio>().rest());
+                rest_later(app);
             }
         }
         Ok(()) => {}
@@ -358,21 +369,15 @@ fn read_ahead(app: &AppHandle, id: &str, job: &Job) -> Result<(), Trouble> {
     Ok(())
 }
 
-/// The others go on without it. When the one before failed in the same way, the cause is not in the videos.
+/// The others go on without it. When the one before failed in the same way, the cause may not be in the videos, so the
+/// user has to look. Both stay marked: going on then means going on without them.
 fn leave_out(app: &AppHandle, id: &str, error: String) {
     let (queue, store) = (app.state::<Queue>(), app.state::<Store>());
     let before = queue.now().failed.replace((id.to_owned(), error.clone()));
-    match before.filter(|(_, earlier)| *earlier == error) {
-        Some((earlier, _)) => {
-            let _ = store.set_queue_problem(&earlier, None);
-            queue.stop(Some(error));
-            call_the_user(app);
-        }
-        None => {
-            if store.set_queue_problem(id, Some(&error)).is_err() {
-                // It would be tried again without end.
-                queue.stop(Some(error));
-            }
-        }
+    let is_marked = store.set_queue_problem(id, Some(&error)).is_ok();
+    // Without the mark it would be tried again without end.
+    if !is_marked || before.is_some_and(|(_, earlier)| earlier == error) {
+        queue.stop(Some(error));
+        call_the_user(app);
     }
 }
