@@ -16,7 +16,6 @@ import {
   exportDubbing,
   type LineChange,
   listDubbings,
-  missingDubbingTools,
   moveDubbingVideo,
   openDubbing,
   readDubbingAgain,
@@ -49,7 +48,6 @@ const SOUND: Purpose = { writing: false, stopsForReview: false };
 const TRANSLATION: Purpose = { writing: false, stopsForReview: true };
 
 export function useDubbing() {
-  const [missing, setMissing] = useState<string[] | null>(null);
   const [list, setList] = useState<DubbingSummary[]>([]);
   const [current, setCurrent] = useState<Dubbing | null>(null);
   const [running, setRunning] = useState<RunningDubbing | null>(null);
@@ -72,7 +70,6 @@ export function useDubbing() {
 
   const reload = useCallback(async () => {
     try {
-      setMissing(await missingDubbingTools());
       setList(await listDubbings());
     } catch (e) {
       setError(errorMessage(e));
@@ -153,7 +150,6 @@ export function useDubbing() {
   const run = (id: string) => work((onProgress) => runDubbing(id, true, onProgress), id, newest.current?.approved === false ? TRANSLATION : VIDEO);
 
   return {
-    missing,
     list,
     current,
     running,

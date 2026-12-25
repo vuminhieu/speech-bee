@@ -59,6 +59,7 @@ pub fn run() -> ExitCode {
             let program = tauri::process::current_binary(&app.env())?;
             app.manage(dubbing::studio::Studio::new(root.clone(), projects.clone(), &logs, program));
             app.manage(dubbing::library::Library::new(projects));
+            app.manage(dubbing::tools::Installer::default());
             app.manage(root);
 
             // Windows made from the configuration alone ask for permission on every paste button click.
@@ -111,7 +112,9 @@ pub fn run() -> ExitCode {
             saved::commands::mark_voice,
             saved::commands::save_settings,
             commands::preview_word,
-            dubbing::commands::missing_dubbing_tools,
+            dubbing::tools::dubbing_tools,
+            dubbing::tools::install_dubbing_tools,
+            dubbing::tools::cancel_dubbing_tools,
             dubbing::commands::list_dubbings,
             dubbing::commands::look_at_video,
             dubbing::commands::create_dubbing,

@@ -16,6 +16,8 @@ pub mod sentences;
 mod sound;
 mod stft;
 pub mod studio;
+pub mod tools;
+mod computer;
 mod subtitles;
 pub mod transcribe;
 pub mod translate;

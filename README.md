@@ -72,7 +72,11 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Đổi tên bản lồng tiếng, tên tệp video giữ nguyên.
 - Xóa bản lồng tiếng, có ô chọn chuyển cả video đã xuất vào Thùng rác. Video gốc không bao giờ bị xóa.
 
-> Cần card NVIDIA 12 GB, 32 GB RAM và khoảng 14 GB công cụ, mô hình tải bằng `npm run download-dubbing`. Bộ cài không kèm phần này, nên hiện chỉ dùng khi chạy từ mã nguồn.
+**Cài phần lồng tiếng** (một lần, bộ cài không kèm vì quá lớn):
+
+1. Máy cần card NVIDIA 12 GB, 32 GB RAM và khoảng 18 GB trống ở ổ đang cài Speech Bee.
+2. Mở màn **Lồng tiếng video**, bấm **Tải và cài**. Ứng dụng tải khoảng 14 GB, tự kiểm tra và cài.
+3. Để ứng dụng mở tới khi xong. Tạm dừng, mất mạng hoặc tắt máy thì lần sau bấm **Tải tiếp**.
 
 ### Dung lượng
 
@@ -136,7 +140,7 @@ Lần biên dịch Rust đầu tiên mất vài phút. Script tải bỏ qua nh�
 | `npm run typecheck` | Kiểm tra kiểu TypeScript |
 | `npm run build` | Kiểm tra kiểu và build giao diện |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo đúng phiên bản đã ghim |
-| `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng video, khoảng 14 GB |
+| `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng video cho mã nguồn, khoảng 14 GB. Bản cài có nút tải trong app |
 | `npm test` | Test script tải và phần tính toán của giao diện |
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |

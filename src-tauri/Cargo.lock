@@ -3941,7 +3941,7 @@ dependencies = [
 
 [[package]]
 name = "speech-bee"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "cfb",
  "encoding_rs",
@@ -3971,6 +3971,7 @@ dependencies = [
  "unicode-normalization",
  "uuid",
  "win32job",
+ "windows",
  "zip",
 ]
 

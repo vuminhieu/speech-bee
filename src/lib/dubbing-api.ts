@@ -161,7 +161,29 @@ export const readDubbingAgain = (id: string) => invoke<Dubbing>("read_dubbing_ag
 export const fileUrl = (path: string) => convertFileSrc(path);
 export const soundUrl = ({ path, version }: { path: string; version: number }) => `${convertFileSrc(path)}?v=${version}`;
 
-export const missingDubbingTools = () => invoke<string[]>("missing_dubbing_tools");
+/** The tools and models dubbing needs, which the user installs from inside the app. */
+export interface DubbingTools {
+  /** Names of what is not installed yet. */
+  missing: string[];
+  /** Size of what is missing, and how much of that was downloaded before. */
+  totalBytes: number;
+  doneBytes: number;
+  /** Why dubbing may not work well on this computer. */
+  shortcoming: string | null;
+}
+
+export type ToolsProgress = Pick<DubbingTools, "totalBytes" | "doneBytes">;
+
+/** Rust commands in `src-tauri/src/dubbing/tools.rs`. */
+export const dubbingTools = () => invoke<DubbingTools>("dubbing_tools");
+export const cancelDubbingTools = () => invoke<void>("cancel_dubbing_tools");
+
+/** Resolves to false when it was stopped. The next call goes on from there. */
+export function installDubbingTools(onProgress: (progress: ToolsProgress) => void) {
+  const channel = new Channel<ToolsProgress>();
+  channel.onmessage = onProgress;
+  return invoke<boolean>("install_dubbing_tools", { onProgress: channel });
+}
 export const listDubbings = () => invoke<DubbingSummary[]>("list_dubbings");
 /** Fails when the video cannot be dubbed, and says why. */
 export const lookAtVideo = (video: string) => invoke<VideoLook>("look_at_video", { video });

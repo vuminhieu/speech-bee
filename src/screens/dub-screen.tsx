@@ -4,11 +4,13 @@ import { AudioFilePicker } from "@/components/audio-file-picker";
 import { DubDone } from "@/components/dub-done";
 import { DubEditor } from "@/components/dub-editor";
 import { DubProgress } from "@/components/dub-progress";
+import { DubTools } from "@/components/dub-tools";
 import { DubSetup, VIDEO_EXTENSIONS } from "@/components/dub-setup";
 import { RenameDialog } from "@/components/rename-dialog";
 import { TaskError } from "@/components/task-error";
 import { Button } from "@/components/ui/button";
 import { useDubbing } from "@/hooks/use-dubbing";
+import { useDubbingTools } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
 import { baseName, percent } from "@/lib/format";
 
@@ -19,22 +21,27 @@ interface Props {
   usualVoice: string | null;
   /** How far the running work is, 0 to 100, or null when nothing runs. */
   onPercent: (percent: number | null) => void;
+  /** The same while the tools and models are being installed. */
+  onInstallPercent: (percent: number | null) => void;
   /** Whether the open dubbing waits for the user to approve its translation. */
   onWaiting: (waiting: boolean) => void;
   /** Another number whenever another screen may have deleted dubbings or changed how words are read. */
   changes: number;
 }
 
-export function DubScreen({ active, voices, usualVoice, onPercent, onWaiting, changes }: Props) {
+export function DubScreen({ active, voices, usualVoice, onPercent, onInstallPercent, onWaiting, changes }: Props) {
   const dubbing = useDubbing();
+  const tools = useDubbingTools();
   /** Where the editor puts its buttons, next to the title. */
   const [actions, setActions] = useState<HTMLElement | null>(null);
   const [renaming, setRenaming] = useState(false);
   /** Kept here because the form is gone while a dubbing is open. Not saved: forgetting it switched off would skip a review. */
   const [stopForReview, setStopForReview] = useState(true);
-  const { missing, current, running, finished, error } = dubbing;
+  const { current, running, finished, error } = dubbing;
   const done = running ? percent(running.progress?.share ?? 0) : null;
   useEffect(() => onPercent(done), [onPercent, done]);
+  const installed = tools.progress ? percent(tools.progress.doneBytes / tools.progress.totalBytes) : null;
+  useEffect(() => onInstallPercent(installed), [onInstallPercent, installed]);
   const waiting = running === null && current !== null && current.waitsForReview;
   useEffect(() => onWaiting(waiting), [onWaiting, waiting]);
   const { refresh } = dubbing;
@@ -45,19 +52,7 @@ export function DubScreen({ active, voices, usualVoice, onPercent, onWaiting, ch
   // Before the translation is finished there is nothing to correct yet.
   const unfinished = current !== null && (current.nextStep === "listen" || current.nextStep === "translate");
 
-  if (missing?.length) {
-    return (
-      <div className="p-7">
-        <h1 className="mb-4 text-2xl">Lồng tiếng video</h1>
-        <p className="mb-3 max-w-[65ch]">Cần cài thêm công cụ và mô hình, khoảng 14 GB. Chạy lệnh này trong thư mục dự án:</p>
-        <code className="selectable bg-muted mb-4 block w-fit rounded-lg px-3 py-2">npm run download-dubbing</code>
-        <p className="text-muted-foreground mb-4 max-w-[65ch] text-sm">Còn thiếu: {missing.join("; ")}.</p>
-        <Button variant="outline" onClick={() => void dubbing.reload()}>
-          Kiểm tra lại
-        </Button>
-      </div>
-    );
-  }
+  if (tools.needed) return <DubTools tools={tools} />;
 
   return (
     <div className="flex h-full flex-col">

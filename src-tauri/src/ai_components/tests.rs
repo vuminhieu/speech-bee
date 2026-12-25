@@ -3,6 +3,7 @@ use std::{
     io::{BufRead, BufReader, Write},
     net::TcpListener,
     sync::mpsc,
+    time::Duration,
 };
 use tauri::async_runtime::block_on;
 
@@ -36,6 +37,10 @@ impl Drop for TempRoot {
 fn pinned(content: &str) -> PinnedFile {
     let sum = hex(Sha256::new_with_prefix(content));
     PinnedFile { path: "a".into(), to: "models/a".into(), sha256: sum, size: content.len() as u64, packaged: true }
+}
+
+fn content(text: &str) -> Content {
+    Content { sha256: hex(Sha256::new_with_prefix(text)), size: text.len() as u64 }
 }
 
 /// Answers one request after another with the given raw responses and reports the `Range` headers.
@@ -75,15 +80,25 @@ fn an_interrupted_download_goes_on() {
         "HTTP/1.1 206 Partial Content\r\nContent-Length: 6\r\nConnection: close\r\n\r\n456789".into(),
     ]);
     let client = http::client().no_proxy().build().unwrap();
-    let path = block_on(download::fetch(&client, &url, &pinned("0123456789"), &root.0, |_| {})).unwrap();
+    let path = block_on(download::fetch(&client, &url, &content("0123456789"), &root.0, |_| {})).unwrap();
     assert_eq!(fs::read_to_string(path).unwrap(), "0123456789");
     assert_eq!((ranges.recv().unwrap(), ranges.recv().unwrap()), (None, Some("bytes=4-".into())));
 }
 
 #[test]
+fn a_download_cut_off_again_and_again_still_arrives() {
+    let root = TempRoot::new();
+    let cut = |i: usize| format!("HTTP/1.1 206 Partial Content\r\nContent-Length: 10\r\nConnection: close\r\n\r\n{i}");
+    let (url, _ranges) = serve((0..10).map(cut).collect());
+    let client = http::client().no_proxy().build().unwrap();
+    let path = block_on(download::fetch(&client, &url, &content("0123456789"), &root.0, |_| {})).unwrap();
+    assert_eq!(fs::read_to_string(path).unwrap(), "0123456789");
+}
+
+#[test]
 fn a_wrong_file_is_not_kept() {
     let root = TempRoot::new();
-    let file = pinned("đúng");
+    let file = content("đúng");
     let wrong = "x".repeat(file.size as usize);
     let response = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{wrong}", wrong.len());
     let (url, _ranges) = serve(vec![response; 4]);
