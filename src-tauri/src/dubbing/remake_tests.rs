@@ -35,7 +35,7 @@ impl Temp {
             project.output = Some(path);
         }
         project.save(&self.projects()).unwrap();
-        let video = Video { path: original, start: 0.0, seconds: 1.0, speech_track: 0, is_mono: false, sounds: Vec::new(), container: Container::Mp4 };
+        let video = Video { path: original, start: 0.0, seconds: 1.0, speech_track: 0, is_mono: false, sounds: Vec::new(), container: Container::Mp4, is_hdr: false };
         (project, video)
     }
 }

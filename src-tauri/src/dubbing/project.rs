@@ -327,6 +327,11 @@ impl Project {
         self.name.clone().unwrap_or_else(|| self.video.file_stem().unwrap_or_default().to_string_lossy().into_owned())
     }
 
+    /// Whether subtitles become part of the picture, which is then encoded again.
+    pub fn draws_subtitles(&self) -> bool {
+        self.adds.subtitles() && self.burn_subtitles
+    }
+
     pub fn is_finished(&self, step: Step) -> bool {
         self.finished.contains(&step)
     }

@@ -264,6 +264,48 @@ fn real_video() {
     }
 }
 
+/// Cancels the work once in each step, and goes on from there:
+/// `SPEECH_BEE_VIDEO=<Chinese video> cargo test --lib -- --ignored --nocapture every_step`
+#[test]
+#[ignore = "needs a video and the downloaded dubbing tools"]
+fn every_step_can_be_cancelled_and_goes_on() {
+    let video = PathBuf::from(std::env::var("SPEECH_BEE_VIDEO").expect("SPEECH_BEE_VIDEO is not set"));
+    let home = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let projects = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&projects).unwrap();
+    let root = DataRoot::at(&home.canonicalize().unwrap());
+    let tts = TtsEngine::new(root.clone(), projects.join("tts-engine.log"));
+    let program = std::env::current_exe().unwrap().ancestors().map(|dir| dir.join("speech-bee.exe")).find(|exe| exe.is_file()).expect("run `cargo build` first");
+    let studio = Studio::new(root, projects.clone(), &projects, program);
+    let mut project = Project::new(video, Kind::Film, "mai_anh".into());
+    project.language = Language::Chinese;
+    project.output = Some(projects.join("out.mp4"));
+    project.save(&projects).unwrap();
+    for target in Step::ALL {
+        let (job, cancelled) = (Job::default(), Cell::new(None));
+        let first = Cell::new(None);
+        let worked = studio.work(&mut project, Step::Write, &tts, &Words::default(), &job, |step, share| {
+            first.set(first.get().or(Some(step)));
+            if step == target && share > 0.0 && cancelled.get().is_none() {
+                cancelled.set(Some(Instant::now()));
+                job.cancel();
+            }
+        }, |_| {});
+        let took = cancelled.get().expect("the step was reached").elapsed();
+        println!("{target:?}: went on with {:?}, stopped {took:.1?} after cancelling, {worked:?}", first.get());
+        assert!(took.as_secs_f64() < 5.0, "{target:?} took {took:.1?} to stop");
+        // The app reads the project again after that, so only what was saved counts.
+        project = Project::open(&projects, &project.id).unwrap();
+        assert!(project.next_step().is_none_or(|next| next >= target), "{target:?}: earlier steps were lost");
+    }
+    let translated: Vec<_> = project.lines.iter().map(|line| line.vi.clone()).collect();
+    studio.work(&mut project, Step::Write, &tts, &Words::default(), &Job::default(), |_, _| {}, |_| {}).unwrap();
+    assert!(project.next_step().is_none() && project.lines.iter().map(|line| &line.vi).eq(&translated));
+    assert!((studio.probe(&projects.join("out.mp4")).unwrap().seconds - project.source.unwrap().seconds).abs() < 0.5);
+    tts.shutdown();
+    let _ = fs::remove_dir_all(&projects);
+}
+
 /// Gigabytes.
 fn free_memory() -> f64 {
     let ask = "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1MB";

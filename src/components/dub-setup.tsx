@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import type { DubbingState } from "@/hooks/use-dubbing";
 import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
-import { hasVoice, workSeconds } from "@/lib/dub-result";
+import { hasSubtitles, hasVoice, workSeconds } from "@/lib/dub-result";
 import { type DubbingLanguage, type DubbingSettings, fileUrl, LANGUAGE_NAMES, lookAtVideo, type VideoLook } from "@/lib/dubbing-api";
 import { baseName, errorMessage, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
@@ -155,6 +155,11 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, us
                 )}
                 {video.look && (
                   <div className="col-span-2 grid max-w-xl gap-3">
+                    {video.look.isHdr && hasSubtitles(settings.adds) && settings.burnSubtitles && (
+                      <p className="text-muted-foreground text-sm">
+                        Video này là HDR. Khi in phụ đề, màu được đổi về màu thường để xem đúng ở mọi nơi. Muốn giữ HDR thì chọn phụ đề là “Lớp rời”.
+                      </p>
+                    )}
                     <SegmentedChoice label="Tiếng gốc trong video" options={LANGUAGES} value={language} onChange={setLanguage} />
                     {language === "chinese" && <DubChineseTools tools={chineseTools} />}
                   </div>

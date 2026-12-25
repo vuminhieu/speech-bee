@@ -2,6 +2,12 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.4.7
+
+- Video HDR in phụ đề không còn bị bạc màu: màu được đổi về màu thường để xem đúng ở mọi nơi. Muốn giữ HDR thì chọn Lớp rời.
+- Máy không in được phụ đề vào hình thì ứng dụng báo ngay từ đầu, không phải sau khi đã dịch và đọc xong cả phim.
+- Lời nhắc trước khi tải phần lồng tiếng ghi rõ cần card NVIDIA.
+
 ## 0.4.6
 
 - VietSub và Thuyết Minh: lưu tên riêng và ghi chú thành Bộ tên, rồi dùng lại cho các tập sau của cùng một phim.

@@ -14,7 +14,7 @@ use super::{
     transcribe_chinese::transcribe_chinese,
     tools::check_models,
     translate::translate,
-    write_video::{check_copy, write_video, Parts},
+    write_video::{check_copy, check_drawing, write_video, Parts},
 };
 use crate::{
     ffmpeg::{Ffmpeg, Video},
@@ -79,6 +79,14 @@ impl Studio {
         // Nice to have, no more.
         let _ = self.ffmpeg.picture(&video, picture);
         Ok(video)
+    }
+
+    /// Fails when the finished video needs subtitles drawn into it, and this computer cannot do that.
+    pub fn check_drawing(&self, project: &Project, last: Step, job: &Job) -> Result<(), String> {
+        if last < Step::Write || project.is_finished(Step::Write) || !project.draws_subtitles() {
+            return Ok(());
+        }
+        check_drawing(&self.ffmpeg, &self.video(project)?, &std::env::temp_dir(), job)
     }
 
     /// Fails when the drives have too little space for what is left to do.
