@@ -52,3 +52,24 @@ fn srt_times_and_vietnamese_letters_are_right() {
     let cues = [Cue { start: 0.0, end: 1.0405, text: "Ừ, đúng rồi.".into() }, Cue { start: 3661.9996, end: 3725.5, text: "Hai\nhàng".into() }];
     assert_eq!(to_srt(&cues), "1\n00:00:00,000 --> 00:00:01,041\nỪ, đúng rồi.\n\n2\n01:01:02,000 --> 01:02:05,500\nHai\nhàng\n\n");
 }
+
+#[test]
+fn without_a_voice_the_full_translation_follows_the_original() {
+    // Read late and in other words once: that no longer counts.
+    let read = Line { start: 1.0, end: 3.0, ..line(2.0, 5.0, "ngắn") };
+    let cues = cues_for_original(&[read], 60.0);
+    assert_eq!(cues, [Cue { start: 1.0, end: 3.0, text: "bản đầy đủ".into() }]);
+}
+
+#[test]
+fn a_subtitle_stays_until_it_can_be_read_but_not_into_the_next_line() {
+    let said = |start: f64, end: f64, vi: &str| Line { vi: vi.into(), ..Line::new(start, end, "English".into()) };
+    // Two seconds of reading for something said in half a second.
+    let text = "a".repeat(34);
+    let ends = |lines: &[Line]| cues_for_original(lines, 4.5).iter().map(|cue| cue.end).collect::<Vec<_>>();
+    assert_eq!(ends(&[said(1.0, 1.5, &text)]), [3.0]);
+    assert_eq!(ends(&[said(1.0, 1.5, &text), said(2.0, 4.0, "b")]), [2.0, 4.0]);
+    assert_eq!(ends(&[said(3.0, 3.5, &text)]), [4.5], "the end of the video");
+    let long = cues_for_original(&[said(0.0, 1.0, LONG), said(5.0, 6.0, "b"), Line { skip: true, ..said(7.0, 8.0, "không hiện") }, said(9.0, 9.5, "")], 10.0);
+    assert!(long.len() == 4 && long[2].end == 5.0 && long.windows(2).all(|pair| pair[0].start < pair[0].end && pair[0].end <= pair[1].start), "{long:?}");
+}

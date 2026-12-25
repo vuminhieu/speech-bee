@@ -263,18 +263,20 @@ fn refuse_while_running(slot: &Option<Arc<Job>>) -> Result<(), String> {
     Ok(())
 }
 
-/// How far the whole of the steps from `first` to `last` is. Weights are the measured shares of the time.
-pub fn overall(first: Step, last: Step, now: Step, share: f64) -> f64 {
+/// How far the whole of these steps is. Weights are the measured shares of the time.
+pub fn overall(steps: &[Step], draws_subtitles: bool, now: Step, share: f64) -> f64 {
     let weight = |step: Step| match step {
         Step::Listen => 0.05,
         Step::Translate => 0.27,
         Step::Read => 0.61,
         Step::RemoveVoice => 0.03,
         Step::Mix => 0.02,
+        // The picture is encoded again.
+        Step::Write if draws_subtitles => 0.18,
         Step::Write => 0.02,
     };
-    let sum = |until: &dyn Fn(Step) -> bool| Step::ALL.into_iter().filter(|&s| s >= first && until(s)).map(weight).sum::<f64>();
-    ((sum(&|s| s < now) + weight(now) * share) / sum(&|s| s <= last)).clamp(0.0, 1.0)
+    let sum = |until: &dyn Fn(Step) -> bool| steps.iter().copied().filter(|&s| until(s)).map(weight).sum::<f64>();
+    ((sum(&|s| s < now) + weight(now) * share) / sum(&|_| true)).clamp(0.0, 1.0)
 }
 
 /// Names of tools and models that `npm run download-dubbing` has not installed yet.
@@ -394,9 +396,19 @@ mod tests {
 
     #[test]
     fn progress_runs_from_start_to_end_whatever_is_left() {
-        for (first, last) in [(Step::Listen, Step::Write), (Step::Listen, Step::Mix), (Step::Listen, Step::Translate), (Step::Translate, Step::Translate), (Step::Read, Step::Write), (Step::Write, Step::Write)] {
-            let steps: Vec<_> = Step::ALL.into_iter().filter(|&s| s >= first && s <= last).collect();
-            let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(first, last, s, share))).collect();
+        let from = |first: Step, last: Step| Step::ALL.into_iter().filter(|&s| s >= first && s <= last).collect::<Vec<_>>();
+        let all = [
+            from(Step::Listen, Step::Write),
+            from(Step::Listen, Step::Mix),
+            from(Step::Listen, Step::Translate),
+            from(Step::Translate, Step::Translate),
+            from(Step::Read, Step::Write),
+            from(Step::Write, Step::Write),
+            // Subtitles only.
+            vec![Step::Listen, Step::Translate, Step::Write],
+        ];
+        for (steps, draws) in all.iter().flat_map(|steps| [(steps, false), (steps, true)]) {
+            let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(steps, draws, s, share))).collect();
             assert!(seen[0] == 0.0 && (seen.last().unwrap() - 1.0).abs() < 1e-9 && seen.windows(2).all(|p| p[0] <= p[1] + 1e-9), "{seen:?}");
         }
     }

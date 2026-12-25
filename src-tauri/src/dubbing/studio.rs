@@ -4,7 +4,7 @@ use super::{
     exports::{mark, Export, WRITTEN_SUBTITLES},
     job::Job,
     llama_server::LlamaServer,
-    project::{Project, Source, Step},
+    project::{Adds, Project, Source, Step},
     read_lines::{ReadLines, Reader, READINGS, VOICE_TRACK},
     remove_voice::remove_voice,
     sentences::sentences,
@@ -38,6 +38,8 @@ pub const PICTURE: &str = "picture.jpg";
 const WORKING_BYTES: f64 = 900_000.0;
 /// The part of these for the last two.
 const MIXING_BYTES: f64 = 360_000.0;
+/// The sound for the recogniser. Nothing else is needed when nothing is read.
+const LISTENING_BYTES: f64 = 32_000.0;
 /// Bytes the Vietnamese sound adds to each second of the finished video.
 const ADDED_BYTES: f64 = 30_000.0;
 
@@ -78,10 +80,11 @@ impl Studio {
         let folder = self.projects.join(&project.id);
         let mut needs = Vec::new();
         if project.next_step().is_some_and(|next| next < Step::Write) {
+            let working = if project.adds.voice() { WORKING_BYTES } else { LISTENING_BYTES };
             let there: u64 = [folder.clone(), folder.join(READINGS)].iter().map(|folder| size_of_files(folder)).sum();
             // The mix is always made anew next to the old one.
-            let least = source.seconds * MIXING_BYTES;
-            needs.push((folder, ((source.seconds * WORKING_BYTES) as u64).saturating_sub(there).max(least as u64)));
+            let least = if project.adds.voice() { source.seconds * MIXING_BYTES } else { 0.0 };
+            needs.push((folder, ((source.seconds * working) as u64).saturating_sub(there).max(least as u64)));
         }
         let out = project.output.as_deref().and_then(Path::parent).or(project.video.parent());
         if let (Step::Write, Some(out)) = (last, out) {
@@ -153,6 +156,9 @@ impl Studio {
                 on_saved(project);
                 Ok(())
             };
+            if step == Step::Write && project.adds == Adds::Subtitles && subtitles::cues_for_original(&project.lines, f64::MAX).is_empty() {
+                return Err("Không có câu nào có phụ đề, nên video sẽ giống hệt bản gốc. Hãy hiện lại hoặc viết ít nhất một câu.".into());
+            }
             match step {
                 Step::Listen => self.listen(project, job, on_share)?,
                 Step::Translate => block_on(translate(project, &self.translator, job, save, on_share))?,
@@ -174,7 +180,7 @@ impl Studio {
                 Step::Write if project.output.is_none() => self
                     .check_space(project, last)
                     .and_then(|()| self.write(project, job, on_share))
-                    .map_err(|e| format!("Giọng Việt đã xong nhưng chưa lưu được video cạnh video gốc. Hãy bấm “Xuất video” để chọn nơi khác. ({e})"))?,
+                    .map_err(|e| format!("{} đã xong nhưng chưa lưu được video cạnh video gốc. Hãy bấm “Xuất video” để chọn nơi khác. ({e})", if project.adds.voice() { "Giọng Việt" } else { "Phụ đề" }))?,
                 Step::Write => self.write(project, job, on_share)?,
             }
             after_step(project, step);
@@ -217,24 +223,39 @@ impl Studio {
     fn write(&self, project: &mut Project, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
         let video = self.probe(&project.video)?;
         let folder = self.projects.join(&project.id);
+        let adds = project.adds;
         let mut dubbed = folder.join(DUBBED);
-        if !dubbed.is_file() {
+        if adds.voice() && !dubbed.is_file() {
             dubbed = self.mix(project, job, |_| {})?;
         }
+        let cues = match adds {
+            Adds::Both => subtitles::cues(&project.lines),
+            Adds::Subtitles => subtitles::cues_for_original(&project.lines, video.seconds),
+            Adds::Voice => Vec::new(),
+        };
 
         // The kind of file always fits the picture, whatever name was asked for.
-        let out = project.output.clone().unwrap_or_else(|| free_name(&dubbed_name(&video))).with_extension(video.container.extension());
+        let out = project.output.clone().unwrap_or_else(|| free_name(&finished_name(&video, adds))).with_extension(video.container.extension());
         project.output = Some(out.clone());
-        let text = subtitles::to_srt(&subtitles::cues(&project.lines));
+        let text = subtitles::to_srt(&cues);
         let new_subtitles = folder.join("subtitles.new.srt");
         fs::write(&new_subtitles, &text).map_err(|e| format!("Không ghi được {}: {e}", new_subtitles.display()))?;
-        let parts = Parts { video: &video, sound: &dubbed, subtitles: &new_subtitles, burn: project.burn_subtitles };
+        // ffmpeg does not open an empty one.
+        let subtitles = Some(&*new_subtitles).filter(|_| !cues.is_empty());
+        let parts = Parts { video: &video, sound: adds.voice().then_some(&*dubbed), subtitles, burn: project.burn_subtitles, folder: &folder };
         let written = write_video(&self.ffmpeg, &parts, &out, job, on_share);
         let _ = fs::remove_file(&new_subtitles);
         written?;
-        let subtitles = put_subtitles_beside(&folder.join(WRITTEN_SUBTITLES), &text, &out)?;
+        let known = folder.join(WRITTEN_SUBTITLES);
+        // Some players would show a file beside the video on top of what is drawn into it.
+        let subtitles = if cues.is_empty() || project.burn_subtitles {
+            remove_subtitles_beside(&known, &out);
+            None
+        } else {
+            Some(put_subtitles_beside(&known, &text, &out)?)
+        };
         // Without this the video is only never offered for deleting.
-        if let Ok(export) = Export::of(&out, Some(subtitles)) {
+        if let Ok(export) = Export::of(&out, subtitles) {
             project.remember_export(export);
         }
         Ok(())
@@ -292,9 +313,23 @@ pub fn undo_missing(folder: &Path, project: &mut Project) -> bool {
 }
 
 /// Next to the original.
-pub fn dubbed_name(video: &Video) -> PathBuf {
+pub fn finished_name(video: &Video, adds: Adds) -> PathBuf {
     let name = video.path.file_stem().unwrap_or_default().to_string_lossy();
-    video.path.with_file_name(format!("{name} (tiếng Việt).{}", video.container.extension()))
+    video.path.with_file_name(format!("{name} ({}).{}", adds.label(), video.container.extension()))
+}
+
+/// What to call the next video when the last one was called `earlier`: `film (vietsub).mp4` after `film (tiếng Việt).mp4`,
+/// so that one kind does not replace another. Names the user made up stay.
+pub fn name_for(earlier: &Path, adds: Adds) -> PathBuf {
+    let stem = earlier.file_stem().unwrap_or_default().to_string_lossy();
+    let base = [Adds::Both, Adds::Subtitles, Adds::Voice].into_iter().filter(|&other| other != adds).find_map(|other| {
+        let (base, number) = stem.strip_suffix(')')?.rsplit_once(&format!(" ({}", other.label()))?;
+        (number.is_empty() || number.strip_prefix(' ')?.parse::<u32>().is_ok()).then_some(base)
+    });
+    match base {
+        Some(base) => earlier.with_file_name(format!("{base} ({}).{}", adds.label(), earlier.extension().unwrap_or_default().to_string_lossy())),
+        None => earlier.to_owned(),
+    }
 }
 
 /// The same name, or with a number when something is there already: `film (tiếng Việt 2).mp4`.
@@ -306,13 +341,22 @@ fn free_name(wanted: &Path) -> PathBuf {
     std::iter::once(wanted.to_owned()).chain(numbered).find(|path| !path.exists()).unwrap_or_default()
 }
 
+/// Names under which players look for the subtitles of a video.
+fn subtitle_names(video: &Path) -> impl Iterator<Item = PathBuf> + '_ {
+    let names = ["srt".to_owned(), "vi.srt".into()].into_iter().chain((2..100).map(|i| format!("vi.{i}.srt")));
+    names.map(|name| video.with_extension(name))
+}
+
+/// Whether this project wrote the file, and nobody changed it since. `known` are the marks of all it ever wrote.
+fn is_ours(path: &Path, known: &str) -> bool {
+    fs::read(path).is_ok_and(|there| known.contains(&mark(&there)))
+}
+
 /// Writes the subtitles next to the video too, for players that do not show the ones inside it. `written` remembers what
 /// this project ever put anywhere. A file with other contents belongs to the user, or was corrected by them, and stays.
 fn put_subtitles_beside(written: &Path, text: &str, video: &Path) -> Result<PathBuf, String> {
     let known = fs::read_to_string(written).unwrap_or_default();
-    let is_free = |path: &PathBuf| !path.exists() || fs::read(path).is_ok_and(|there| known.contains(&mark(&there)));
-    let names = ["srt".to_owned(), "vi.srt".into()].into_iter().chain((2..100).map(|i| format!("vi.{i}.srt")));
-    let beside = names.map(|name| video.with_extension(name)).find(is_free).ok_or("Có quá nhiều tệp phụ đề cạnh video này.")?;
+    let beside = subtitle_names(video).find(|path| !path.exists() || is_ours(path, &known)).ok_or("Có quá nhiều tệp phụ đề cạnh video này.")?;
     let unwritable = |path: &Path, e: std::io::Error| format!("Không ghi được {}: {e}", path.display());
     let new = mark(text.as_bytes());
     if !known.contains(&new) {
@@ -320,6 +364,14 @@ fn put_subtitles_beside(written: &Path, text: &str, video: &Path) -> Result<Path
     }
     fs::write(&beside, text).map_err(|e| unwritable(&beside, e))?;
     Ok(beside)
+}
+
+/// The video that was there under this name had subtitles of its own, and players would show them with the new one.
+fn remove_subtitles_beside(written: &Path, video: &Path) {
+    let known = fs::read_to_string(written).unwrap_or_default();
+    for path in subtitle_names(video).filter(|path| is_ours(path, &known)) {
+        let _ = fs::remove_file(path);
+    }
 }
 
 /// Fails when a drive has less space than all folders on it need together.

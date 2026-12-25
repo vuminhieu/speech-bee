@@ -1,10 +1,12 @@
-//! Vietnamese subtitles, timed by the Vietnamese voice.
+//! Vietnamese subtitles, timed by the Vietnamese voice, or by the original one when nothing is read.
 
 use super::project::Line;
 
 /// Characters shown at once: two rows.
 const LONGEST: usize = 84;
 const ROW: usize = LONGEST / 2;
+/// What can be read along without hurry. Keep in step with `READ_ALONG` in `src/lib/dub-lines.ts`.
+const CHARS_PER_SECOND: f64 = 17.0;
 
 #[derive(Debug, PartialEq)]
 pub struct Cue {
@@ -13,22 +15,34 @@ pub struct Cue {
     pub text: String,
 }
 
-/// A long line is shown in several parts of similar length, each for its share of the time.
+/// For a video with the Vietnamese voice: what is read, while it is read.
 pub fn cues(lines: &[Line]) -> Vec<Cue> {
+    lines.iter().filter_map(|line| Some((line.placed?, line.spoken.as_ref()?))).flat_map(|(placed, text)| split(placed.at, placed.until, text)).collect()
+}
+
+/// For a video that keeps its sound: the full translation, while the original is said. It stays for as long as reading
+/// it takes, but never into the next line or beyond the video.
+pub fn cues_for_original(lines: &[Line], video_seconds: f64) -> Vec<Cue> {
     let mut cues = Vec::new();
-    for line in lines {
-        let (Some(placed), Some(text)) = (line.placed, &line.spoken) else { continue };
-        let parts = split_evenly(text, LONGEST);
-        let length = |part: &String| part.chars().count() as f64;
-        let total: f64 = parts.iter().map(length).sum();
-        let mut start = placed.at;
-        for part in parts {
-            let end = start + (placed.until - placed.at) * length(&part) / total;
-            cues.push(Cue { start, end, text: split_evenly(&part, ROW).join("\n") });
-            start = end;
-        }
+    for (i, line) in lines.iter().enumerate().filter(|(_, line)| !line.skip && !line.vi.trim().is_empty()) {
+        let read = line.start + line.vi.chars().count() as f64 / CHARS_PER_SECOND;
+        let next = lines.get(i + 1).map_or(video_seconds, |next| next.start);
+        cues.extend(split(line.start, line.end.max(read).min(next).max(line.start), &line.vi));
     }
     cues
+}
+
+/// A long line is shown in several parts of similar length, each for its share of the time.
+fn split(at: f64, until: f64, text: &str) -> Vec<Cue> {
+    let parts = split_evenly(text, LONGEST);
+    let length = |part: &String| part.chars().count() as f64;
+    let total: f64 = parts.iter().map(length).sum();
+    let mut start = at;
+    let cue = |part: String| {
+        let end = start + (until - at) * length(&part) / total;
+        Cue { start: std::mem::replace(&mut start, end), end, text: split_evenly(&part, ROW).join("\n") }
+    };
+    parts.into_iter().map(cue).collect()
 }
 
 pub fn to_srt(cues: &[Cue]) -> String {

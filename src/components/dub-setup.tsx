@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { DubbingState } from "@/hooks/use-dubbing";
 import type { Voices } from "@/hooks/use-voices";
+import { hasVoice, workSeconds } from "@/lib/dub-result";
 import { type DubbingSettings, fileUrl, lookAtVideo, type VideoLook } from "@/lib/dubbing-api";
 import { baseName, errorMessage, fileSize } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
@@ -16,10 +17,6 @@ export const VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "mkv", "webm"];
 
 /** The voice made for the channel; others can be chosen. */
 const USUAL_VOICE = "giong_kenh_cu";
-/** The part of it until the translation is there, from `overall` in `src-tauri/src/dubbing/library.rs`. */
-const UNTIL_REVIEW = 0.32;
-/** Working time for each second of video, measured with a film of 113 minutes. */
-const WORK_PER_SECOND = 0.56;
 
 interface Props {
   active: boolean;
@@ -38,11 +35,11 @@ interface Chosen {
 
 export function DubSetup({ active, dubbing, voices, stopForReview, onStopForReview }: Props) {
   const [video, setVideo] = useState<Chosen | null>(null);
-  const [chosen, setChosen] = useState<DubbingSettings>({ kind: "film", notes: "", names: [], voice: USUAL_VOICE, originalVoice: "clear" });
+  const [chosen, setChosen] = useState<DubbingSettings>({ kind: "film", notes: "", names: [], voice: USUAL_VOICE, originalVoice: "clear", adds: "both", burnSubtitles: false });
   const [creating, setCreating] = useState(false);
   const newest = useRef("");
-  const hasVoice = voices.voices.some((voice) => voice.id === chosen.voice);
-  const settings = hasVoice ? chosen : { ...chosen, voice: voices.selected?.id ?? "" };
+  const isThere = voices.voices.some((voice) => voice.id === chosen.voice);
+  const settings = isThere ? chosen : { ...chosen, voice: voices.selected?.id ?? "" };
 
   const pick = async (path: string) => {
     newest.current = path;
@@ -62,7 +59,8 @@ export function DubSetup({ active, dubbing, voices, stopForReview, onStopForRevi
     setCreating(false);
   };
 
-  const wholeWork = (video?.look?.seconds ?? 0) * WORK_PER_SECOND;
+  const readAloud = hasVoice(settings.adds);
+  const work = workSeconds(video?.look?.seconds ?? 0, settings.adds, settings.burnSubtitles);
 
   const picker = { active, disabled: creating, icon: FilmSlateIcon, extensions: VIDEO_EXTENSIONS, fileKind: "Video", onPick: (path: string) => void pick(path) };
 
@@ -113,7 +111,7 @@ export function DubSetup({ active, dubbing, voices, stopForReview, onStopForRevi
         />
       </div>
 
-      <section aria-label="Cách lồng tiếng" className="flex min-h-0 flex-col border-l">
+      <section aria-label="Tùy chọn cho video" className="flex min-h-0 flex-col border-l">
         <div className="min-h-0 flex-1 overflow-y-auto px-5 pt-1 pb-5">
           <DubSettings settings={settings} voices={voices.voices} onChange={(part) => setChosen((previous) => ({ ...previous, ...part }))} />
         </div>
@@ -122,23 +120,23 @@ export function DubSetup({ active, dubbing, voices, stopForReview, onStopForRevi
             <Checkbox className="mt-1" checked={stopForReview} disabled={creating} onCheckedChange={(checked) => onStopForReview(checked === true)} />
             <span>
               <span className="font-medium">Dừng để duyệt bản dịch</span>
-              <span className="text-muted-foreground block text-sm">Xem và sửa lời trước khi đọc giọng Việt.</span>
+              <span className="text-muted-foreground block text-sm">{readAloud ? "Xem và sửa lời trước khi đọc giọng Việt." : "Xem và sửa phụ đề trước khi ghi video."}</span>
             </span>
           </label>
           <p id="dub-start-hint" className="text-muted-foreground mb-2.5 text-sm">
             {!video?.look
               ? "Chọn video trước đã."
               : stopForReview
-                ? `Có bản dịch để duyệt sau ${roughDuration(wholeWork * UNTIL_REVIEW)}. Duyệt xong mất thêm ${roughDuration(wholeWork * (1 - UNTIL_REVIEW))}.`
-                : `Mất ${roughDuration(wholeWork)}. Video mới nằm cạnh video gốc.`}
+                ? `Có bản dịch để duyệt sau ${roughDuration(work.untilReview)}. Duyệt xong mất thêm ${roughDuration(work.all - work.untilReview)}.`
+                : `Mất ${roughDuration(work.all)}. Video mới nằm cạnh video gốc.`}
           </p>
           <Button
             className="h-11 w-full text-base"
             aria-describedby="dub-start-hint"
-            disabled={!video?.look || !settings.voice || creating}
+            disabled={!video?.look || (readAloud && !settings.voice) || creating}
             onClick={() => void start()}
           >
-            {creating ? <SpinnerIcon className="size-5 animate-spin" /> : <FilmSlateIcon weight="fill" className="size-5" />} Bắt đầu lồng tiếng
+            {creating ? <SpinnerIcon className="size-5 animate-spin" /> : <FilmSlateIcon weight="fill" className="size-5" />} {readAloud ? "Bắt đầu lồng tiếng" : "Bắt đầu làm vietsub"}
           </Button>
         </div>
       </section>

@@ -5,6 +5,7 @@ import { SPRING_GENTLE, StudioProgress } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import type { RunningDubbing } from "@/hooks/use-dubbing";
 import { type DubbingStep, fileUrl } from "@/lib/dubbing-api";
+import { stepsFor } from "@/lib/dub-result";
 import { percent } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
 
@@ -26,8 +27,8 @@ interface Props {
 }
 
 export function DubProgress({ running, picture, onCancel }: Props) {
-  const { progress, secondsLeft, cancelling, writing, stopsForReview } = running;
-  const steps = stopsForReview ? STEPS_TO_REVIEW : STEPS.filter((step) => step.id !== "write" || writing);
+  const { progress, secondsLeft, cancelling, writing, stopsForReview, adds } = running;
+  const steps = stopsForReview ? STEPS_TO_REVIEW : STEPS.filter((step) => stepsFor(adds).some((id) => id === step.id) && (step.id !== "write" || writing));
   const now = steps.findIndex((step) => step.id === progress?.step);
   const doing = cancelling ? "Đang dừng…" : now < 0 ? "Đang chuẩn bị…" : `Bước ${now + 1}/${steps.length}: ${steps[now].name}`;
   return (

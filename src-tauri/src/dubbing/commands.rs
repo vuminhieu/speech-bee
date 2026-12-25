@@ -5,9 +5,9 @@ use super::{
     exports::{to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
     library::{missing_components, overall, Library, Summary},
-    project::{Line, Project, Step},
+    project::{Adds, Line, Project, Step},
     read_lines::reads_other_words,
-    studio::{dubbed_name, undo_missing, Studio, DUBBED, PICTURE},
+    studio::{finished_name, name_for, undo_missing, Studio, DUBBED, PICTURE},
     write_video::is_same_file,
 };
 use crate::{
@@ -251,7 +251,7 @@ pub async fn trim_dubbing(app: AppHandle, id: String) -> Result<u64, String> {
     blocking(move || app.state::<Library>().trim(&id)).await
 }
 
-/// Makes the Vietnamese sound, and with `write` also the video, next to the original under a name that is still free.
+/// Makes the Vietnamese sound if there is to be one, and with `write` also the video, next to the original under a name that is still free.
 /// Before the translation is approved it only goes up to that. Returns `None` when cancelled.
 #[tauri::command]
 pub async fn run_dubbing(
@@ -270,8 +270,7 @@ pub async fn run_dubbing(
         let last = if write { Step::Write } else { Step::Mix };
         work(&app, &id, last, &job, &on_progress, |project| {
             if write && project.approved && !project.is_finished(Step::Write) {
-                // An earlier export stays as it is.
-                project.output = None;
+                project.leave_written_output();
             }
         })
     })
@@ -285,6 +284,7 @@ pub async fn export_dubbing(
     activity: State<'_, Activity>,
     library: State<'_, Library>,
     id: String,
+    adds: Adds,
     burn_subtitles: bool,
     on_progress: Channel<DubbingProgress>,
 ) -> Result<Option<Dubbing>, String> {
@@ -295,7 +295,7 @@ pub async fn export_dubbing(
         let project = Project::open(&app.state::<Library>().projects, &id)?;
         project.check_approved()?;
         let video = app.state::<Studio>().probe(&project.video)?;
-        let earlier = project.output.clone().unwrap_or_else(|| dubbed_name(&video));
+        let earlier = project.output.as_deref().map_or_else(|| finished_name(&video, adds), |earlier| name_for(earlier, adds));
         let extension = video.container.extension();
         let mut dialog = app.dialog().file().add_filter("Video", &[extension]);
         if let Some(window) = app.get_webview_window("main") {
@@ -316,7 +316,7 @@ pub async fn export_dubbing(
         }
         work(&app, &id, Step::Write, &job, &on_progress, |project| {
             project.output = Some(output);
-            project.burn_subtitles = burn_subtitles;
+            project.change_result(adds, burn_subtitles);
             project.undo(&[Step::Write]);
         })
     })
@@ -339,14 +339,15 @@ fn work(
         // Nothing may be left to do, and then nothing else saves it.
         project.save(&app.state::<Library>().projects)?;
     }
-    let first = project.next_step().unwrap_or(last);
+    let steps = project.steps_until(last);
+    let draws_subtitles = project.adds.subtitles() && project.burn_subtitles;
     // More often than the screen can show would only slow it down.
     let sent = Cell::new(None);
     let latest = RefCell::new(Vec::new());
     let old: Vec<_> = project.lines.iter().map(|line| !line.needs_translation()).collect();
     let taskbar = Taskbar(app);
     let report = |step, step_share: f64| {
-        let share = overall(first, last, step, step_share);
+        let share = overall(&steps, draws_subtitles, step, step_share);
         let now = (step, (share * 200.0) as u32, (step_share * 100.0) as u32);
         if sent.replace(Some(now)) != Some(now) {
             let latest = if step == Step::Translate { latest.borrow().clone() } else { Vec::new() };

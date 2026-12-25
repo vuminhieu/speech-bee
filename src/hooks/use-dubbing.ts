@@ -23,6 +23,7 @@ import {
   renameDubbing,
   runDubbing,
   trimDubbing,
+  type VideoAdds,
 } from "@/lib/dubbing-api";
 import { keptText, trashedText } from "@/lib/deleted-text";
 import { errorMessage, fileSize } from "@/lib/format";
@@ -37,6 +38,8 @@ export interface RunningDubbing {
   writing: boolean;
   /** Ends with a translation the user has to approve. */
   stopsForReview: boolean;
+  /** Without a voice there are fewer steps. */
+  adds: VideoAdds;
 }
 
 /** What the running work is for. */
@@ -108,12 +111,12 @@ export function useDubbing() {
     return next;
   }, [show]);
 
-  const work = async (start: (onProgress: (progress: DubbingProgress) => void) => Promise<Dubbing | null>, id: string, purpose: Purpose) => {
+  const work = async (start: (onProgress: (progress: DubbingProgress) => void) => Promise<Dubbing | null>, id: string, purpose: Purpose, adds = newest.current?.adds ?? "both") => {
     if (busy.current) return null;
     busy.current = true;
     stopped.current = false;
     stopPlayback();
-    setRunning({ progress: null, secondsLeft: null, cancelling: false, ...purpose });
+    setRunning({ progress: null, secondsLeft: null, cancelling: false, adds, ...purpose });
     setError(null);
     try {
       // A change that could not be saved would be missing from the result.
@@ -248,7 +251,7 @@ export function useDubbing() {
         return stopped.current ? null : runDubbing(id, false, onProgress);
       }, id, TRANSLATION),
     moveVideo: (id: string, video: string) => update(() => moveDubbingVideo(id, video)),
-    exportVideo: (id: string, burnSubtitles: boolean) => work((onProgress) => exportDubbing(id, burnSubtitles, onProgress), id, VIDEO),
+    exportVideo: (id: string, adds: VideoAdds, burnSubtitles: boolean) => work((onProgress) => exportDubbing(id, adds, burnSubtitles, onProgress), id, VIDEO, adds),
     cancel: () => {
       stopped.current = true;
       setRunning((previous) => previous && { ...previous, cancelling: true });

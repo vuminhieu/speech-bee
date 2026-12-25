@@ -44,6 +44,7 @@ src/                    Giao diện React
 ├── hooks/              Danh sách giọng, đọc và hủy, bản nháp, kéo thả tệp, nghe thử, cài đặt
 ├── lib/playback.ts     Mỗi lúc chỉ phát một âm thanh
 ├── lib/dub-state.ts    Chữ và nút theo trạng thái bản lồng tiếng; có test
+├── lib/dub-result.ts   Ba loại video, bước cần làm và thời gian dự kiến; có test
 ├── lib/storage-items.ts  Lọc, sắp, chọn trên màn Dung lượng; có test
 ├── lib/settings.ts     Lựa chọn lúc mở app, chuyển lựa chọn của bản cũ; có test
 ├── lib/word-list.ts    Tìm trong bảng cách đọc; có test
@@ -105,10 +106,13 @@ src-tauri/src/          Phần Rust
 - **Cài đặt** được đưa vào trang bằng `initialization_script` trước khi vẽ, để không nháy sai nền.
 - **Giọng nhân bản** lưu ở `engines/vieneu/voices/`. Engine không có lệnh đổi tên, nên app sửa trường `name` trong tệp JSON và chép nguyên văn phần còn lại; engine đọc lại tệp mỗi lần liệt kê.
 - **Lồng tiếng** chạy sáu bước: chép lời, dịch, đọc, tách lời, trộn tiếng, ghi video. Tiếng đã trộn (`dubbed.wav`) là tiếng nghe thử trong app và cũng là tiếng được ghi vào video. Bước đã xong được ghi trong `project.json`, nên tắt app rồi vẫn làm tiếp.
-  - `run_dubbing` với `write: true` (lần đầu và "Làm tiếp") chạy tới khi có tệp cạnh video gốc, chọn tên còn trống. Sau khi sửa lời, "Cập nhật giọng" dùng `write: false` nên chỉ làm tiếng; người dùng tự xuất lại.
+  - **Loại video** là `adds` trong `project.json`: `both`, `subtitles`, `voice`; thiếu trường này là `both`. `Project::needs` cho biết bước nào cần. Bước không cần vẫn giữ dấu đã xong, nên đổi qua lại không phải đọc lại; đổi loại chỉ bỏ bước ghi video.
+  - Vietsub dùng `cues_for_original`: bản dịch đầy đủ `vi`, theo giờ lời gốc. Hai loại kia dùng `spoken` và `placed`. `linesFor` trong `dub-lines.ts` tính y như vậy cho phần xem trước; sửa một bên thì sửa cả bên kia.
+  - MP4 và MOV không tắt được phụ đề: không luồng nào là mặc định thì ffmpeg tự bật luồng đầu. Vì vậy khi không được hiện phụ đề, `write_video` bỏ hẳn các luồng đó, chỉ MKV giữ lại.
+  - `run_dubbing` với `write: true` (lần đầu và "Làm tiếp") chạy tới khi có tệp cạnh video gốc, chọn tên còn trống; nơi người dùng đã chọn mà chưa ghi được thì vẫn giữ. Sau khi sửa lời, "Cập nhật giọng" dùng `write: false` nên chỉ làm tiếng; người dùng tự xuất lại.
   - **Duyệt bản dịch:** `approved` trong `project.json` là `false` thì `last_allowed` không cho việc nào qua bước dịch, dù màn hình yêu cầu gì. Thiếu trường này nghĩa là đã duyệt, nên bản cũ không bị hỏi. Đừng thêm "Duyệt" thành một `Step`: bản đã xong sẽ thành chưa xong.
   - Sửa câu Anh khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
-  - Hình chỉ được chép (`-c:v copy`). Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
+  - Hình chỉ được chép (`-c:v copy`), trừ khi in phụ đề vào hình. Vietsub chép cả tiếng gốc. Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
   - Câu không vừa giờ được đọc sớm tối đa 0,3 giây khi trước nó không có ai nói, viết gọn lại (trừ câu từ 5 chữ trở xuống), tăng tốc tối đa 1,35 lần, rồi lấn sang khoảng lặng. Không bao giờ làm chậm hình.
   - Bản đọc được giữ theo nội dung câu nên sửa một câu chỉ đọc lại câu đó. Đổi thông số giọng trong `read_steadily` thì tăng `READING_VERSION`.
   - Tách lời chạy bằng chính tệp `.exe` của app với tham số `remove-voice`. Nó cần ONNX Runtime DirectML 1.24.4, mà bản này làm đổi dấu câu của VietNote, và một tiến trình chỉ nạp được một bản.

@@ -41,6 +41,37 @@ impl OriginalVoice {
     }
 }
 
+/// What the video gets.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Adds {
+    /// What every dubbing got before there was a choice.
+    #[default]
+    Both,
+    /// Keeps the original sound, so nothing is read.
+    Subtitles,
+    Voice,
+}
+
+impl Adds {
+    pub fn voice(self) -> bool {
+        self != Self::Subtitles
+    }
+
+    pub fn subtitles(self) -> bool {
+        self != Self::Voice
+    }
+
+    /// In the names of finished videos.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Both => "tiếng Việt",
+            Self::Subtitles => "vietsub",
+            Self::Voice => "lồng tiếng",
+        }
+    }
+}
+
 /// In the order they are done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -136,7 +167,9 @@ pub struct Project {
     /// Where the dubbed video goes; `None` puts it next to the original.
     #[serde(default)]
     pub output: Option<PathBuf>,
-    /// Draws the subtitles into the picture, which then has to be encoded again.
+    #[serde(default)]
+    pub adds: Adds,
+    /// Draws the subtitles into the picture, which then has to be encoded again. Without subtitles it means nothing.
     #[serde(default)]
     pub burn_subtitles: bool,
     /// The videos that were really written, unlike `output`.
@@ -185,6 +218,7 @@ impl Project {
             voice,
             original_voice: OriginalVoice::Clear,
             output: None,
+            adds: Adds::Both,
             burn_subtitles: false,
             exports: Vec::new(),
             trimmed: false,
@@ -263,14 +297,31 @@ impl Project {
         self.finished.contains(&step)
     }
 
+    /// The next video gets a name of its own, and an earlier one stays. A place the user chose is kept when the work was
+    /// stopped before anything was written there.
+    pub fn leave_written_output(&mut self) {
+        self.output = self.output.take().filter(|path| !path.exists() && self.exports.iter().all(|export| export.path != *path));
+    }
+
     /// Call it only when the video was written to its end.
     pub fn remember_export(&mut self, export: Export) {
         self.exports.retain(|known| known.path != export.path && !is_same_file(&known.path, &export.path));
         self.exports.push(export);
     }
 
+    /// Steps that are not needed keep whether they were finished, for when the user wants the voice after all.
+    pub fn needs(&self, step: Step) -> bool {
+        self.adds.voice() || !matches!(step, Step::Read | Step::RemoveVoice | Step::Mix)
+    }
+
     pub fn next_step(&self) -> Option<Step> {
-        Step::ALL.into_iter().find(|step| !self.finished.contains(step))
+        Step::ALL.into_iter().find(|&step| self.needs(step) && !self.finished.contains(&step))
+    }
+
+    /// Everything from the next step up to `last`.
+    pub fn steps_until(&self, last: Step) -> Vec<Step> {
+        let first = self.next_step().unwrap_or(last);
+        Step::ALL.into_iter().filter(|&step| self.needs(step) && first <= step && step <= last).collect()
     }
 
     /// The translation is finished, and the user has to look at it before it is read.

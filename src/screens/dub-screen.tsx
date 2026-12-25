@@ -89,7 +89,7 @@ export function DubScreen({ active, voices, onPercent, onWaiting, changes }: Pro
         </div>
       )}
       {running && <DubProgress running={running} picture={current?.picture ?? null} onCancel={dubbing.cancel} />}
-      {!running && finished && current && <DubDone project={current} onEdit={dubbing.edit} onExport={(burn) => void dubbing.exportVideo(current.id, burn)} />}
+      {!running && finished && current && <DubDone project={current} voices={voices.voices} onEdit={dubbing.edit} onExport={(adds, burn) => void dubbing.exportVideo(current.id, adds, burn)} />}
       {resting && current && !current.videoFound && (
         <div className="grid gap-2 px-7 pb-4">
           <p className="selectable text-destructive">Không tìm thấy video gốc tại {current.video}. Hãy chỉ lại nơi đang để nó.</p>

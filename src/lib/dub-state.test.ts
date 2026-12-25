@@ -22,15 +22,15 @@ test("other states are named by what is left", () => {
 
 test("after trimming no button writes another video", () => {
   for (const nextStep of [null, "read", "removeVoice", "mix", "write"] as const) {
-    assert.equal(soundNotice({ outdatedWords: false, waitsForReview: false, trimmed: true, nextStep, sound: null })?.action, "makeSound");
+    assert.equal(soundNotice({ adds: "both", outdatedWords: false, waitsForReview: false, trimmed: true, nextStep, sound: null })?.action, "makeSound");
   }
 });
 
 test("without trimming the notice is as before", () => {
-  assert.equal(soundNotice({ outdatedWords: false, waitsForReview: false, trimmed: false, nextStep: null, sound }), null);
-  assert.equal(soundNotice({ outdatedWords: false, waitsForReview: false, trimmed: false, nextStep: "write", sound }), null);
-  assert.equal(soundNotice({ outdatedWords: false, waitsForReview: false, trimmed: false, nextStep: "read", sound })?.button, "Cập nhật giọng");
-  assert.equal(soundNotice({ outdatedWords: false, waitsForReview: false, trimmed: false, nextStep: "read", sound: null })?.action, "run");
+  assert.equal(soundNotice({ adds: "both", outdatedWords: false, waitsForReview: false, trimmed: false, nextStep: null, sound }), null);
+  assert.equal(soundNotice({ adds: "both", outdatedWords: false, waitsForReview: false, trimmed: false, nextStep: "write", sound }), null);
+  assert.equal(soundNotice({ adds: "both", outdatedWords: false, waitsForReview: false, trimmed: false, nextStep: "read", sound })?.button, "Cập nhật giọng");
+  assert.equal(soundNotice({ adds: "both", outdatedWords: false, waitsForReview: false, trimmed: false, nextStep: "read", sound: null })?.action, "run");
 });
 
 test("a translation that waits is named, and only the approval goes on from there", () => {
@@ -38,13 +38,19 @@ test("a translation that waits is named, and only the approval goes on from ther
   assert.equal(stateOf({ ...item, waitsForReview: true, trimmed: true }), "Chờ duyệt bản dịch");
   assert.equal(stateOf({ ...item, waitsForReview: true, problem: "hỏng" }), "hỏng");
   for (const trimmed of [true, false]) {
-    for (const old of [sound, null]) assert.equal(soundNotice({ outdatedWords: false, waitsForReview: true, trimmed, nextStep: "read", sound: old }), null);
+    for (const old of [sound, null]) assert.equal(soundNotice({ adds: "both", outdatedWords: false, waitsForReview: true, trimmed, nextStep: "read", sound: old }), null);
   }
 });
 
 test("changed words are pointed out, also in a finished video", () => {
-  const project = { waitsForReview: false, trimmed: false, sound, outdatedWords: true };
+  const project = { adds: "both", waitsForReview: false, trimmed: false, sound, outdatedWords: true } as const;
   for (const nextStep of [null, "mix", "write"] as const) assert.equal(soundNotice({ ...project, nextStep })?.action, "readAgain");
   assert.equal(soundNotice({ ...project, nextStep: null, trimmed: true })?.action, "readAgain");
   assert.equal(soundNotice({ ...project, nextStep: "read", waitsForReview: true }), null);
+});
+
+test("a video that keeps its sound has no notice about a voice", () => {
+  for (const nextStep of [null, "write"] as const) {
+    for (const trimmed of [true, false]) assert.equal(soundNotice({ adds: "subtitles", outdatedWords: true, waitsForReview: false, trimmed, nextStep, sound }), null);
+  }
 });
