@@ -2,6 +2,11 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.3.1
+
+- Lồng tiếng video dùng được ở bản cài: mở màn Lồng tiếng video, bấm Tải và cài một lần. Cần tải khoảng 14 GB, tạm dừng và tải tiếp được.
+- Nên có card NVIDIA 12 GB và 32 GB RAM. Máy yếu hơn sẽ được báo trước khi tải.
+
 ## 0.3.0
 
 - Màn Quản lý giọng: xem giọng bạn tạo và 33 giọng có sẵn ở một nơi, tìm, lọc, nghe thử, yêu thích, đổi tên, ẩn giọng có sẵn.
