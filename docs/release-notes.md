@@ -2,6 +2,13 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.4.4
+
+- VietSub và Thuyết Minh: câu sửa được nằm trong ô chữ có hình bút chì, dễ nhận ra hơn.
+- Enter lưu và sang câu sau, Esc bỏ chữ vừa gõ, Shift+Enter xuống dòng.
+- Lưu xong có dấu tích. Câu bạn đã sửa có bút chì màu vàng.
+- Nút nghe thử và giữ tiếng gốc luôn hiện, dưới mốc giờ của từng câu.
+
 ## 0.4.3
 
 - Sửa lời sau khi đã có video thì hiện nút Tạo lại video: AI chỉ đọc lại những câu bạn đã sửa, rồi ghi video mới.
