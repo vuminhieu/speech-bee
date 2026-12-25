@@ -1,6 +1,6 @@
 use super::{
     readings::NewReading,
-    settings::{Settings, TextSize, Theme},
+    settings::{Motion, Settings, TextSize, Theme},
     *,
 };
 use crate::{
@@ -517,11 +517,12 @@ fn settings_are_kept_one_by_one() {
     temp.open().save_settings(Settings { dubbing_voice: Some("mai_anh".into()), ..Settings::default() }).unwrap();
     temp.open().save_settings(Settings { text_size: Some(TextSize::Large), ..Settings::default() }).unwrap();
     let store = temp.open();
-    let kept = Settings { theme: Some(Theme::System), auto_update_check: Some(false), dubbing_voice: Some("mai_anh".into()), text_size: Some(TextSize::Large) };
+    temp.open().save_settings(Settings { motion: Some(Motion::Full), ..Settings::default() }).unwrap();
+    let kept = Settings { theme: Some(Theme::System), auto_update_check: Some(false), dubbing_voice: Some("mai_anh".into()), text_size: Some(TextSize::Large), motion: Some(Motion::Full) };
     assert_eq!(store.settings(), kept);
-    assert_eq!(serde_json::to_string(&store.settings()).unwrap(), r#"{"theme":"system","autoUpdateCheck":false,"dubbingVoice":"mai_anh","textSize":"large"}"#);
-    store.with(|db| Ok(db.execute("UPDATE settings SET value = '\"purple\"' WHERE key IN ('theme', 'textSize')", [])?)).unwrap();
-    assert_eq!(store.settings(), Settings { theme: None, text_size: None, ..kept });
+    assert_eq!(serde_json::to_string(&store.settings()).unwrap(), r#"{"theme":"system","autoUpdateCheck":false,"dubbingVoice":"mai_anh","textSize":"large","motion":"full"}"#);
+    store.with(|db| Ok(db.execute("UPDATE settings SET value = '\"purple\"' WHERE key IN ('theme', 'textSize', 'motion')", [])?)).unwrap();
+    assert_eq!(store.settings(), Settings { theme: None, text_size: None, motion: None, ..kept });
 }
 
 /// One voice of the user, then two of the engine.

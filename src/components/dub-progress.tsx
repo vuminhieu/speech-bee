@@ -33,7 +33,7 @@ export function DubProgress({ running, picture, onCancel }: Props) {
   const now = steps.findIndex((step) => step.id === progress?.step);
   const doing = cancelling ? "Đang dừng…" : now < 0 ? "Đang chuẩn bị…" : `Bước ${now + 1}/${steps.length}: ${nameOf(steps[now])}`;
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)] gap-9 overflow-y-auto px-7 pt-1 pb-7">
+    <div className="animate-scene-enter grid min-h-0 flex-1 grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)] gap-9 overflow-y-auto px-7 pt-1 pb-7">
       <div>
         <div className="relative mb-5 grid aspect-video max-h-[55vh] w-full place-items-center overflow-hidden rounded-xl bg-black text-white/60">
           {picture ? <img src={fileUrl(picture)} alt="" className="absolute inset-0 size-full object-contain" /> : <FilmSlateIcon className="size-12" />}

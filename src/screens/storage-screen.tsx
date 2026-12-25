@@ -203,7 +203,7 @@ function consequences(items: StorageItem[]): string {
   return [
     "Không lấy lại được.",
     has("transcript") && "Tệp gốc của bản chép lời vẫn còn.",
-    has("dubbing") && "Video gốc và video đã xuất vẫn còn. Muốn xóa cả video đã xuất, hãy xóa trong tab Lồng tiếng.",
+    has("dubbing") && "Video gốc và video đã xuất vẫn còn. Muốn xóa cả video đã xuất, hãy xóa trong màn VietSub và Thuyết Minh.",
   ]
     .filter(Boolean)
     .join(" ");

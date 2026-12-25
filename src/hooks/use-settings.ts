@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/format";
-import { ROOT_PIXELS, type Settings, startSettings, type TextSize, type ThemeChoice } from "@/lib/settings";
+import { type MotionChoice, ROOT_PIXELS, type Settings, startSettings, type TextSize, type ThemeChoice } from "@/lib/settings";
 import { saveSettings } from "@/lib/settings-api";
 
 const OLD_KEYS = ["theme", "autoUpdateCheck"] as const;
@@ -9,21 +9,30 @@ const OLD_KEYS = ["theme", "autoUpdateCheck"] as const;
 const start = startSettings(window.__SPEECH_BEE_SETTINGS__, { theme: localStorage.getItem("theme"), autoUpdateCheck: localStorage.getItem("autoUpdateCheck") });
 const systemDark = matchMedia("(prefers-color-scheme: dark)");
 
+const systemCalm = matchMedia("(prefers-reduced-motion: reduce)");
+
 const isDark = (choice: ThemeChoice) => (choice === "system" ? systemDark.matches : choice === "dark");
 const showTheme = (dark: boolean) => document.documentElement.classList.toggle("dark", dark);
+
+const isCalm = (choice: MotionChoice) => (choice === "system" ? systemCalm.matches : choice === "reduced");
+/** `theme.css` takes the movement out of everything below. */
+const showCalm = (calm: boolean) => document.documentElement.classList.toggle("calm", calm);
 
 const showTextSize = (size: TextSize) => void (document.documentElement.style.fontSize = `${ROOT_PIXELS[size]}px`);
 
 // Before anything is drawn.
 showTheme(isDark(start.theme));
 showTextSize(start.textSize);
+showCalm(isCalm(start.motion));
 
-function followSystem(changed: () => void) {
-  systemDark.addEventListener("change", changed);
-  return () => systemDark.removeEventListener("change", changed);
-}
+const follow = (query: MediaQueryList) => (changed: () => void) => {
+  query.addEventListener("change", changed);
+  return () => query.removeEventListener("change", changed);
+};
+const followTheme = follow(systemDark);
+const followCalm = follow(systemCalm);
 
-const NOTHING: Settings = { theme: null, autoUpdateCheck: null, dubbingVoice: null, textSize: null };
+const NOTHING: Settings = { theme: null, autoUpdateCheck: null, dubbingVoice: null, textSize: null, motion: null };
 
 /** They take effect at once, and are kept for the next start. */
 export function useSettings() {
@@ -31,9 +40,12 @@ export function useSettings() {
   const [autoUpdateCheck, setAutoUpdateCheck] = useState(start.autoUpdateCheck);
   const [dubbingVoice, setDubbingVoice] = useState(start.dubbingVoice);
   const [textSize, setTextSize] = useState(start.textSize);
-  const dark = useSyncExternalStore(followSystem, () => isDark(theme));
+  const [motion, setMotion] = useState(start.motion);
+  const dark = useSyncExternalStore(followTheme, () => isDark(theme));
+  const calm = useSyncExternalStore(followCalm, () => isCalm(motion));
 
   useEffect(() => void showTheme(dark), [dark]);
+  useEffect(() => void showCalm(calm), [calm]);
 
   useEffect(() => {
     if (!start.toMove) return;
@@ -71,6 +83,13 @@ export function useSettings() {
       setTextSize(next);
       showTextSize(next);
       save({ textSize: next });
+    },
+    motion,
+    /** What `motion` comes to now. */
+    calm,
+    chooseMotion: (next: MotionChoice) => {
+      setMotion(next);
+      save({ motion: next });
     },
   };
 }

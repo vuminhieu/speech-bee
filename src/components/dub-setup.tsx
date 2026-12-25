@@ -45,7 +45,7 @@ interface Chosen {
 
 export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, stopForReview, onStopForReview }: Props) {
   const [video, setVideo] = useState<Chosen | null>(null);
-  const [chosen, setChosen] = useState<DubbingSettings>({ kind: "film", notes: "", names: [], voice: "", originalVoice: "clear", adds: "both", burnSubtitles: false });
+  const [chosen, setChosen] = useState<DubbingSettings>({ kind: "film", notes: "", names: [], voice: "", originalVoice: "quiet", adds: "both", burnSubtitles: true });
   /** Null until it is chosen, for each video anew: with the wrong one the whole work is for nothing. */
   const [language, setLanguage] = useState<DubbingLanguage | null>(null);
   const [creating, setCreating] = useState(false);
@@ -80,7 +80,7 @@ export function DubSetup({ active, dubbing, chineseTools, voices, usualVoice, st
   const picker = { active, disabled: creating, icon: FilmSlateIcon, extensions: VIDEO_EXTENSIONS, fileKind: "Video", onPick: (path: string) => void pick(path) };
 
   return (
-    <div className="min-h-0 flex-1">
+    <div className="animate-scene-enter min-h-0 flex-1">
       <SplitView
         id="dub"
         label="Tùy chọn cho video"

@@ -141,7 +141,7 @@ export function VoicesScreen({ active, voices, forDubbing, onUseForDubbing }: Pr
 
   return (
     <div className="h-full">
-      <section aria-label="Tạo giọng từ mẫu" className="h-full" hidden={!creating}>
+      <section aria-label="Tạo giọng từ mẫu" className="animate-scene-enter h-full" hidden={!creating}>
         {/* Stays mounted, so that looking at the list loses nothing that was chosen here. */}
         <CloneVoiceForm
           active={active && creating}
@@ -159,7 +159,7 @@ export function VoicesScreen({ active, voices, forDubbing, onUseForDubbing }: Pr
         />
       </section>
 
-      <div className="h-full" hidden={creating}>
+      <div className="animate-scene-enter h-full" hidden={creating}>
         <SplitView
           id="voices"
           label="Giọng đang xem"

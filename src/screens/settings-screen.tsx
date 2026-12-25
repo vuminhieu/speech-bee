@@ -1,5 +1,6 @@
 import { DesktopIcon, MoonIcon, SunIcon } from "@phosphor-icons/react";
 import { ChoiceCard } from "@/components/choice-card";
+import { MotionChoice } from "@/components/motion-choice";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { TextSizeChoice } from "@/components/text-size-choice";
 import { ThemePreview } from "@/components/theme-preview";
@@ -45,7 +46,7 @@ export function SettingsScreen({ tab, onTab, settings, words, updates, voice }: 
       </header>
       <div className="min-h-0 flex-1">
         {tab === "appearance" && (
-          <div className="grid h-full content-start gap-5 overflow-y-auto px-7 pt-1 pb-7 @min-[62rem]/screen:grid-cols-2">
+          <div className="animate-scene-enter grid h-full content-start gap-5 overflow-y-auto px-7 pt-1 pb-7 @min-[62rem]/screen:grid-cols-2">
             <fieldset className={PANEL}>
               <legend className="sr-only">Nền giao diện</legend>
               <h2 aria-hidden className="mb-4 text-lg">
@@ -73,13 +74,24 @@ export function SettingsScreen({ tab, onTab, settings, words, updates, voice }: 
               </h2>
               <TextSizeChoice value={settings.textSize} onChange={settings.chooseTextSize} />
             </fieldset>
+            <fieldset className={PANEL}>
+              <legend className="sr-only">Chuyển động</legend>
+              <h2 aria-hidden className="mb-4 text-lg">
+                Chuyển động
+              </h2>
+              <MotionChoice value={settings.motion} calm={settings.calm} onChange={settings.chooseMotion} />
+            </fieldset>
           </div>
         )}
         {/* Stays there, so that a word being changed is not lost by a look at the other parts. */}
-        <div className="h-full" hidden={tab !== "words"}>
+        <div className="animate-scene-enter h-full" hidden={tab !== "words"}>
           <WordsPanel words={words} voice={voice} />
         </div>
-        {tab === "updates" && <UpdatesPanel updates={updates} autoCheck={settings.autoUpdateCheck} onAutoCheck={settings.chooseAutoUpdateCheck} />}
+        {tab === "updates" && (
+          <div className="animate-scene-enter h-full">
+            <UpdatesPanel updates={updates} autoCheck={settings.autoUpdateCheck} onAutoCheck={settings.chooseAutoUpdateCheck} />
+          </div>
+        )}
       </div>
     </div>
   );

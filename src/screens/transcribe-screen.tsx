@@ -113,7 +113,7 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
 
   return (
     <div className="flex h-full flex-col">
-      <h1 className="px-7 pt-7 pb-4 text-2xl short:pt-4 short:pb-3">Chép lời từ tệp</h1>
+      <h1 className="px-7 pt-7 pb-4 text-2xl short:pt-4 short:pb-3">Speech to Text</h1>
       <div className="min-h-0 flex-1">
         <SplitView
           id="transcribe"

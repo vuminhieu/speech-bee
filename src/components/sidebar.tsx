@@ -33,7 +33,11 @@ interface Props<Id extends string> {
 }
 
 const BUTTON =
-  "group focus-visible:ring-ring/50 relative flex h-10 cursor-pointer items-center gap-3 overflow-hidden rounded-xl px-3 text-left transition-colors duration-150 outline-none focus-visible:ring-3";
+  // Nothing is cut off here: the highlight slides in from the button before.
+  "group focus-visible:ring-ring/50 relative flex h-10 cursor-pointer items-center gap-3 rounded-xl px-3 text-left transition-colors duration-250 outline-none focus-visible:ring-3";
+const FOLDED = "text-clip opacity-0";
+/** Text that makes room when only the icons are shown. It stays there for screen readers. */
+const FOLDING = "min-w-0 truncate whitespace-nowrap transition-opacity duration-250";
 const QUIET = "text-muted-foreground hover:text-foreground hover:bg-muted/70";
 
 function NavButton<Id extends string>({
@@ -65,7 +69,7 @@ function NavButton<Id extends string>({
         <m.span
           layoutId="sidebar-active-pill"
           transition={SPRING_SNAPPY}
-          className="bg-card studio-surface border-border/80 absolute inset-0 rounded-xl border"
+          className="bg-card studio-surface border-border/80 absolute inset-0 -z-10 rounded-xl border"
           aria-hidden
         >
           <span className="bg-primary absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full" />
@@ -74,11 +78,11 @@ function NavButton<Id extends string>({
       <ItemIcon
         weight={current ? "fill" : "regular"}
         className={cn(
-          "relative z-10 size-5 shrink-0 transition-transform duration-150 group-hover:scale-105",
+          "relative z-10 size-5 shrink-0 transition-[transform,color] duration-250 ease-glide group-hover:scale-110 group-active:scale-95",
           current && "text-ring",
         )}
       />
-      <span className={narrow ? "sr-only" : "relative z-10 truncate whitespace-nowrap"}>{label}</span>
+      <span className={cn(FOLDING, "relative z-10", narrow && FOLDED)}>{label}</span>
       {notice && (
         <span
           role="img"
@@ -113,26 +117,26 @@ export function Sidebar<Id extends string>({ items, last, update, onUpdate, curr
   const busy = items.some((item) => item.percent !== null && item.percent !== undefined);
 
   return (
-    <aside className={cn("flex shrink-0 flex-col overflow-x-hidden overflow-y-auto px-3.5 py-5", narrow ? "w-18" : "w-62")}>
-      <div className={cn("mb-6 flex items-center gap-3", narrow ? "justify-center" : "px-2")}>
+    <aside className={cn("flex shrink-0 flex-col overflow-x-hidden overflow-y-auto px-3.5 py-5 transition-[width] duration-350 ease-glide", narrow ? "w-18" : "w-70")}>
+      <div className="mb-6 flex items-center gap-3 pl-1.25">
         <Logo active={busy} />
-        <div className={narrow ? "sr-only" : "min-w-0"}>
+        <div className={cn(FOLDING, narrow && FOLDED)}>
           <span className="font-heading block text-[1.125rem] leading-tight font-semibold tracking-tight">Speech Bee</span>
           <span className="text-muted-foreground block text-[0.72rem] leading-tight">Phòng thu giọng Việt</span>
         </div>
       </div>
 
-      <nav aria-label="Điều hướng chính" className="flex flex-1 flex-col gap-5">
+      <nav aria-label="Điều hướng chính" className="isolate flex flex-1 flex-col gap-5">
         <div className="flex flex-col gap-1">
-          <p className={narrow ? "sr-only" : "text-muted-foreground/80 px-3 pb-1 text-[0.6875rem] font-semibold tracking-wider uppercase"}>Sáng tạo</p>
+          <GroupName name="Sáng tạo" narrow={narrow} />
           {createItems.map((item) => (
             <NavButton key={item.id} item={item} current={current === item.id} narrow={narrow} onNavigate={onNavigate} />
           ))}
         </div>
 
         {toolItems.length > 0 && (
-          <div className={cn("flex flex-col gap-1", narrow && "border-t pt-3")}>
-            <p className={narrow ? "sr-only" : "text-muted-foreground/80 px-3 pb-1 text-[0.6875rem] font-semibold tracking-wider uppercase"}>Công cụ</p>
+          <div className={cn("flex flex-col gap-1 border-t transition-[padding,border-color] duration-350 ease-glide", narrow ? "pt-3" : "border-transparent")}>
+            <GroupName name="Công cụ" narrow={narrow} />
             {toolItems.map((item) => (
               <NavButton key={item.id} item={item} current={current === item.id} narrow={narrow} onNavigate={onNavigate} />
             ))}
@@ -149,13 +153,23 @@ export function Sidebar<Id extends string>({ items, last, update, onUpdate, curr
             className={cn(BUTTON, QUIET)}
           >
             <SidebarSimpleIcon className="size-5 shrink-0" />
-            {!narrow && <span className="truncate whitespace-nowrap">Thu gọn</span>}
+            <span className={cn(FOLDING, narrow && FOLDED)}>Thu gọn</span>
           </button>
           <NavButton item={update} current={false} narrow={narrow} onNavigate={onUpdate} />
           <NavButton item={last} current={current === last.id} narrow={narrow} onNavigate={onNavigate} />
         </div>
       </nav>
     </aside>
+  );
+}
+
+function GroupName({ name, narrow }: { name: string; narrow: boolean }) {
+  return (
+    <div className={cn("grid transition-[grid-template-rows,opacity] duration-350 ease-glide", narrow ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
+      <p className="text-muted-foreground/80 overflow-hidden px-3 text-[0.6875rem] font-semibold tracking-wider whitespace-nowrap uppercase">
+        <span className="block pb-1">{name}</span>
+      </p>
+    </div>
   );
 }
 
