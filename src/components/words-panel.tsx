@@ -22,7 +22,7 @@ import { useClipPreview } from "@/hooks/use-clip-preview";
 import type { WordsState } from "@/hooks/use-words";
 import type { Voice } from "@/lib/api";
 import { previewWord, type WordInput } from "@/lib/settings-api";
-import { findWords, takenBy } from "@/lib/word-list";
+import { findWords, takenBy, type Word } from "@/lib/word-list";
 
 const COLUMNS = "grid grid-cols-[3rem_minmax(0,1fr)_minmax(0,1fr)_5rem] items-center gap-3 px-3";
 
@@ -32,8 +32,12 @@ type Opened = { id: string } | { written: string };
 export function WordsPanel({ words: { list, error, load, save, use, remove }, voice }: { words: WordsState; voice: Voice | undefined }) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState<Opened | null>(null);
-  /** Where the user wants to go, asked about because the form has unsaved changes. */
-  const [leaving, setLeaving] = useState<{ to: Opened | null } | null>(null);
+  const latest = useRef(open);
+  latest.current = open;
+  /** Counts the times the form starts anew, also for the same word. */
+  const [round, setRound] = useState(0);
+  /** What the user wants to do, asked about because the form has unsaved changes. */
+  const [leaving, setLeaving] = useState<{ go: () => void } | null>(null);
   const dirty = useRef(false);
   const setDirty = useCallback((now: boolean) => void (dirty.current = now), []);
   const panel = useRef<HTMLDivElement>(null);
@@ -45,19 +49,32 @@ export function WordsPanel({ words: { list, error, load, save, use, remove }, vo
 
   const go = (to: Opened | null) => {
     setOpen(to);
+    setRound((count) => count + 1);
     if (to) return;
     // The form goes away, and the keyboard goes back to where it came from.
     const from = open && "id" in open ? `[data-word="${CSS.escape(open.id)}"]` : "[data-add-word]";
     setTimeout(() => panel.current?.querySelector<HTMLElement>(from)?.focus());
   };
-  const ask = (to: Opened | null) => (dirty.current ? setLeaving({ to }) : go(to));
+  const unlessDirty = (next: () => void) => (dirty.current ? setLeaving({ go: next }) : next());
+  const ask = (to: Opened | null) => {
+    // It is already there.
+    if (to && "id" in to && to.id === known?.id) return;
+    unlessDirty(() => go(to));
+  };
+  /** For good or back to how it came: either way the form of this word starts over. */
+  const removeWord = (word: Word) => {
+    if (word.id === known?.id) unlessDirty(() => void remove(word));
+    else void remove(word);
+  };
 
   const saveWord = async (word: WordInput) => {
     const list = await save(word);
     const saved = takenBy(list.words, word.written, null);
     toast.success(`Đã lưu cách đọc “${saved?.written ?? word.written}”`);
     // The user may have opened another one meanwhile.
-    if (saved) setOpen((now) => (now === open ? { id: saved.id } : now));
+    if (latest.current !== open) return;
+    setOpen(saved ? { id: saved.id } : null);
+    setRound((count) => count + 1);
   };
 
   return (
@@ -70,7 +87,7 @@ export function WordsPanel({ words: { list, error, load, save, use, remove }, vo
           opened ? (
             <WordForm
               // Starts anew for another word, and with what was saved.
-              key={known ? JSON.stringify([known.id, known.written, known.spoken, known.english]) : `new ${opened.written}`}
+              key={known ? JSON.stringify([round, known.id, known.written, known.spoken, known.english]) : `new ${round}`}
               word={opened}
               words={all}
               voice={voice}
@@ -146,12 +163,12 @@ export function WordsPanel({ words: { list, error, load, save, use, remove }, vo
                       {phase === "loading" ? <SpinnerIcon className="animate-spin" /> : phase === "playing" ? <StopIcon weight="fill" /> : <PlayIcon weight="fill" />}
                     </Button>
                     {!word.builtIn && (
-                      <Button variant="ghost" size="icon" aria-label={`Xóa ${word.written}`} title="Xóa" onClick={() => void remove(word)}>
+                      <Button variant="ghost" size="icon" aria-label={`Xóa ${word.written}`} title="Xóa" onClick={() => removeWord(word)}>
                         <TrashIcon />
                       </Button>
                     )}
                     {word.changed && (
-                      <Button variant="ghost" size="icon" aria-label={`Trả ${word.written} về mặc định`} title="Trả về mặc định" onClick={() => void remove(word)}>
+                      <Button variant="ghost" size="icon" aria-label={`Trả ${word.written} về mặc định`} title="Trả về mặc định" onClick={() => removeWord(word)}>
                         <ArrowCounterClockwiseIcon />
                       </Button>
                     )}
@@ -172,14 +189,20 @@ export function WordsPanel({ words: { list, error, load, save, use, remove }, vo
       </SplitView>
 
       <AlertDialog open={leaving !== null} onOpenChange={(isOpen) => !isOpen && setLeaving(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent
+          onCloseAutoFocus={(e) => {
+            // No button opened it, so there is none to go back to. Without a form, `go` has found a place already.
+            e.preventDefault();
+            panel.current?.querySelector<HTMLElement>("[data-first-field]")?.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>Bỏ thay đổi chưa lưu?</AlertDialogTitle>
             <AlertDialogDescription>Cách đọc bạn vừa sửa chưa được lưu.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Sửa tiếp</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={() => leaving && go(leaving.to)}>
+            <AlertDialogAction variant="destructive" onClick={() => leaving?.go()}>
               Bỏ thay đổi
             </AlertDialogAction>
           </AlertDialogFooter>

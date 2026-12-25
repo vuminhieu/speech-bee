@@ -81,7 +81,8 @@ export function VoicesScreen({ active, voices, forDubbing, onUseForDubbing }: Pr
   /** When a voice goes away, the next one takes its place in the details and for the keyboard. */
   const leaveCard = (voice: Voice) => {
     const next = neighbour(found, voice.id);
-    if (viewed?.id === voice.id) setViewedId(next?.id ?? null);
+    // The user may look at another one by now.
+    setViewedId((now) => ((now ?? viewed?.id) === voice.id ? (next?.id ?? null) : now));
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return;
       const card = next && list.current?.querySelector<HTMLElement>(`[data-voice="${next.id}"] [data-view]`);
@@ -148,9 +149,9 @@ export function VoicesScreen({ active, voices, forDubbing, onUseForDubbing }: Pr
           onCreated={async (voice) => {
             await voices.reload();
             voices.select(voice.id);
-            setViewedId(voice.id);
             // The user may have gone back to the list, or listen to something on another screen.
             if (!stillCreating.current) return;
+            setViewedId(voice.id);
             setFilter(NO_FILTER);
             setCreating(false);
             setCameBack(true);

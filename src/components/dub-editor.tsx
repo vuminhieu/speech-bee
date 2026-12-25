@@ -149,7 +149,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
         narrow="keep"
         size={LINES}
         side={
-            <section className="flex min-h-0 flex-1 flex-col pr-4 pl-4" aria-label="Lời từng câu">
+            <div className="flex min-h-0 flex-1 flex-col pr-4 pl-4">
               <div className="flex flex-wrap items-center gap-1.5 pb-3">
                 {filters.map(({ id, name }) => (
                   <button
@@ -194,7 +194,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
                 )}
                 {counts[filter] === 0 && held === null && <li className="text-muted-foreground p-4">Không có câu nào.</li>}
               </ol>
-            </section>
+            </div>
         }
       >
         <div className="h-full overflow-y-auto pr-5 pb-6 pl-7">

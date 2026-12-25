@@ -85,6 +85,7 @@ export function WordForm({ word, words, voice, onSave, onOpen, onDirty, onClose 
       <Input
         id={`${id}-written`}
         autoFocus={!known}
+        data-first-field={known ? undefined : ""}
         readOnly={known?.builtIn}
         className="read-only:bg-muted"
         aria-describedby={`${id}-written-help`}
@@ -112,6 +113,7 @@ export function WordForm({ word, words, voice, onSave, onOpen, onDirty, onClose 
       <Input
         id={`${id}-spoken`}
         autoFocus={known !== null}
+        data-first-field={known ? "" : undefined}
         aria-describedby={`${id}-spoken-help`}
         value={spoken}
         placeholder="da lô"

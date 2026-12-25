@@ -54,7 +54,10 @@ export function VoiceCard({ voice, viewed, forSpeech, forDubbing, preview, onPre
         <span className="block truncate font-medium" title={voice.name}>
           {voice.name}
         </span>
-        <span className="text-muted-foreground block truncate text-[0.8125rem]">{voice.custom ? "Tạo từ bản ghi âm" : describeBriefly(voice)}</span>
+        <span className="text-muted-foreground block truncate text-[0.8125rem]">{voice.custom ? "Tạo từ bản ghi âm" : describeBriefly(voice)}
+          {/* Otherwise a search for it finds a voice for no visible reason. */}
+          {voice.originalName && <span className="@min-[62rem]/screen:hidden">. Tên gốc: {voice.originalName}</span>}
+        </span>
       </button>
       {forSpeech && <SpeakerHighIcon weight="fill" role="img" aria-label="Đang dùng để đọc văn bản" className="text-ring size-4 shrink-0" />}
       {forDubbing && <FilmSlateIcon weight="fill" role="img" aria-label="Đang dùng để lồng tiếng" className="text-ring size-4 shrink-0" />}

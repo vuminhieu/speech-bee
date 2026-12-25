@@ -1,5 +1,5 @@
 import { cn } from "cn";
-import { type CSSProperties, type PointerEvent, type ReactNode, useRef } from "react";
+import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { draggedPane, isPaneWidth, PANE, type PaneSize, paneAfterKey } from "@/lib/pane-width";
 
@@ -24,7 +24,10 @@ interface Props {
 /** The pane beside the content, once there is room for both. */
 const BESIDE = "@min-[62rem]/screen:block @min-[62rem]/screen:w-[min(var(--pane),42cqw)] @min-[62rem]/screen:overflow-y-auto";
 
-/** Either the content scrolls in itself, or both parts scroll as one page. */
+/**
+ * Either the content scrolls in itself, or both parts scroll as one page.
+ * Parts that change places are also reached in the order they are seen, see `reading-flow` below.
+ */
 const NARROW = {
   hide: { root: "", content: "min-h-0 flex-1", pane: cn("hidden", BESIDE) },
   around: { root: "flex-col", content: "min-h-0 flex-1", pane: cn("contents", BESIDE) },
@@ -49,6 +52,16 @@ export function SplitView({ id, label, side, narrow, size = PANE, children }: Pr
   // It may be narrower than was asked for, when the window is small.
   const shownWidth = () => (pane.current?.getBoundingClientRect().width ?? 0) / pixelsPerUnit();
 
+  const edge = useRef<HTMLDivElement>(null);
+  /** Screen readers hear the width that is there, not the one that was asked for. */
+  const [told, setTold] = useState(width);
+  useEffect(() => {
+    // Nothing to tell while the screen is hidden, or the pane has gone below the content.
+    const observer = new ResizeObserver(() => edge.current?.checkVisibility() && setTold(Math.round(shownWidth())));
+    if (pane.current) observer.observe(pane.current);
+    return () => observer.disconnect();
+  }, []);
+
   const move = (e: PointerEvent) => {
     if (!drag.current) return;
     drag.current.to = draggedPane(drag.current.from, e.clientX - drag.current.x, pixelsPerUnit(), size);
@@ -71,19 +84,20 @@ export function SplitView({ id, label, side, narrow, size = PANE, children }: Pr
     <div
       ref={root}
       style={{ "--pane": `${width}${size.unit}` } as CSSProperties}
-      className={cn("flex h-full @min-[62rem]/screen:flex-row", NARROW[narrow].root)}
+      className={cn("flex h-full [reading-flow:flex-visual] @min-[62rem]/screen:flex-row", NARROW[narrow].root)}
     >
       <div className={cn("min-w-0 @min-[62rem]/screen:min-h-0 @min-[62rem]/screen:flex-1", NARROW[narrow].content)}>
         {children}
       </div>
       <div
+        ref={edge}
         role="separator"
         tabIndex={0}
         aria-orientation="vertical"
         aria-label={`Bề rộng khung ${label}`}
         aria-valuemin={size.min}
         aria-valuemax={size.max}
-        aria-valuenow={Math.round(width)}
+        aria-valuenow={Math.round(told)}
         title="Kéo để đổi bề rộng, bấm đúp để về mặc định"
         onPointerDown={(e) => {
           if (e.button !== 0) return;
