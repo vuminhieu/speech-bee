@@ -1,7 +1,8 @@
-import { FilmSlateIcon, GearSixIcon, HardDrivesIcon, MicrophoneStageIcon, SpeakerHighIcon, SubtitlesIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, FilmSlateIcon, GearSixIcon, HardDrivesIcon, MicrophoneStageIcon, SpeakerHighIcon, SubtitlesIcon } from "@phosphor-icons/react";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { type NavItem, Sidebar } from "@/components/sidebar";
+import { UpdateNotice } from "@/components/update-notice";
 import { Toaster } from "@/components/ui/sonner";
 import { useReadings } from "@/hooks/use-readings";
 import { useSettings } from "@/hooks/use-settings";
@@ -103,6 +104,16 @@ export function App() {
     item.id === "dub" ? { ...item, percent: dubPercent ?? installPercent, notice: dubWaiting ? "Bản dịch chờ duyệt" : undefined } : item,
   );
 
+  const { found, task } = updates;
+  const updatesShown = screen === "settings" && settingsTab === "updates";
+  const updateLabel =
+    task?.kind === "check" ? "Đang kiểm tra…" : found ? `Có bản ${found.version}` : task?.kind === "ai" ? "Đang cài bộ đọc…" : "Kiểm tra cập nhật";
+  const pressUpdate = () => {
+    if (updatesShown) void updates.check();
+    else if (found) updates.openNotice();
+    else void updates.checkApp();
+  };
+
   return (
     <MotionConfig reducedMotion="user">
       <LazyMotion features={domMax}>
@@ -114,13 +125,24 @@ export function App() {
               label: "Cài đặt",
               icon: GearSixIcon,
               shortcut: "6",
-              notice: updates.waiting ? "Có bản mới" : undefined,
+              // A new version of the app is marked on its own button.
+              notice: updates.componentsWaiting ? "Cần cập nhật bộ đọc và mô hình" : undefined,
             }}
+            update={{
+              id: "update",
+              label: updateLabel,
+              icon: ArrowsClockwiseIcon,
+              notice: found && task?.kind !== "app" ? "Có bản mới" : undefined,
+              percent: task?.kind === "app" ? Math.round((task.share ?? 0) * 100) : null,
+              disabled: task !== null && (updatesShown || !found),
+            }}
+            onUpdate={pressUpdate}
             current={screen}
             onNavigate={navigate}
             narrow={narrowSidebar}
             onNarrow={setNarrowSidebar}
           />
+          <UpdateNotice updates={updates} allowed={!updatesShown} narrow={narrowSidebar} />
           {/* Screens stay mounted so typed text and results survive navigation. */}
           <main className="@container/screen bg-card studio-surface relative my-2.5 mr-2.5 min-w-0 flex-1 overflow-hidden rounded-2xl border">
             <div className={screen === "speak" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "speak"}>

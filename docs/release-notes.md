@@ -2,6 +2,11 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.4.1
+
+- Nút Kiểm tra cập nhật ngay ở thanh bên, phía trên Cài đặt.
+- Mỗi lần mở, ứng dụng tự xem có bản mới không và báo ở góc dưới trái để bạn cài hoặc đóng. Tắt được trong Cài đặt.
+
 ## 0.4.0
 
 - Lồng tiếng và vietsub cho video tiếng Trung: đưa video vào rồi chọn Tiếng Anh hoặc Tiếng Trung. Lần đầu làm tiếng Trung cần tải thêm khoảng 1 GB.

@@ -15,12 +15,16 @@ export interface NavItem<Id extends string> {
   notice?: string;
   /** How far the work on this screen is, 0 to 100. */
   percent?: number | null;
+  disabled?: boolean;
 }
 
 interface Props<Id extends string> {
   items: NavItem<Id>[];
   /** Stands apart from the others, at the bottom. */
   last: NavItem<Id>;
+  /** Not a screen: looks for a new version, or shows the one found. */
+  update: NavItem<"update">;
+  onUpdate: () => void;
   current: Id;
   onNavigate: (id: Id) => void;
   /** Shows only the icons. */
@@ -43,16 +47,18 @@ function NavButton<Id extends string>({
   narrow: boolean;
   onNavigate: (id: Id) => void;
 }) {
-  const { id, label, icon: ItemIcon, notice, percent = null, shortcut } = item;
+  const { id, label, icon: ItemIcon, notice, percent = null, shortcut, disabled } = item;
   return (
     <button
       type="button"
       aria-current={current ? "page" : undefined}
       title={shortcut ? `${label} (Ctrl + ${shortcut})` : label}
+      disabled={disabled}
       onClick={() => onNavigate(id)}
       className={cn(
         BUTTON,
         current ? "text-foreground font-medium" : QUIET,
+        "disabled:pointer-events-none disabled:opacity-60",
       )}
     >
       {current && (
@@ -101,7 +107,7 @@ function NavButton<Id extends string>({
   );
 }
 
-export function Sidebar<Id extends string>({ items, last, current, onNavigate, narrow, onNarrow }: Props<Id>) {
+export function Sidebar<Id extends string>({ items, last, update, onUpdate, current, onNavigate, narrow, onNarrow }: Props<Id>) {
   const createItems = items.filter((item) => item.group !== "tools");
   const toolItems = items.filter((item) => item.group === "tools");
   const busy = items.some((item) => item.percent !== null && item.percent !== undefined);
@@ -145,6 +151,7 @@ export function Sidebar<Id extends string>({ items, last, current, onNavigate, n
             <SidebarSimpleIcon className="size-5 shrink-0" />
             {!narrow && <span className="truncate whitespace-nowrap">Thu gọn</span>}
           </button>
+          <NavButton item={update} current={false} narrow={narrow} onNavigate={onUpdate} />
           <NavButton item={last} current={current === last.id} narrow={narrow} onNavigate={onNavigate} />
         </div>
       </nav>

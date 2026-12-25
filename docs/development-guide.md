@@ -132,7 +132,7 @@ src-tauri/src/          Phần Rust
   - `llama-server` cần `--load-mode none`, thiếu thì mô hình nằm thêm một bản trong RAM; và `--cache-ram 0`, thiếu thì nó giữ lời nhắc cũ, tới 8 GB. Nó chiếm khoảng 10,5 GB bộ nhớ card nên được tắt trước khi tách lời.
   - **Xóa video đã xuất** chỉ dựa vào `exports` trong `project.json`, ghi sau khi video đã ghi xong. Đừng dùng `output`: nó có thể là tệp người dùng chọn ghi đè rồi hủy. Video đã đổi, hoặc là video gốc của bất kỳ bản nào, được giữ lại. Chỉ chuyển vào Thùng rác, không bao giờ thay bằng xóa hẳn.
   - **Dọn tệp nặng** xóa `original.wav`, `background.wav`, `dubbed.wav`. `undo_missing` cho chạy lại đúng bước còn thiếu; dấu "đã xuất" được giữ vì video không đổi. Giữ `voice.wav`, vì ghép lại nó cần đúng giọng và đúng `READING_VERSION` cũ.
-- **Cập nhật** có hai phần. Tauri updater tải bộ cài nhỏ của app từ GitHub Releases và kiểm chữ ký. Sau đó app so `ai-components.json` được biên dịch sẵn bên trong với tệp trên máy, rồi tải phần khác từ GitHub và Hugging Face của tác giả.
+- **Cập nhật** có hai phần. Mỗi lần mở, app tự hỏi GitHub có bản mới của chính nó không (tắt được trong Cài đặt) và báo ở góc dưới trái. Tauri updater tải bộ cài nhỏ của app từ GitHub Releases và kiểm chữ ký. Sau đó app so `ai-components.json` được biên dịch sẵn bên trong với tệp trên máy, rồi tải phần khác từ GitHub và Hugging Face của tác giả.
 - **Thay engine và mô hình** diễn ra trong thư mục `.update/`: tệp cũ được giữ tới khi engine mới đọc được một câu. App bị tắt giữa chừng thì lần mở sau trả lại tệp cũ.
 - App tìm `engines/` và `models/` theo thứ tự: biến `SPEECH_BEE_HOME`, các thư mục phía trên file `.exe`, rồi thư mục dữ liệu của người dùng.
 
