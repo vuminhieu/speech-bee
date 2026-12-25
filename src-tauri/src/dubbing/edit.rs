@@ -1,6 +1,6 @@
 //! What the user changes in a project, and which steps that makes necessary again.
 
-use super::project::{Adds, Kind, Line, Name, OriginalVoice, Project, Step};
+use super::project::{Adds, Kind, Language, Line, Name, OriginalVoice, Project, Step};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -33,10 +33,10 @@ impl Project {
         }
         let mut english = changes.iter().filter_map(|change| change.en.as_deref()).peekable();
         if english.peek().is_some() && !self.waits_for_review() {
-            return Err("Chỉ sửa được câu tiếng Anh khi bản dịch đang chờ duyệt.".into());
+            return Err("Chỉ sửa được lời gốc khi bản dịch đang chờ duyệt.".into());
         }
         if english.any(|en| en.trim().is_empty()) {
-            return Err("Câu tiếng Anh không được để trống.".into());
+            return Err("Lời gốc không được để trống.".into());
         }
         for change in changes {
             let line = &mut self.lines[change.index];
@@ -95,6 +95,17 @@ impl Project {
             self.approved = false;
             self.undo(&[Step::Translate, Step::Read, Step::Mix, Step::Write]);
         }
+    }
+
+    /// The video turned out to be in another language. All lines go, also what the user wrote: they belong to words
+    /// that were never said. The steps for the sound go too, because the video may have a track for each language.
+    pub fn listen_again(&mut self, language: Language) {
+        self.language = language;
+        self.lines.clear();
+        // Everything is made anew, so nothing is missing.
+        self.trimmed = false;
+        self.approved = false;
+        self.undo(&Step::ALL);
     }
 }
 
@@ -288,6 +299,17 @@ mod tests {
         project.change_settings(settings(&project), true);
         // Subtitles would follow the old reading otherwise.
         assert!(!project.approved && project.lines[0].placed.is_none());
+    }
+
+    #[test]
+    fn another_language_starts_from_the_beginning() {
+        let mut project = finished_project();
+        project.notes = "Anna là chị".into();
+        project.output = Some("film (tiếng Việt).mp4".into());
+        project.listen_again(Language::Chinese);
+        assert_eq!((project.language, project.next_step(), project.lines.len(), project.approved), (Language::Chinese, Some(Step::Listen), 0, false));
+        assert_eq!(project.steps_until(Step::Write), Step::ALL);
+        assert!(project.notes == "Anna là chị" && project.voice == "a" && project.output.is_some());
     }
 
     #[test]

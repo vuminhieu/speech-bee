@@ -1,13 +1,13 @@
 //! Groups recognised words into lines: sentences that are translated and read one at a time.
 
-use super::project::Line;
+use super::{han, project::Line};
 
 /// Seconds of silence that end a line even without a mark.
 const LONG_PAUSE: f64 = 0.8;
 /// A line this long, in seconds, ends at the next comma, and at the latest when it reaches `LONGEST`.
 const LONG: f64 = 9.0;
 const LONGEST: f64 = 14.0;
-/// One or two words have no time of their own: they join the line before when it is this close and stays this short.
+/// One or two words, or Chinese characters, have no time of their own: they join the line before when it is this close and stays this short.
 const CLOSE: f64 = 0.4;
 const SHORT: f64 = 7.0;
 
@@ -46,15 +46,15 @@ pub fn sentences(words: &[Word]) -> Vec<Line> {
         let length = word.end - words[first].start;
         let ends = next.is_none_or(|next| next.start - word.end > LONG_PAUSE || ends_sentence(&word.text, &next.text))
             || length > LONGEST
-            || (length > LONG && word.text.ends_with(','));
+            || (length > LONG && word.text.ends_with([',', '，', '、', '；']));
         if !ends {
             continue;
         }
         let said = &words[first..=i];
-        let text = said.iter().map(|w| w.text.as_str()).collect::<Vec<_>>().join(" ");
+        let text = han::join(said.iter().map(|w| w.text.as_str()));
         match lines.last_mut() {
             Some(line) if said.len() <= 2 && said[0].start - line.end < CLOSE && word.end - line.start < SHORT => {
-                line.en = format!("{} {text}", line.en);
+                line.en = han::join([line.en.as_str(), &text]);
                 line.end = word.end;
             }
             _ => lines.push(Line::new(said[0].start, word.end, text)),
@@ -65,8 +65,8 @@ pub fn sentences(words: &[Word]) -> Vec<Line> {
 }
 
 fn ends_sentence(word: &str, next: &str) -> bool {
-    let word = word.trim_end_matches(['"', '”', ')']);
-    let Some(stem) = word.strip_suffix('.') else { return word.ends_with(['?', '!']) };
+    let word = word.trim_end_matches(['"', '”', ')', '」', '）', '》']);
+    let Some(stem) = word.strip_suffix('.') else { return word.ends_with(['?', '!', '。', '？', '！', '…']) };
     let initials = stem.split('.').all(|part| part.len() == 1 && part.starts_with(|c: char| c.is_ascii_uppercase()));
     let title = ["Mr", "Mrs", "Ms", "Dr", "St", "Jr", "Sr", "vs"].contains(&stem);
     // "No. 5" is a number, while "No." alone is an answer.

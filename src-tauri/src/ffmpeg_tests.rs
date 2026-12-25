@@ -146,7 +146,7 @@ fn cancelling_ffmpeg_leaves_no_file_and_no_process() {
 fn a_failure_says_why_and_leaves_no_file() {
     let setup = Setup::new();
     let out = setup.folder.join("a.wav");
-    let missing = Video { path: "không có.mp4".into(), start: 0.0, seconds: 1.0, speech_track: 0, is_mono: false, container: Container::Mp4 };
+    let missing = Video { path: "không có.mp4".into(), start: 0.0, seconds: 1.0, speech_track: 0, is_mono: false, sounds: Vec::new(), container: Container::Mp4 };
     let error = setup.tools.extract_audio(&missing, 16_000, 1, &out, &Job::default(), |_| {}).unwrap_err();
     assert!(error.contains("No such file"), "{error}");
     assert!(setup.files().is_empty());
@@ -172,4 +172,19 @@ fn a_picture_of_a_video_is_a_small_jpeg() {
     let out = setup.folder.join("ảnh.jpg");
     setup.tools.picture(&setup.tools.probe(&film).unwrap(), &out).unwrap();
     assert!(std::fs::read(&out).unwrap().starts_with(&[0xFF, 0xD8, 0xFF]));
+}
+
+#[test]
+fn the_sound_track_follows_the_language() {
+    let track = |languages: &[&str], chinese: bool| {
+        let sounds = languages.iter().map(|language| Sound { language: (*language).into(), is_mono: *language == "chi" }).collect();
+        let video = Video { path: "film.mkv".into(), start: 0.0, seconds: 1.0, speech_track: 0, is_mono: false, sounds, container: Container::Mkv };
+        let language = if chinese { crate::dubbing::project::Language::Chinese } else { Default::default() };
+        let video = language.choose_track(video);
+        (video.speech_track, video.is_mono)
+    };
+    assert_eq!((track(&["eng", "chi"], true), track(&["eng", "chi"], false)), ((1, true), (0, false)));
+    assert_eq!((track(&["chi", "eng"], true), track(&["chi", "eng"], false)), ((0, true), (1, false)));
+    // Files often do not say it.
+    assert_eq!((track(&["eng", "und"], true), track(&["", ""], true), track(&["eng"], true), track(&["fra", "und"], false)), ((1, false), (0, false), (0, false), (0, false)));
 }

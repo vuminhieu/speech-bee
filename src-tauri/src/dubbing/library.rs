@@ -1,9 +1,10 @@
 //! All dubbing projects on this computer, and the one that is being worked on.
 
 use super::{
+    edit::Settings,
     exports::{finished_videos, trash_videos, Deleted, FinishedVideos, Kept},
     job::Job,
-    project::{Project, Step},
+    project::{Language, Project, Step},
     read_lines::VOICE_TRACK,
     studio::{BACKGROUND, DUBBED, ORIGINAL, PICTURE},
 };
@@ -88,6 +89,25 @@ impl Library {
         if let Some(job) = self.slot().as_ref() {
             job.cancel();
         }
+    }
+
+    /// Starts from the beginning in another language. The sounds go, because they may come from another sound track.
+    pub fn change_language(&self, id: &str, language: Language, settings: Option<Settings>) -> Result<Project, String> {
+        self.change(id, |project| {
+            // First, because a sound that stays would be mixed into the video later.
+            for name in TRIMMED_FILES {
+                let path = self.projects.join(id).join(name);
+                match fs::remove_file(&path) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(format!("Không xóa được {}: {e}", path.display())),
+                    _ => {}
+                }
+            }
+            if let Some(settings) = settings {
+                project.change_settings(settings, false);
+            }
+            project.listen_again(language);
+            Ok(())
+        })
     }
 
     /// Changes a saved project. Not while one is running, because that one is saved again and again.
@@ -263,8 +283,10 @@ fn refuse_while_running(slot: &Option<Arc<Job>>) -> Result<(), String> {
 }
 
 /// How far the whole of these steps is. Weights are the measured shares of the time.
-pub fn overall(steps: &[Step], draws_subtitles: bool, now: Step, share: f64) -> f64 {
+pub fn overall(steps: &[Step], language: Language, draws_subtitles: bool, now: Step, share: f64) -> f64 {
     let weight = |step: Step| match step {
+        // Its recogniser is larger. Keep in step with `src/lib/dub-result.ts`.
+        Step::Listen if language == Language::Chinese => 0.36,
         Step::Listen => 0.05,
         Step::Translate => 0.27,
         Step::Read => 0.61,
@@ -316,6 +338,22 @@ mod tests {
         drop(running);
         // The next one does not inherit the cancelling.
         assert!(!temp.0.begin().unwrap().job.is_cancelled());
+    }
+
+    #[test]
+    fn another_language_forgets_the_lines_and_the_sounds() {
+        let temp = TempLibrary::new();
+        let id = temp.add("film.mp4".into());
+        temp.0.change(&id, |p| { Step::ALL.into_iter().for_each(|step| p.finish(step)); p.trimmed = true; Ok(()) }).unwrap();
+        let folder = temp.0.projects.join(&id);
+        [ORIGINAL, BACKGROUND, DUBBED, PICTURE].iter().for_each(|name| fs::write(folder.join(name), "x").unwrap());
+        let running = temp.0.begin().unwrap();
+        assert!(temp.0.change_language(&id, Language::Chinese, None).is_err() && folder.join(ORIGINAL).is_file());
+        drop(running);
+        temp.0.change_language(&id, Language::Chinese, None).unwrap();
+        let project = Project::open(&temp.0.projects, &id).unwrap();
+        assert_eq!((project.language, project.next_step(), project.lines.len(), project.trimmed), (Language::Chinese, Some(Step::Listen), 0, false));
+        assert_eq!([ORIGINAL, BACKGROUND, DUBBED, PICTURE].map(|name| folder.join(name).is_file()), [false, false, false, true]);
     }
 
     #[test]
@@ -402,7 +440,7 @@ mod tests {
             vec![Step::Listen, Step::Translate, Step::Write],
         ];
         for (steps, draws) in all.iter().flat_map(|steps| [(steps, false), (steps, true)]) {
-            let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(steps, draws, s, share))).collect();
+            let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(steps, if draws { Language::Chinese } else { Language::English }, draws, s, share))).collect();
             assert!(seen[0] == 0.0 && (seen.last().unwrap() - 1.0).abs() < 1e-9 && seen.windows(2).all(|p| p[0] <= p[1] + 1e-9), "{seen:?}");
         }
     }

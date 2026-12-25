@@ -5,13 +5,15 @@ use super::{
     exports::{to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
     library::{overall, Library, Summary},
-    project::{Adds, Line, Project, Step},
+    project::{Adds, Language, Line, Project, Step},
     read_lines::reads_other_words,
+    tools::check_models,
     studio::{finished_name, name_for, undo_missing, Studio, DUBBED, PICTURE},
     write_video::is_same_file,
 };
 use crate::{
     activity::Activity,
+    paths::DataRoot,
     commands::{blocking, explore, keep_clip, new_cache_file, words_now, Clip},
     saved::{checked_name, Store},
     tts::TtsEngine,
@@ -149,10 +151,12 @@ pub async fn look_at_video(app: AppHandle, video: PathBuf) -> Result<VideoLook, 
 /// Checks the video and makes a project for it. Nothing is done yet. With `stop_for_review` the work will stop after the
 /// translation, until `approve_dubbing`.
 #[tauri::command]
-pub async fn create_dubbing(app: AppHandle, video: PathBuf, settings: Settings, stop_for_review: bool) -> Result<Dubbing, String> {
+pub async fn create_dubbing(app: AppHandle, video: PathBuf, language: Language, settings: Settings, stop_for_review: bool) -> Result<Dubbing, String> {
     blocking(move || {
+        check_models(&app.state::<DataRoot>(), language)?;
         let projects = &app.state::<Library>().projects;
         let mut project = Project::new(video, settings.kind, settings.voice.clone());
+        project.language = language;
         project.approved = !stop_for_review;
         let folder = Project::folder(projects, &project.id)?;
         fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
@@ -186,6 +190,17 @@ pub async fn change_dubbing_settings(app: AppHandle, id: String, settings: Setti
         Ok(())
     };
     blocking(move || app.state::<Library>().change(&id, change).map(|project| shown(&app, project))).await
+}
+
+/// Forgets all lines, so that the next run listens for this language. The settings may hold names
+/// for it. Nothing is lost when its models are missing.
+#[tauri::command]
+pub async fn change_dubbing_language(app: AppHandle, id: String, language: Language, settings: Settings) -> Result<Dubbing, String> {
+    blocking(move || {
+        check_models(&app.state::<DataRoot>(), language)?;
+        app.state::<Library>().change_language(&id, language, Some(settings)).map(|project| shown(&app, project))
+    })
+    .await
 }
 
 /// The translation may be read from now on. Refused while lines wait for a new translation.
@@ -334,6 +349,7 @@ fn work(
         project.save(&app.state::<Library>().projects)?;
     }
     let steps = project.steps_until(last);
+    let language = project.language;
     let draws_subtitles = project.adds.subtitles() && project.burn_subtitles;
     // More often than the screen can show would only slow it down.
     let sent = Cell::new(None);
@@ -341,7 +357,7 @@ fn work(
     let old: Vec<_> = project.lines.iter().map(|line| !line.needs_translation()).collect();
     let taskbar = Taskbar(app);
     let report = |step, step_share: f64| {
-        let share = overall(&steps, draws_subtitles, step, step_share);
+        let share = overall(&steps, language, draws_subtitles, step, step_share);
         let now = (step, (share * 200.0) as u32, (step_share * 100.0) as u32);
         if sent.replace(Some(now)) != Some(now) {
             let latest = if step == Step::Translate { latest.borrow().clone() } else { Vec::new() };

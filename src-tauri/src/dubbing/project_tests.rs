@@ -192,3 +192,12 @@ fn a_chosen_place_is_kept_until_something_was_written_there() {
     assert!(!left(&mut project), "written once, and deleted by the user");
     fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_project_from_before_there_was_a_choice_is_english() {
+    let project = Project::new("film.mp4".into(), Kind::Film, "a".into());
+    let mut saved = serde_json::to_value(&project).unwrap();
+    assert_eq!(saved["language"], "english");
+    saved.as_object_mut().unwrap().remove("language");
+    assert_eq!(serde_json::from_value::<Project>(saved).unwrap().language, Language::English);
+}

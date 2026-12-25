@@ -148,8 +148,8 @@ impl Tools {
     }
 
     /// Installs what is missing. Goes on where an earlier call stopped. Returns false when `cancelled` became true.
-    /// `runtime` is the folder with the libraries of Visual C++.
-    pub async fn install(&self, root: &Path, runtime: &Path, mut cancelled: watch::Receiver<bool>, on_progress: impl Fn(Progress)) -> Result<bool, String> {
+    /// `runtime` is the folder with the libraries of Visual C++. Downloads of `other`, which may be half done, stay.
+    pub async fn install(&self, other: &Tools, root: &Path, runtime: &Path, mut cancelled: watch::Receiver<bool>, on_progress: impl Fn(Progress)) -> Result<bool, String> {
         let wrong = self.wrong_files(root);
         let work = root.join(WORK);
         fs::create_dir_all(&work).map_err(|e| format!("Không ghi được vào {}: {e}", root.display()))?;
@@ -174,9 +174,18 @@ impl Tools {
             blocking(move || put_in_place(&file, &downloaded, &root, &runtime)).await.map_err(|e| format!("Không cài được {}: {e}", component.name))?;
             others += content.size;
         }
-        // Only leftovers of older versions are still in there.
-        let _ = fs::remove_dir_all(work);
+        other.keep_only_own(&work);
         Ok(true)
+    }
+
+    /// Everything else in there is a leftover of an older version.
+    fn keep_only_own(&self, work: &Path) {
+        let is_own = |name: &str| self.0.iter().flat_map(|component| &component.files).any(|file| name.starts_with(&file.sha256));
+        for entry in fs::read_dir(work).into_iter().flatten().flatten().filter(|entry| !is_own(&entry.file_name().to_string_lossy())) {
+            let _ = if entry.path().is_dir() { fs::remove_dir_all(entry.path()) } else { fs::remove_file(entry.path()) };
+        }
+        // Only works when nothing is left.
+        let _ = fs::remove_dir(work);
     }
 }
 

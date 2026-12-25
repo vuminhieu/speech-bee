@@ -1,9 +1,10 @@
 //! Translates the lines of a project, in groups so that each line is understood in its context.
 
 use super::{
+    han::has_han,
     job::Job,
     names,
-    project::{Line, Project},
+    project::{Language, Line, Project},
     translate_prompt as prompt,
 };
 use std::ops::Range;
@@ -26,8 +27,11 @@ pub async fn translate(
     mut save: impl FnMut(&Project) -> Result<(), String>,
     on_share: impl Fn(f64),
 ) -> Result<(), String> {
-    names::correct_lines(&mut project.lines, &project.names);
-    let background = prompt::background(project.kind, &project.notes, &project.names);
+    // For Chinese the names are in the question instead.
+    if project.language == Language::English {
+        names::correct_lines(&mut project.lines, &project.names);
+    }
+    let background = prompt::background(project);
     let missing = |project: &Project| project.lines.iter().filter(|line| line.needs_translation()).count();
     let all = missing(project);
     while let Some(range) = next_group(project) {
@@ -55,7 +59,10 @@ pub async fn translate(
 
 async fn one_by_one(project: &mut Project, range: Range<usize>, background: &str, translator: &impl Translator, job: &Job) -> Result<(), String> {
     for line in &mut project.lines[range] {
-        let answer = job.unless_cancelled(translator.ask(&prompt::single(background, line), LINE_TOKENS)).await?;
+        let mut answer = job.unless_cancelled(translator.ask(&prompt::single(background, line), LINE_TOKENS)).await?;
+        if has_han(&answer) {
+            answer = job.unless_cancelled(translator.ask(&prompt::single_without_chinese(background, line), LINE_TOKENS)).await?;
+        }
         match prompt::read_single(&answer, &line.en) {
             Some(vi) => line.vi = vi,
             // Better the original voice than nonsense.

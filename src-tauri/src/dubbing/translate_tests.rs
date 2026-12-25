@@ -210,3 +210,54 @@ fn only_corrected_lines_are_translated_again() {
     // Shares of these two, not of the whole video.
     assert_eq!(*shares.borrow(), [0.0, 0.5]);
 }
+
+fn chinese(lines: &[&str]) -> Project {
+    let mut project = Project::new(PathBuf::from("film.mp4"), Kind::Film, "voice".into());
+    project.language = Language::Chinese;
+    project.lines = lines.iter().enumerate().map(|(i, text)| Line::new(i as f64, i as f64 + 0.9, (*text).into())).collect();
+    project
+}
+
+#[test]
+fn what_is_asked_about_an_english_film_stays_as_it_was() {
+    let mut project = project(1);
+    project.notes = " Peter gọi Reggie là em ".into();
+    project.names = vec![super::super::project::Name { name: "Dyle".into(), heard: "Dial".into() }];
+    let want = "Dialogue of a film for Vietnamese voice-over. Use natural spoken Vietnamese and consistent forms of address.\nPeter gọi Reggie là em\nNames, always written exactly like this: Dyle.";
+    assert_eq!(translate_prompt::background(&project), want);
+}
+
+#[test]
+fn a_long_translation_of_a_long_chinese_line_is_kept() {
+    let source = "很多企业一上来就想自己训练一个大模型，结果花了几千万，买了一堆显卡，招了一批工程师，最后发现做出来的东西还不如直接调用别人的接口。";
+    let long = "từ ".repeat(70);
+    assert!(translate_prompt::read_answer(&format!("1| {long}"), 0..1, &[source]).is_some());
+    assert!(translate_prompt::read_single(&"từ ".repeat(400), source).is_none());
+    assert!(translate_prompt::read_single(&long, "什么条件？").is_none());
+}
+
+#[test]
+fn chinese_characters_do_not_stay_in_a_translation() {
+    // The group, then the line alone, then once more with a reminder.
+    let translator = fake(|call, _| Ok(match call { 1 => "1| tôi xin先 trò chuyện", 2 => "tôi xin先 nói", _ => "tôi xin nói trước" }.into()));
+    let mut project = chinese(&["我先聊聊"]);
+    run(&mut project, &translator, &Job::default()).unwrap();
+    assert_eq!((project.lines[0].vi.as_str(), project.lines[0].skip), ("tôi xin nói trước", false));
+    assert!(translator.asked.borrow()[2].contains("must not contain any Chinese"));
+
+    let translator = fake(|_, _| Ok("先".into()));
+    let mut project = chinese(&["我先聊聊"]);
+    run(&mut project, &translator, &Job::default()).unwrap();
+    assert_eq!((project.lines[0].vi.as_str(), project.lines[0].skip, translator.asked.borrow().len()), ("", true, 3));
+}
+
+#[test]
+fn chinese_names_are_translated_and_not_put_into_the_lines() {
+    let mut project = chinese(&["祝枝山，你来了。"]);
+    project.names = vec![super::super::project::Name { name: "Chúc Chi Sơn".into(), heard: "祝枝山，枝山".into() }, super::super::project::Name { name: "".into(), heard: "他".into() }];
+    let translator = fake(|_, _| Ok("1| Chúc Chi Sơn, anh đến rồi.".into()));
+    run(&mut project, &translator, &Job::default()).unwrap();
+    let asked = &translator.asked.borrow()[0];
+    assert!(asked.contains("translations: 祝枝山 translates to Chúc Chi Sơn; 枝山 translates to Chúc Chi Sơn.") && asked.contains("Hán Việt"), "{asked}");
+    assert_eq!(project.lines[0].en, "祝枝山，你来了。");
+}

@@ -13,6 +13,11 @@ pub fn correct_lines(lines: &mut [Line], names: &[Name]) {
     }
 }
 
+/// How a name is written in a Chinese video.
+pub fn spellings(name: &Name) -> impl Iterator<Item = &str> {
+    name.heard.split([',', '，', '、']).map(str::trim).filter(|spelling| !spelling.is_empty())
+}
+
 /// Only what the user lists is replaced. Guessing would turn "Water" into "Walter".
 fn correct(text: &str, names: &[Name]) -> String {
     let mut known: Vec<(&str, &str)> = Vec::new();
