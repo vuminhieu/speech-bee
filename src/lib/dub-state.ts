@@ -12,6 +12,10 @@ export function stateOf(item: Pick<DubbingSummary, "problem" | "exported" | "tri
   return item.trimmed ? "Có thay đổi, cần dựng lại giọng" : "Chưa đọc xong";
 }
 
+/** A video was written before, so the user can have it made again. Whether anything changed since is `exported`. */
+export const canRemake = (project: Pick<Dubbing, "waitsForReview" | "lastVideo" | "exports">) =>
+  !project.waitsForReview && (project.lastVideo !== null || project.exports.length > 0);
+
 export interface SoundNotice {
   text: string;
   button: string;

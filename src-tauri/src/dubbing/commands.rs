@@ -7,6 +7,7 @@ use super::{
     library::{overall, Library, Summary},
     project::{Adds, Language, Line, Project, Step},
     read_lines::reads_other_words,
+    remake::{is_same_kind, last_video, new_place, same_place},
     tools::check_models,
     studio::{finished_name, name_for, undo_missing, Studio, DUBBED, PICTURE},
     write_video::is_same_file,
@@ -52,6 +53,10 @@ pub struct Dubbing {
     picture: Option<PathBuf>,
     /// Size of the exported video. `None` before the export and when the file is gone.
     output_bytes: Option<u64>,
+    /// The newest finished video that is still there. `output` may already name the next one.
+    last_video: Option<PathBuf>,
+    /// It is of the kind that would be made now, so that the new one may take its place.
+    last_video_fits: bool,
     /// Some lines were read before the user changed how their words are read.
     outdated_words: bool,
 }
@@ -118,6 +123,8 @@ fn shown(app: &AppHandle, project: Project) -> Dubbing {
         sound,
         picture,
         output_bytes,
+        last_video: last_video(&project).map(Into::into),
+        last_video_fits: is_same_kind(&project),
         outdated_words,
         project,
     }
@@ -277,7 +284,7 @@ pub async fn run_dubbing(
     let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
     blocking(move || {
         let last = if write { Step::Write } else { Step::Mix };
-        work(&app, &id, last, &job, &on_progress, |project| {
+        work(&app, &id, last, &job, &on_progress, None, |project| {
             if write && project.approved && !project.is_finished(Step::Write) {
                 project.leave_written_output();
             }
@@ -323,11 +330,60 @@ pub async fn export_dubbing(
         if is_same_file(&output, &project.video) {
             return Err("Không ghi đè lên video gốc. Hãy chọn tên khác.".into());
         }
-        work(&app, &id, Step::Write, &job, &on_progress, |project| {
+        work(&app, &id, Step::Write, &job, &on_progress, None, |project| {
             project.output = Some(output);
             project.change_result(adds, burn_subtitles);
             project.undo(&[Step::Write]);
         })
+    })
+    .await
+}
+
+/// Makes the video again with what the user changed, without asking where. With `replace` it takes the place of the last
+/// one, otherwise it gets a name of its own beside it. Returns `None` when cancelled; the last video then stays as it was.
+#[tauri::command]
+pub async fn remake_dubbing(
+    app: AppHandle,
+    activity: State<'_, Activity>,
+    library: State<'_, Library>,
+    id: String,
+    replace: bool,
+    on_progress: Channel<DubbingProgress>,
+) -> Result<Option<Dubbing>, String> {
+    let running = library.begin()?;
+    let job = Arc::clone(&running.job);
+    let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
+    blocking(move || {
+        let projects = &app.state::<Library>().projects;
+        let mut project = Project::open(projects, &id)?;
+        project.check_approved()?;
+        let video = app.state::<Studio>().probe(&project.video)?;
+        let output = if replace { same_place(projects, &project, &video)? } else { new_place(&project, &video) };
+        let earlier = last_video(&project).map(PathBuf::from);
+        project.output = Some(output.clone());
+        app.state::<Studio>().check_space(&project, Step::Write)?;
+        // Reading may have taken long, and the user may have saved something under that name meanwhile.
+        let look_again = |project: &mut Project| {
+            if project.output.as_ref().is_some_and(|output| output.exists()) {
+                project.output = Some(if replace { same_place(projects, project, &video)? } else { new_place(project, &video) });
+            }
+            Ok(())
+        };
+        let made = work(&app, &id, Step::Write, &job, &on_progress, Some(&look_again), |project| {
+            project.output = Some(output);
+            project.undo(&[Step::Write]);
+        });
+        if !matches!(made, Ok(Some(_))) {
+            // The new name leads nowhere, and the screen should still find the video that is there.
+            if let Ok(mut project) = Project::open(projects, &id) {
+                if !project.is_finished(Step::Write) && project.output.as_ref().is_none_or(|output| !output.is_file()) {
+                    project.output = earlier;
+                    // Why the work ended is more important than this.
+                    let _ = project.save(projects);
+                }
+            }
+        }
+        made
     })
     .await
 }
@@ -338,6 +394,7 @@ fn work(
     last: Step,
     job: &Job,
     on_progress: &Channel<DubbingProgress>,
+    before_writing: Option<&dyn Fn(&mut Project) -> Result<(), String>>,
     prepare: impl FnOnce(&mut Project),
 ) -> Result<Option<Dubbing>, String> {
     let mut project = Project::open(&app.state::<Library>().projects, id)?;
@@ -372,7 +429,14 @@ fn work(
     };
     // Taken once: all lines of one run are read by the same words.
     let words = app.state::<Store>().words();
-    match app.state::<Studio>().work(&mut project, last, &app.state::<TtsEngine>(), &words, job, report, remember) {
+    let (studio, tts) = (app.state::<Studio>(), app.state::<TtsEngine>());
+    let go_on = |project: &mut Project, last| studio.work(project, last, &tts, &words, job, &report, &remember);
+    let checked = match before_writing {
+        Some(check) => go_on(&mut project, last.min(Step::Mix)).and_then(|()| check(&mut project)),
+        None => Ok(()),
+    };
+    let worked = checked.and_then(|()| go_on(&mut project, last));
+    match worked {
         Err(_) if job.is_cancelled() => Ok(None),
         Err(e) => Err(e),
         Ok(()) => {

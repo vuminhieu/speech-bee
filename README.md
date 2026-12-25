@@ -151,7 +151,7 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Sửa lời từng câu, nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
 - Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì bấm **Nghe lại theo bảng tên** trong **Tùy chọn**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
 - Lọc nhanh câu cần xem và câu đã rút gọn cho kịp hình.
-- Sửa lời xong thì xuất lại để tệp có thay đổi mới.
+- Sửa lời, đổi giọng hay tùy chọn sau khi đã có video thì hiện nút **Tạo lại video**: AI chỉ đọc lại câu đã sửa, rồi ghi video mới. Mỗi lần được chọn **Lưu thành tệp mới** (bản cũ giữ nguyên) hoặc **Ghi đè bản cũ**.
 - Dừng hoặc tắt ứng dụng lúc nào cũng được, lần sau làm tiếp.
 - **Dọn tệp nặng** của bản đã xuất, lấy lại khoảng 75 đến 80% dung lượng mà vẫn sửa và xuất lại được.
 - Đổi tên bản lồng tiếng, tên tệp video giữ nguyên.
