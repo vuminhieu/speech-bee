@@ -5,6 +5,7 @@ import { type NavItem, Sidebar } from "@/components/sidebar";
 import { Toaster } from "@/components/ui/sonner";
 import { useReadings } from "@/hooks/use-readings";
 import { useSettings } from "@/hooks/use-settings";
+import { useStoredState } from "@/hooks/use-stored-state";
 import { useTranscripts } from "@/hooks/use-transcripts";
 import { useUpdates } from "@/hooks/use-updates";
 import { useVoices } from "@/hooks/use-voices";
@@ -30,10 +31,13 @@ const SCREENS: NavItem<ScreenId>[] = [
 
 const SHORTCUT_ORDER: ScreenId[] = ["speak", "transcribe", "dub", "voices", "storage", "settings"];
 
+const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
+
 export function App() {
   const [screen, setScreen] = useState<ScreenId>("speak");
   const [status, setStatus] = useState<AppStatus | null>(null);
   const settings = useSettings();
+  const [narrowSidebar, setNarrowSidebar] = useStoredState("narrowSidebar", false, isBoolean);
   /** Null until the settings are opened. */
   const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const voices = useVoices();
@@ -76,10 +80,15 @@ export function App() {
     [screen, updates.waiting],
   );
 
-  // Desktop ergonomics: Ctrl+1..6 jumps cleanly between screens.
+  // Desktop ergonomics: Ctrl+1..6 jumps cleanly between screens, Ctrl+B gives them more room.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+      if (event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        if (!event.repeat) setNarrowSidebar(!narrowSidebar);
+        return;
+      }
       const index = Number(event.key) - 1;
       const target = SHORTCUT_ORDER[index];
       if (!target) return;
@@ -88,7 +97,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [navigate]);
+  }, [navigate, narrowSidebar, setNarrowSidebar]);
 
   const items = SCREENS.map((item) =>
     item.id === "dub" ? { ...item, percent: dubPercent ?? installPercent, notice: dubWaiting ? "Bản dịch chờ duyệt" : undefined } : item,
@@ -109,9 +118,11 @@ export function App() {
             }}
             current={screen}
             onNavigate={navigate}
+            narrow={narrowSidebar}
+            onNarrow={setNarrowSidebar}
           />
           {/* Screens stay mounted so typed text and results survive navigation. */}
-          <main className="bg-card studio-surface relative my-2.5 mr-2.5 min-w-0 flex-1 overflow-hidden rounded-2xl border">
+          <main className="@container/screen bg-card studio-surface relative my-2.5 mr-2.5 min-w-0 flex-1 overflow-hidden rounded-2xl border">
             <div className={screen === "speak" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "speak"}>
               <SpeakScreen active={screen === "speak"} voices={voices} readings={readings} />
             </div>

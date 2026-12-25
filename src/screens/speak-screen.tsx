@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { HoneycombVoicePicker } from "@/components/honeycomb-voice-picker";
 import { MAX_SPEED, MIN_SPEED, SpeechControls } from "@/components/speech-controls";
+import { SplitView } from "@/components/split-view";
 import { TakesPanel } from "@/components/takes-panel";
 import { TaskError } from "@/components/task-error";
 import { type TextRange, TextSheet } from "@/components/text-sheet";
@@ -11,8 +12,11 @@ import { useSpeech } from "@/hooks/use-speech";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { type Draft, useTextDraft } from "@/hooks/use-text-draft";
 import type { Voices } from "@/hooks/use-voices";
+import type { PaneSize } from "@/lib/pane-width";
 import { LONG_TEXT_CHARS, MAX_SPEECH_CHARS, sentenceStart } from "@/lib/speech-estimate";
 
+/** Room for four voices next to each other, or up to six. */
+const VOICES: PaneSize = { unit: "rem", usual: 25, min: 20, max: 36 };
 const NOTHING_SELECTED: TextRange = { start: 0, end: 0 };
 /** Text that grows by more than this at once was pasted, not typed. */
 const PASTED_CHARS = 200;
@@ -78,8 +82,8 @@ export function SpeakScreen({ active, voices, readings }: { active: boolean; voi
   };
 
   return (
-    <div className="grid h-full grid-cols-[minmax(0,1fr)_25rem]">
-      <section className="flex min-h-0 flex-col p-7 pb-5 short:pt-4">
+    <SplitView id="speak" label="Giọng đọc" narrow="keep" size={VOICES} side={<HoneycombVoicePicker {...voices} />}>
+      <section className="flex h-full min-h-0 flex-col p-7 pb-5 short:pt-4">
         <div className="mb-4 flex items-baseline justify-between gap-5 short:mb-2">
           <h1 className="shrink-0 text-2xl">Đọc văn bản</h1>
           {draft.fileName && (
@@ -130,10 +134,6 @@ export function SpeakScreen({ active, voices, readings }: { active: boolean; voi
           active={active}
         />
       </section>
-
-      <div className="flex min-h-0 flex-col border-l">
-        <HoneycombVoicePicker {...voices} />
-      </div>
-    </div>
+    </SplitView>
   );
 }

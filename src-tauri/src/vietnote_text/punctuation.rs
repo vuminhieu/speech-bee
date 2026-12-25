@@ -2,8 +2,8 @@
 //!
 //! Follows `punct/punctuate.py` of VietNote ASR (https://github.com/kaisye/vietnote-asr, Apache-2.0).
 
-use ort::{session::Session, value::Tensor};
-use std::{collections::HashMap, fs, path::Path};
+use ort::{environment::Environment, session::Session, value::Tensor};
+use std::{collections::HashMap, fs, path::Path, sync::Mutex};
 use tokenizers::Tokenizer;
 
 /// Words per model run; keeps most inputs within the 192 tokens it was trained on.
@@ -22,9 +22,7 @@ pub struct Punctuator {
 impl Punctuator {
     pub fn load(model_dir: &Path, onnx_runtime: &Path, threads: usize) -> Result<Self, String> {
         let failed = |e: &dyn std::fmt::Display| format!("Không nạp được mô hình dấu câu: {e}");
-        // Loaded from its own library: sherpa-onnx links a separate copy that it does not expose.
-        let environment =
-            ort::init_from(onnx_runtime).map_err(|e| failed(&e))?.with_telemetry(false).build().map_err(|e| failed(&e))?;
+        let environment = environment(onnx_runtime).map_err(|e| failed(&e))?;
         let tokenizer = Tokenizer::from_file(model_dir.join("tokenizer").join("tokenizer.json")).map_err(|e| failed(&e))?;
         let mixed_case = fs::read_to_string(model_dir.join("mixed_case.json")).map_err(|e| failed(&e))?;
         let mixed_case = serde_json::from_str(&mixed_case).map_err(|e| failed(&e))?;
@@ -80,6 +78,18 @@ impl Punctuator {
         }
         Ok(labels)
     }
+}
+
+/// A process may only ever make one, so it is kept for the next time the model is loaded.
+fn environment(onnx_runtime: &Path) -> Result<Environment, String> {
+    static KEPT: Mutex<Option<Environment>> = Mutex::new(None);
+    let mut kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(environment) = &*kept {
+        return Ok(environment.clone());
+    }
+    // Loaded from its own library: sherpa-onnx links a separate copy that it does not expose.
+    let environment = ort::init_from(onnx_runtime).map_err(|e| e.to_string())?.with_telemetry(false).build().map_err(|e| e.to_string())?;
+    Ok(kept.insert(environment).clone())
 }
 
 fn largest(scores: &[f32], token: usize, labels: usize) -> usize {

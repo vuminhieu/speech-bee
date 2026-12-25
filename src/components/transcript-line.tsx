@@ -60,12 +60,12 @@ export const TranscriptLine = memo(function TranscriptLine({ index, segment, onC
               e.currentTarget.blur();
             }
           }}
-          className="border-ring ring-ring/50 -my-1 -ml-2 field-sizing-content w-full max-w-[calc(70ch+1rem)] resize-none rounded-md border bg-transparent px-2 py-0.5 text-base leading-relaxed ring-3 outline-none"
+          className="border-ring ring-ring/50 -my-1 -ml-2 field-sizing-content w-full max-w-[calc(76ch+1rem)] resize-none rounded-md border bg-transparent px-2 py-0.5 text-base leading-relaxed ring-3 outline-none"
         />
       ) : (
         <>
           <p
-            className="max-w-[70ch] cursor-text text-base leading-relaxed"
+            className="max-w-[76ch] cursor-text text-base leading-relaxed"
             title="Bấm để sửa"
             onClick={() => {
               if (window.getSelection()?.isCollapsed !== false) edit();

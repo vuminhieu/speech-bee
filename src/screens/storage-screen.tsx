@@ -1,12 +1,12 @@
-import { BroomIcon, FolderOpenIcon, TrashIcon } from "@phosphor-icons/react";
+import { FolderOpenIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
-import { AnimatePresence, m } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { TRIM_MEANS } from "@/components/dub-trim-dialog";
-import { SPRING_GENTLE } from "@/components/motion-primitives";
 import { SegmentedChoice } from "@/components/segmented-choice";
+import { SplitView } from "@/components/split-view";
 import { StorageBar } from "@/components/storage-bar";
+import { StorageSelection } from "@/components/storage-selection";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -77,105 +77,100 @@ export function StorageScreen({ active, dubbing, onChanged }: Props) {
   const counts = KINDS.map(({ id, one }) => ({ one, count: question.items.filter((item) => item.kind === id).length })).filter(({ count }) => count > 0);
 
   return (
-    <div className="flex h-full flex-col p-7 pb-0">
-      <div className="mb-5 flex items-center gap-3">
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-3 px-7 pt-7 pb-5 short:pt-4 short:pb-3">
         <h1 className="mr-auto text-2xl">Dung lượng</h1>
         <Button variant="outline" onClick={() => void showDataFolder().catch((e) => toast.error(errorMessage(e)))}>
           <FolderOpenIcon /> Mở thư mục dữ liệu
         </Button>
       </div>
-      {usage?.notice && <p className="text-destructive mb-4 text-sm">{usage.notice}</p>}
-      {usage && (
-        <div className="bg-background/50 studio-surface mb-5 rounded-2xl border p-4">
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-4">
-            <div>
-              <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Tổng dung lượng Speech Bee</p>
-              <p className="font-heading text-2xl font-semibold tabular-nums">{total === 0 ? "0" : fileSize(total)}</p>
-            </div>
-            {usage.freeBytes !== null && (
-              <div className="text-right">
-                <p className="text-muted-foreground text-xs">Ổ đĩa còn trống</p>
-                <p className="text-base font-medium tabular-nums">{fileSize(usage.freeBytes)}</p>
+      {usage?.notice && <p className="text-destructive px-7 pb-4 text-sm">{usage.notice}</p>}
+      <div className="min-h-0 flex-1">
+        <SplitView
+          id="storage"
+          label="Tổng dung lượng và mục đã chọn"
+          narrow="around"
+          side={
+            <div className="contents @min-[62rem]/screen:flex @min-[62rem]/screen:flex-col @min-[62rem]/screen:gap-4 @min-[62rem]/screen:px-6 @min-[62rem]/screen:pt-1 @min-[62rem]/screen:pb-7">
+              <div className="order-first px-7 pb-4 @min-[62rem]/screen:p-0">
+                {usage && (
+                  <div className="bg-background/50 studio-surface rounded-2xl border p-4">
+                    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-4">
+                      <div>
+                        <p className="text-muted-foreground text-xs font-medium tracking-wide uppercase">Tổng dung lượng Speech Bee</p>
+                        <p className="font-heading text-2xl font-semibold tabular-nums">{total === 0 ? "0" : fileSize(total)}</p>
+                      </div>
+                      {usage.freeBytes !== null && (
+                        <div className="text-right @min-[62rem]/screen:text-left">
+                          <p className="text-muted-foreground text-xs">Ổ đĩa còn trống</p>
+                          <p className="text-base font-medium tabular-nums">{fileSize(usage.freeBytes)}</p>
+                        </div>
+                      )}
+                    </div>
+                    <StorageBar
+                      total={total}
+                      segments={[
+                        { id: "reading", label: "Bản đọc", bytes: sum(items.filter((i) => i.kind === "reading")), color: "bg-primary" },
+                        { id: "transcript", label: "Bản chép lời", bytes: sum(items.filter((i) => i.kind === "transcript")), color: "bg-shortened" },
+                        { id: "dubbing", label: "Lồng tiếng", bytes: sum(items.filter((i) => i.kind === "dubbing")), color: "bg-success" },
+                        ...(usage.unlistedBytes > 0
+                          ? [{ id: "unlisted", label: "Khác", bytes: usage.unlistedBytes, color: "bg-input" }]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                )}
               </div>
+              <StorageSelection
+                picked={picked}
+                trimmable={trimmable}
+                disabled={working}
+                onTrim={() => ask({ trim: true, items: trimmable })}
+                onRemove={() => ask({ trim: false, items: picked })}
+              />
+            </div>
+          }
+        >
+          <div className="flex h-full flex-col px-7">
+            <div className="mb-3 flex flex-wrap items-center gap-4">
+              <SegmentedChoice label="Loại" labelHidden options={FILTERS} value={filter} onChange={setFilter} />
+              <SegmentedChoice label="Sắp xếp" labelHidden options={ORDERS} value={order} onChange={setOrder} />
+            </div>
+            {dubbing && items.some((item) => item.kind === "dubbing") && (
+              <p className="text-muted-foreground mb-3 text-sm">Đang lồng tiếng một video, nên chưa xóa hay dọn bản lồng tiếng nào được.</p>
             )}
-          </div>
-          <StorageBar
-            total={total}
-            segments={[
-              { id: "reading", label: "Bản đọc", bytes: sum(items.filter((i) => i.kind === "reading")), color: "bg-primary" },
-              { id: "transcript", label: "Bản chép lời", bytes: sum(items.filter((i) => i.kind === "transcript")), color: "bg-shortened" },
-              { id: "dubbing", label: "Lồng tiếng", bytes: sum(items.filter((i) => i.kind === "dubbing")), color: "bg-(--ring)" },
-              ...(usage.unlistedBytes > 0
-                ? [{ id: "unlisted", label: "Khác", bytes: usage.unlistedBytes, color: "bg-input" }]
-                : []),
-            ]}
-          />
-        </div>
-      )}
-      <div className="mb-3 flex flex-wrap items-center gap-4">
-        <SegmentedChoice label="Loại" labelHidden options={FILTERS} value={filter} onChange={setFilter} />
-        <SegmentedChoice label="Sắp xếp" labelHidden options={ORDERS} value={order} onChange={setOrder} />
-      </div>
-      {dubbing && items.some((item) => item.kind === "dubbing") && (
-        <p className="text-muted-foreground mb-3 text-sm">Đang lồng tiếng một video, nên chưa xóa hay dọn bản lồng tiếng nào được.</p>
-      )}
-      {usage && visible.length === 0 && <p className="text-muted-foreground">Chưa có gì được lưu ở đây.</p>}
-      {free.length > 0 && (
-        <label className="flex w-fit cursor-pointer items-center gap-3 px-3 py-1.5 text-sm">
-          <Checkbox checked={picked.length === free.length} disabled={working} onCheckedChange={(on) => select(free.map(keyOf), on === true)} />
-          Chọn hết {free.length.toLocaleString("vi-VN")} mục đang hiện
-        </label>
-      )}
-      <ul className="min-h-0 flex-1 overflow-y-auto pb-4">
-        {visible.map((item) => {
-          const key = keyOf(item);
-          const locked = isLocked(item, dubbing);
-          return (
-            <li key={key}>
-              <label className={cn("flex items-center gap-3 rounded-lg px-3 py-2", locked ? "opacity-60" : "hover:bg-muted cursor-pointer")}>
-                <Checkbox checked={selected.has(key) && !locked} disabled={locked || working} onCheckedChange={(on) => select([key], on === true)} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium" title={item.name}>
-                    {item.name}
-                  </span>
-                  {item.problem && <span className="text-destructive block text-sm [overflow-wrap:anywhere]">{item.problem}</span>}
-                </span>
-                <span className="text-muted-foreground w-28 shrink-0 text-sm">{KINDS.find(({ id }) => id === item.kind)?.name}</span>
-                <span className="text-muted-foreground w-24 shrink-0 text-right text-sm tabular-nums">{shortTime(item.createdAt)}</span>
-                <span className="w-20 shrink-0 text-right text-sm tabular-nums">{fileSize(item.bytes)}</span>
+            {usage && visible.length === 0 && <p className="text-muted-foreground">Chưa có gì được lưu ở đây.</p>}
+            {free.length > 0 && (
+              <label className="flex w-fit cursor-pointer items-center gap-3 px-3 py-1.5 text-sm">
+                <Checkbox checked={picked.length === free.length} disabled={working} onCheckedChange={(on) => select(free.map(keyOf), on === true)} />
+                Chọn hết {free.length.toLocaleString("vi-VN")} mục đang hiện
               </label>
-            </li>
-          );
-        })}
-      </ul>
-      <div className="relative -mx-7">
-        {/* Always there, because screen readers only announce changes in it. */}
-        <p className="sr-only" role="status">
-          {picked.length > 0 && `Đã chọn ${picked.length.toLocaleString("vi-VN")} mục, ${fileSize(sum(picked))}`}
-        </p>
-        <AnimatePresence>
-          {picked.length > 0 && (
-            <m.div
-              initial={{ y: 20, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 20, opacity: 0 }}
-              transition={SPRING_GENTLE}
-              className="bg-surface-elevated studio-elevated flex items-center gap-2.5 border-t px-7 py-3"
-            >
-              <p className="mr-auto font-medium tabular-nums">
-                Đã chọn {picked.length.toLocaleString("vi-VN")} mục · {fileSize(sum(picked))}
-              </p>
-              {trimmable.length > 0 && (
-                <Button variant="outline" disabled={working} onClick={() => ask({ trim: true, items: trimmable })}>
-                  <BroomIcon /> Dọn tệp nặng, lấy lại {fileSize(sum(trimmable, "freeableBytes"))}
-                </Button>
-              )}
-              <Button variant="destructive" disabled={working} onClick={() => ask({ trim: false, items: picked })}>
-                <TrashIcon /> Xóa
-              </Button>
-            </m.div>
-          )}
-        </AnimatePresence>
+            )}
+            <ul className="min-h-0 flex-1 overflow-y-auto pb-4">
+              {visible.map((item) => {
+                const key = keyOf(item);
+                const locked = isLocked(item, dubbing);
+                return (
+                  <li key={key}>
+                    <label className={cn("flex items-center gap-3 rounded-lg px-3 py-2", locked ? "opacity-60" : "hover:bg-muted cursor-pointer")}>
+                      <Checkbox checked={selected.has(key) && !locked} disabled={locked || working} onCheckedChange={(on) => select([key], on === true)} />
+                      <span className="w-20 shrink-0 text-right font-medium tabular-nums">{fileSize(item.bytes)}</span>
+                      <span className="min-w-0 flex-1 pl-2">
+                        <span className="block truncate font-medium" title={item.name}>
+                          {item.name}
+                        </span>
+                        <span className="text-muted-foreground block text-[0.8125rem] tabular-nums">
+                          {KINDS.find(({ id }) => id === item.kind)?.name}, {shortTime(item.createdAt)}
+                        </span>
+                        {item.problem && <span className="text-destructive block text-sm [overflow-wrap:anywhere]">{item.problem}</span>}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </SplitView>
       </div>
 
       <AlertDialog open={asking} onOpenChange={setAsking}>

@@ -86,7 +86,7 @@ export function SpeechControls({ chars, isSelection, blocked, running, speed, on
           </Button>
         )}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Label htmlFor="speed" className="text-muted-foreground shrink-0 font-normal">
           Tốc độ
         </Label>
@@ -101,7 +101,7 @@ export function SpeechControls({ chars, isSelection, blocked, running, speed, on
           onValueChange={([value]) => onSpeedChange(value)}
         />
         <span className="w-10 shrink-0 text-sm font-medium tabular-nums">{speed.toLocaleString("vi-VN")}×</span>
-        <div className="hidden items-center gap-1 xl:flex" role="group" aria-label="Mốc tốc độ nhanh">
+        <div className="hidden items-center gap-1 @min-[38rem]/sheet:flex" role="group" aria-label="Mốc tốc độ nhanh">
           {SPEED_PRESETS.map((preset) => (
             <button
               key={preset}
@@ -127,7 +127,7 @@ export function SpeechControls({ chars, isSelection, blocked, running, speed, on
           {running ? <SpinnerIcon className="size-5 animate-spin" /> : <SpeakerHighIcon weight="fill" className="size-5" />}
           <span>{running ? "Đang tạo giọng" : isSelection ? "Đọc phần chọn" : "Đọc"}</span>
           {!running && (
-            <Kbd className="border-primary-foreground/20 bg-primary-foreground/10 text-primary-foreground/85 hidden shadow-none sm:inline-flex">
+            <Kbd className="border-primary-foreground/20 bg-primary-foreground/10 text-primary-foreground/85 hidden shadow-none @min-[23rem]/sheet:inline-flex">
               Ctrl+↵
             </Kbd>
           )}

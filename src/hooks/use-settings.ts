@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/format";
-import { type Settings, startSettings, type ThemeChoice } from "@/lib/settings";
+import { ROOT_PIXELS, type Settings, startSettings, type TextSize, type ThemeChoice } from "@/lib/settings";
 import { saveSettings } from "@/lib/settings-api";
 
 const OLD_KEYS = ["theme", "autoUpdateCheck"] as const;
@@ -12,21 +12,25 @@ const systemDark = matchMedia("(prefers-color-scheme: dark)");
 const isDark = (choice: ThemeChoice) => (choice === "system" ? systemDark.matches : choice === "dark");
 const showTheme = (dark: boolean) => document.documentElement.classList.toggle("dark", dark);
 
+const showTextSize = (size: TextSize) => void (document.documentElement.style.fontSize = `${ROOT_PIXELS[size]}px`);
+
 // Before anything is drawn.
 showTheme(isDark(start.theme));
+showTextSize(start.textSize);
 
 function followSystem(changed: () => void) {
   systemDark.addEventListener("change", changed);
   return () => systemDark.removeEventListener("change", changed);
 }
 
-const NOTHING: Settings = { theme: null, autoUpdateCheck: null, dubbingVoice: null };
+const NOTHING: Settings = { theme: null, autoUpdateCheck: null, dubbingVoice: null, textSize: null };
 
 /** They take effect at once, and are kept for the next start. */
 export function useSettings() {
   const [theme, setTheme] = useState(start.theme);
   const [autoUpdateCheck, setAutoUpdateCheck] = useState(start.autoUpdateCheck);
   const [dubbingVoice, setDubbingVoice] = useState(start.dubbingVoice);
+  const [textSize, setTextSize] = useState(start.textSize);
   const dark = useSyncExternalStore(followSystem, () => isDark(theme));
 
   useEffect(() => void showTheme(dark), [dark]);
@@ -61,6 +65,12 @@ export function useSettings() {
     chooseDubbingVoice: (id: string) => {
       setDubbingVoice(id);
       save({ dubbingVoice: id });
+    },
+    textSize,
+    chooseTextSize: (next: TextSize) => {
+      setTextSize(next);
+      showTextSize(next);
+      save({ textSize: next });
     },
   };
 }

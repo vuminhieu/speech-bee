@@ -2,7 +2,7 @@
 
 Ứng dụng desktop cho tiếng Việt: đọc văn bản thành giọng nói, tạo giọng riêng từ bản ghi âm và chép lời từ tệp âm thanh. Mọi xử lý diễn ra ngay trên máy của bạn; ứng dụng chỉ dùng mạng để kiểm tra và tải bản cập nhật.
 
-Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi thương mại.
+Phiên bản 0.3.1, chạy trên Windows 10/11 x64. Dự án nội bộ, phi thương mại.
 
 ## Mục lục
 
@@ -21,6 +21,12 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 
 ## Tính năng
 
+### Bố cục
+
+- Mỗi màn có hai khung: nội dung ở bên trái, chi tiết và nút chính ở bên phải. Cửa sổ hẹp thì khung phải xếp vào cùng cột hoặc ẩn đi.
+- Kéo vạch giữa hai khung để đổi bề rộng, bấm đúp để về mặc định. Dùng bàn phím: chọn vạch rồi nhấn mũi tên trái, phải.
+- `Ctrl+B` thu gọn hoặc mở rộng thanh bên. `Ctrl+1` đến `Ctrl+6` chuyển màn.
+
 ### Đọc văn bản
 
 - Nhập, dán, hoặc mở tệp `.docx`, `.doc`, `.txt` bằng nút **Mở tệp** hay kéo thả.
@@ -34,7 +40,7 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 
 - Xem mọi giọng ở một nơi: giọng bạn tạo và 33 giọng có sẵn. Tìm theo tên, lọc theo miền, nam nữ, phong cách, và nghe thử.
 - **Yêu thích** đưa giọng lên đầu ở những nơi chọn giọng. **Ẩn** bỏ giọng có sẵn khỏi những nơi đó, hiện lại được bất cứ lúc nào.
-- Chọn giọng riêng cho Đọc văn bản và cho video lồng tiếng mới.
+- Bấm một giọng để xem chi tiết, rồi chọn dùng để đọc văn bản hoặc cho video lồng tiếng mới.
 - Tạo giọng từ một đoạn mẫu dài 3 đến 8 giây, chọn ngay trên sóng âm.
 - Nhận WAV, MP3, M4A, MP4, AAC, FLAC, OGG.
 - Đổi tên mọi giọng; giọng có sẵn trả về tên gốc được. Chỉ giọng bạn tạo mới xóa được.
@@ -85,7 +91,7 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 
 ### Cài đặt
 
-- **Giao diện:** nền sáng, tối, hoặc theo Windows.
+- **Giao diện:** nền sáng, tối, hoặc theo Windows; cỡ chữ nhỏ, vừa, lớn.
 - **Cách đọc:** dạy máy đọc tên riêng và từ viết tắt theo ý bạn, ví dụ `OpenAI` đọc là `Open Ây Ai`. Dùng chung cho Đọc văn bản và Lồng tiếng video; văn bản và phụ đề giữ nguyên chữ gốc.
   - Nghe so sánh hai cách đọc trước khi lưu. Vài từ có sẵn, bạn sửa, tắt hoặc trả về mặc định được.
   - Phân biệt chữ hoa và chữ thường, nên dòng `AI` không đụng tới chữ "ai".

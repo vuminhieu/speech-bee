@@ -24,8 +24,10 @@ export function useWords(onChanged: () => void) {
   /** Fails with a message for the user. */
   const change = (request: () => Promise<WordList>) => {
     const next = last.current.then(async () => {
-      setList(await request());
+      const changed = await request();
+      setList(changed);
       onChanged();
+      return changed;
     });
     last.current = next.catch(() => undefined);
     return next;

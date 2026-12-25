@@ -145,7 +145,7 @@ export function DubPlayer({ project, lines, onTime, onFail, ref }: Props) {
         )}
       </div>
       {url && <audio ref={sound} src={url} muted={heard !== "dubbed"} preload="auto" onError={() => setSoundFailed(true)} onCanPlay={follow} />}
-      <div className="my-2.5 flex items-center gap-3">
+      <div className="my-2.5 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button variant="ghost" size="icon-lg" aria-label={playing ? "Dừng" : "Phát"} onClick={toggle}>
           {playing ? <PauseIcon weight="fill" className="size-5" /> : <PlayIcon weight="fill" className="size-5" />}
         </Button>
