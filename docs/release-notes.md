@@ -2,6 +2,12 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.4.2
+
+- Ba màn có tên mới: Text to Speech, Speech to Text, VietSub và Thuyết Minh.
+- Thanh bên và lúc chuyển màn chuyển động êm hơn. Dùng Remote Desktop thì vào Cài đặt, phần Giao diện, chọn Chuyển động là Mượt.
+- Video mới mặc định in phụ đề vào hình và để lời gốc ở mức Vừa. Vẫn đổi được cho từng video.
+
 ## 0.4.1
 
 - Nút Kiểm tra cập nhật ngay ở thanh bên, phía trên Cài đặt.
