@@ -1,7 +1,8 @@
 import { ArrowCounterClockwiseIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, UserSoundIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
-import { memo, useEffect, useRef, useState } from "react";
+import { memo } from "react";
 import { Button } from "@/components/ui/button";
+import { useSavedText } from "@/hooks/use-saved-text";
 import { isShortened, lineProblem, readText, timeOf } from "@/lib/dub-lines";
 import type { DubLine, LineChange } from "@/lib/dubbing-api";
 import { clock } from "@/lib/format";
@@ -10,6 +11,10 @@ interface Props {
   index: number;
   line: DubLine;
   current: boolean;
+  /** The translation is not approved yet, so the English can be corrected too. */
+  reviewing: boolean;
+  /** Only a guess, before it is read. */
+  tooLong: boolean;
   preview: "loading" | "playing" | null;
   onSeek: (seconds: number) => void;
   /** Resolves to false when it could not be saved. */
@@ -17,28 +22,16 @@ interface Props {
   onPreview: (index: number, text: string) => void;
 }
 
+const BOX =
+  "focus-visible:border-ring focus-visible:ring-ring/50 hover:border-border -ml-2 block field-sizing-content w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-0.5 outline-none focus-visible:ring-3";
+
 /** One sentence. Only visible rows are drawn, because a film has more than a thousand. */
-export const DubLineRow = memo(function DubLineRow({ index, line, current, preview, onSeek, onChange, onPreview }: Props) {
-  const saved = readText(line);
-  const [text, setText] = useState(saved);
-  /** What the project has or is about to have. */
-  const sent = useRef(saved);
-  useEffect(() => {
-    const before = sent.current;
-    sent.current = saved;
-    // Words typed since then are newer than this answer.
-    setText((text) => (text === before ? saved : text));
-  }, [saved]);
+export const DubLineRow = memo(function DubLineRow({ index, line, current, reviewing, tooLong, preview, onSeek, onChange, onPreview }: Props) {
+  const vietnamese = useSavedText(readText(line), (vi) => onChange({ index, vi }));
+  const english = useSavedText(line.en, (en) => onChange({ index, en }), true);
+  const { text } = vietnamese;
   const problem = lineProblem(line);
   const number = index + 1;
-
-  const save = async () => {
-    const vi = text.trim();
-    setText(vi);
-    if (vi === sent.current) return;
-    sent.current = vi;
-    if (!(await onChange({ index, vi })) && sent.current === vi) sent.current = saved;
-  };
 
   return (
     <li
@@ -55,19 +48,31 @@ export const DubLineRow = memo(function DubLineRow({ index, line, current, previ
         {clock(line.start)}
       </button>
       <div className="min-w-0 flex-1">
-        <p className="selectable text-muted-foreground text-[0.8125rem]">{line.en}</p>
+        {reviewing ? (
+          <textarea
+            aria-label={`Lời Anh câu ${number}`}
+            lang="en"
+            rows={1}
+            value={english.text}
+            onChange={(e) => english.setText(e.target.value)}
+            onBlur={() => void english.save()}
+            className={cn(BOX, "text-muted-foreground text-[0.8125rem]")}
+          />
+        ) : (
+          <p className="selectable text-muted-foreground text-[0.8125rem]">{line.en}</p>
+        )}
         <textarea
           aria-label={`Lời Việt câu ${number}`}
           rows={1}
           value={text}
-          onChange={(e) => setText(e.target.value)}
-          onBlur={() => void save()}
-          className={cn(
-            "focus-visible:border-ring focus-visible:ring-ring/50 hover:border-border -ml-2 block field-sizing-content w-full resize-none rounded-md border border-transparent bg-transparent px-2 py-0.5 text-base outline-none focus-visible:ring-3",
-            line.skip && "line-through opacity-50",
-          )}
+          onChange={(e) => vietnamese.setText(e.target.value)}
+          onBlur={() => void vietnamese.save()}
+          className={cn(BOX, "text-base", line.skip && "line-through opacity-50")}
         />
         {problem && <p className="text-destructive text-[0.8125rem]">{problem}</p>}
+        {tooLong && (
+          <p className="text-shortened text-[0.8125rem]">{line.edited ? "Có thể quá dài, sẽ phải đọc nhanh" : "Có thể quá dài, ứng dụng có thể rút gọn khi đọc"}</p>
+        )}
         {isShortened(line) && (
           <details className="text-[0.8125rem]">
             <summary className="text-shortened focus-visible:ring-ring/50 w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-3">Đã rút gọn cho kịp hình</summary>
@@ -102,7 +107,8 @@ export const DubLineRow = memo(function DubLineRow({ index, line, current, previ
           title={line.skip ? "Đang giữ tiếng gốc. Bấm để đọc tiếng Việt" : "Giữ tiếng gốc ở câu này"}
           aria-label={`Giữ tiếng gốc câu ${number}`}
           aria-pressed={line.skip}
-          disabled={!line.vi}
+          // Before the approval, a line without a translation can still get one.
+          disabled={!line.vi && (!reviewing || line.edited)}
           onClick={() => void onChange({ index, skip: !line.skip })}
           className={cn(line.skip && "bg-accent text-accent-foreground")}
         >

@@ -78,6 +78,9 @@ pub struct Line {
     /// What the recogniser made of it, when names in `en` were corrected.
     #[serde(default)]
     pub recognised: Option<String>,
+    /// The user wrote `en`, so names in it are not corrected.
+    #[serde(default)]
+    pub en_edited: bool,
     /// The full translation; empty until there is one.
     pub vi: String,
     /// What is really read: `vi`, or a shorter wording that fits the time better.
@@ -94,7 +97,23 @@ pub struct Line {
 
 impl Line {
     pub fn new(start: f64, end: f64, en: String) -> Self {
-        Self { start, end, en, recognised: None, vi: String::new(), spoken: None, edited: false, skip: false, placed: None }
+        Self { start, end, en, recognised: None, en_edited: false, vi: String::new(), spoken: None, edited: false, skip: false, placed: None }
+    }
+
+    /// Still has to be translated. Lines the user emptied and those that could not be translated do not.
+    pub fn needs_translation(&self) -> bool {
+        self.vi.is_empty() && !self.skip && !self.edited
+    }
+
+    /// Lets it be translated again, unless the user wrote the translation or left the line out.
+    pub fn forget_translation(&mut self) {
+        if !self.edited && (!self.skip || self.vi.is_empty()) {
+            // Skipped because it could not be translated: worth another try.
+            self.skip = false;
+            self.vi.clear();
+            self.spoken = None;
+            self.placed = None;
+        }
     }
 }
 
@@ -127,6 +146,9 @@ pub struct Project {
     #[serde(default)]
     pub trimmed: bool,
     pub lines: Vec<Line>,
+    /// The translation may be read. Projects from before there was a review never wait for one.
+    #[serde(default = "yes")]
+    pub approved: bool,
     /// The video everything was made from.
     #[serde(default)]
     pub source: Option<Source>,
@@ -139,6 +161,10 @@ pub struct Source {
     pub seconds: f64,
     pub bytes: u64,
     pub modified: std::time::SystemTime,
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Deserialize)]
@@ -163,6 +189,7 @@ impl Project {
             exports: Vec::new(),
             trimmed: false,
             lines: Vec::new(),
+            approved: true,
             source: None,
             finished: Vec::new(),
         }
@@ -244,6 +271,38 @@ impl Project {
 
     pub fn next_step(&self) -> Option<Step> {
         Step::ALL.into_iter().find(|step| !self.finished.contains(step))
+    }
+
+    /// The translation is finished, and the user has to look at it before it is read.
+    pub fn waits_for_review(&self) -> bool {
+        !self.approved && self.is_finished(Step::Translate)
+    }
+
+    /// How far the work may go when it is asked to go up to `last`.
+    pub fn last_allowed(&self, last: Step) -> Step {
+        if self.approved { last } else { last.min(Step::Translate) }
+    }
+
+    pub fn check_approved(&self) -> Result<(), String> {
+        if self.approved { Ok(()) } else { Err("Hãy duyệt bản dịch trước khi xuất video.".into()) }
+    }
+
+    pub fn approve(&mut self) -> Result<(), String> {
+        if !self.waits_for_review() {
+            return Err("Video này không có bản dịch nào đang chờ duyệt.".into());
+        }
+        match self.lines.iter().filter(|line| line.needs_translation()).count() {
+            0 => self.approved = true,
+            missing => return Err(format!("Còn {missing} câu chờ dịch lại. Hãy dịch lại hoặc tự viết câu tiếng Việt trước khi duyệt.")),
+        }
+        Ok(())
+    }
+
+    /// Before the approval, lines whose English was corrected are translated when the work goes on.
+    pub fn translate_missing(&mut self) {
+        if self.waits_for_review() && self.lines.iter().any(Line::needs_translation) {
+            self.undo(&[Step::Translate]);
+        }
     }
 }
 

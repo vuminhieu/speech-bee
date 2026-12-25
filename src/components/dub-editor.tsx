@@ -1,4 +1,4 @@
-import { ExportIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, WaveformIcon } from "@phosphor-icons/react";
+import { CheckCircleIcon, ExportIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, WaveformIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog
 import type { DubbingState } from "@/hooks/use-dubbing";
 import { useLinePreview } from "@/hooks/use-line-preview";
 import type { Voice } from "@/lib/api";
-import { type LineFilter, lineAt, passes } from "@/lib/dub-lines";
+import { type LineFilter, lineAt, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
 import { soundNotice } from "@/lib/dub-state";
 import { type Dubbing, type DubbingSettings, type LineChange, showDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage, fileSize } from "@/lib/format";
@@ -23,6 +23,8 @@ const FILTERS: { id: LineFilter; name: string }[] = [
   { id: "problems", name: "Cần xem" },
   { id: "shortened", name: "Đã rút gọn" },
 ];
+/** Before anything is read, nothing is shortened yet. */
+const REVIEW_FILTERS: typeof FILTERS = [...FILTERS.slice(0, 2), { id: "long", name: "Có thể quá dài" }];
 
 interface Props {
   /** Holds the buttons for the whole video. */
@@ -33,16 +35,25 @@ interface Props {
 }
 
 export function DubEditor({ actions, project, dubbing, voices }: Props) {
-  const { id, lines, kind, notes, names, voice, originalVoice } = project;
+  const { id, lines, kind, notes, names, voice, originalVoice, waitsForReview: reviewing } = project;
   const player = useRef<PlayerHandle>(null);
   const [playable, setPlayable] = useState(true);
   const [now, setNow] = useState(-1);
-  const [filter, setFilter] = useState<LineFilter>("all");
+  const [chosenFilter, setFilter] = useState<LineFilter>("all");
+  /** The line that had the cursor last. It stays when a change takes it out of the filter, because the user may still type in it. */
+  const [held, setHeld] = useState<string | null>(null);
   const [open, setOpen] = useState<"settings" | "export" | null>(null);
   const [replacing, setReplacing] = useState(false);
   const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice });
   const { preview, toggle } = useLinePreview(voice);
-  const counts = useMemo(() => Object.fromEntries(FILTERS.map(({ id }) => [id, lines.filter((line) => passes(line, id)).length])), [lines]);
+  const filters = reviewing ? REVIEW_FILTERS : FILTERS;
+  const filter = filters.some(({ id }) => id === chosenFilter) ? chosenFilter : "all";
+  const tooLong = useMemo(() => lines.map((line, index) => reviewing && mayBeTooLong(line, lines[index + 1])), [lines, reviewing]);
+  const counts = useMemo(
+    () => Object.fromEntries(filters.map(({ id }) => [id, lines.filter((line, index) => passes(line, id, tooLong[index])).length])),
+    [filters, lines, tooLong],
+  );
+  const untranslated = useMemo(() => lines.filter(needsTranslation).length, [lines]);
   const { changeLines } = dubbing;
 
   const seek = useCallback((seconds: number) => player.current?.play(seconds), []);
@@ -90,9 +101,26 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
             <Button variant="outline" size="lg" onClick={() => setOpen("settings")}>
               <SlidersHorizontalIcon /> Giọng và ghi chú
             </Button>
-            <Button size="lg" className="px-4" disabled={!project.videoFound} onClick={() => setOpen("export")}>
-              <ExportIcon weight="fill" /> Xuất video
-            </Button>
+            {reviewing && untranslated > 0 && (
+              <Button size="lg" className="px-4" disabled={!project.videoFound} onClick={() => void dubbing.translateMissing(id)}>
+                <TranslateIcon weight="fill" /> Dịch lại {untranslated.toLocaleString("vi-VN")} câu
+              </Button>
+            )}
+            {reviewing ? (
+              <Button
+                size="lg"
+                variant={untranslated > 0 ? "outline" : "default"}
+                className="px-4"
+                disabled={!project.videoFound || untranslated > 0}
+                onClick={() => void dubbing.approve(id)}
+              >
+                <CheckCircleIcon weight="fill" /> {project.output ? "Duyệt và đọc" : "Duyệt và tạo video"}
+              </Button>
+            ) : (
+              <Button size="lg" className="px-4" disabled={!project.videoFound} onClick={() => setOpen("export")}>
+                <ExportIcon weight="fill" /> Xuất video
+              </Button>
+            )}
           </>,
           actions,
         )}
@@ -102,6 +130,16 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
             <DubPlayer ref={player} project={project} onTime={showTime} onFail={fail} />
           ) : (
             <p className="text-muted-foreground text-sm">Không phát được video này trong ứng dụng. Bạn vẫn sửa lời, nghe từng câu và xuất như thường.</p>
+          )}
+          {reviewing && (
+            <div className="bg-accent/50 mt-4 rounded-lg px-3 py-2.5 text-sm" role="status">
+              <p className="font-medium">{untranslated > 0 ? `${untranslated.toLocaleString("vi-VN")} câu chờ dịch lại` : "Bản dịch chờ bạn duyệt"}</p>
+              <p>
+                {untranslated > 0
+                  ? "Sửa hết các câu tiếng Anh cần sửa rồi dịch lại một lượt, hoặc tự viết câu tiếng Việt."
+                  : "Sửa lời ở bảng bên cạnh, chữ được lưu ngay. Duyệt xong giọng Việt mới được đọc."}
+              </p>
+            </div>
           )}
           {notice && (
             <div className="bg-accent/50 mt-4 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm">
@@ -113,7 +151,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
           )}
           {isThere && (
             <p className="text-muted-foreground mt-4 text-sm">
-              {isSaved ? `Video đã lưu, ${fileSize(project.outputBytes ?? 0)}:` : "Video đã lưu chưa có thay đổi mới, hãy xuất lại:"}{" "}
+              {isSaved ? `Video đã lưu, ${fileSize(project.outputBytes ?? 0)}:` : reviewing ? "Video đã lưu có bản dịch trước:" : "Video đã lưu chưa có thay đổi mới, hãy xuất lại:"}{" "}
               <span className="selectable [overflow-wrap:anywhere]">{project.output}</span>
             </p>
           )}
@@ -122,12 +160,15 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
 
         <section className="flex min-h-0 flex-col" aria-label="Lời từng câu">
           <div className="flex flex-wrap items-center gap-1.5 pb-3">
-            {FILTERS.map(({ id, name }) => (
+            {filters.map(({ id, name }) => (
               <button
                 key={id}
                 type="button"
                 aria-pressed={filter === id}
-                onClick={() => setFilter(id)}
+                onClick={() => {
+                  setFilter(id);
+                  setHeld(null);
+                }}
                 className={cn(
                   "hover:bg-muted focus-visible:ring-ring/50 h-7 rounded-full border px-2.5 text-[0.8125rem] tabular-nums outline-none focus-visible:ring-3",
                   filter === id && "bg-foreground text-background hover:bg-foreground border-transparent",
@@ -141,15 +182,17 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
             </Button>
           </div>
           {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, changesFor)} />}
-          <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4">
+          <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
             {lines.map(
               (line, index) =>
-                passes(line, filter) && (
+                (passes(line, filter, tooLong[index]) || held === `dub-line-${index}`) && (
                   <DubLineRow
                     key={index}
                     index={index}
                     line={line}
                     current={index === now}
+                    reviewing={reviewing}
+                    tooLong={tooLong[index]}
                     preview={preview?.index === index ? preview.phase : null}
                     onSeek={seek}
                     onChange={change}
@@ -157,7 +200,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
                   />
                 ),
             )}
-            {counts[filter] === 0 && <li className="text-muted-foreground p-4">Không có câu nào.</li>}
+            {counts[filter] === 0 && held === null && <li className="text-muted-foreground p-4">Không có câu nào.</li>}
           </ol>
         </section>
       </div>
@@ -179,7 +222,7 @@ export function DubEditor({ actions, project, dubbing, voices }: Props) {
           >
             <TranslateIcon /> Dịch lại theo tên và ghi chú
           </Button>
-          <p className="text-muted-foreground mt-2 text-sm">Câu bạn đã tự sửa được giữ nguyên.</p>
+          <p className="text-muted-foreground mt-2 text-sm">Câu bạn đã tự sửa được giữ nguyên. Dịch xong sẽ dừng để bạn duyệt.</p>
         </DialogContent>
       </Dialog>
     </>

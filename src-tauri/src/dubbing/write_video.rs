@@ -22,12 +22,12 @@ fn pictures(container: Container, burn: bool) -> &'static str {
     if burn || container == Container::Mkv { "-map 0:V" } else { "-map 0:v" }
 }
 
-/// Writes the first moment of a video again as it is. Fails when the file has a picture or sound that ffmpeg can read,
+/// Writes the first moment of a video again as it is. Fails when the file has a picture that ffmpeg can read,
 /// but not write into the same kind of file. Returns the options for the subtitles that can be kept.
 fn copyable_subtitles(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) -> Result<&'static str, String> {
     let trial = folder.join(format!("trial-{}", uuid::Uuid::new_v4().simple()));
     let copy = |subtitles: &str| {
-        let options = [pictures(video.container, false), "-map 0:a", subtitles, "-map 0:t? -c copy -t 0.1 -f", video.container.format()].join(" ");
+        let options = [pictures(video.container, false), subtitles, "-map 0:t? -c copy -t 0.1 -f", video.container.format()].join(" ");
         let args: Vec<_> = ["-i".into(), video.path.clone().into()].into_iter().chain(options.split_whitespace().map(Into::into)).collect();
         let copied = ffmpeg.run(&args, 0.1, &trial, job, |_| {});
         let _ = std::fs::remove_file(&trial);
@@ -37,7 +37,7 @@ fn copyable_subtitles(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) 
         return Ok(ORIGINAL_SUBTITLES);
     }
     job.check()?;
-    copy("").map(|()| "").map_err(|e| format!("Không xuất lại được video này mà vẫn giữ nguyên hình và tiếng gốc. Hãy đổi nó sang MKV rồi thử lại. ({e})"))
+    copy("").map(|()| "").map_err(|e| format!("Không xuất lại được video này mà vẫn giữ nguyên hình. Hãy đổi nó sang MKV rồi thử lại. ({e})"))
 }
 
 /// Notices a video that could not be exported before hours of work go into it. `folder` is for a file that is removed again.
@@ -45,8 +45,11 @@ pub fn check_copy(ffmpeg: &Ffmpeg, video: &Video, folder: &Path) -> Result<(), S
     copyable_subtitles(ffmpeg, video, folder, &Job::default()).map(|_| ())
 }
 
-/// Adds the Vietnamese sound and subtitles in front of everything the original has. Sound that is shorter or longer
-/// than the picture changes nothing about the picture.
+/// Replaces the sound with the Vietnamese one, which already has the original in it, and adds the Vietnamese subtitles
+/// in front of those of the original. Sound that is shorter or longer than the picture changes nothing about the picture.
+///
+/// The original sound must not come along as a second track: Windows Media Player plays that one, whichever is marked as
+/// default, and websites and video editors may do so too.
 pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
     let Parts { video, sound, subtitles, burn } = *parts;
     if is_same_file(out, &video.path) {
@@ -61,9 +64,9 @@ pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_sha
         args.extend(["-itsoffset".into(), format!("{start:.6}").into(), "-i".into(), input.into()]);
     }
     let kept_subtitles = copyable_subtitles(ffmpeg, video, subtitles.parent().unwrap_or(Path::new("")), job)?;
-    let maps = format!("-map 1:a -map 0:a -map 2:s {kept_subtitles} -map 0:t? -map_chapters 0 -c copy -c:a:0 aac -b:a:0 192k");
+    let maps = format!("-map 1:a -map 2:s {kept_subtitles} -map 0:t? -map_chapters 0 -c copy -c:a:0 aac -b:a:0 192k");
     // Players start with the tracks marked as default, so only the Vietnamese ones may be.
-    let defaults = "-disposition:a 0 -disposition:a:0 default -disposition:s 0 -disposition:s:0 default";
+    let defaults = "-disposition:a:0 default -disposition:s 0 -disposition:s:0 default";
     let languages = "-metadata:s:a:0 language=vie -metadata:s:s:0 language=vie";
     args.extend([pictures(video.container, burn), &maps, defaults, languages].iter().flat_map(|options| options.split_whitespace()).map(Into::into));
     args.extend(["-c:s:0", subtitle_codec, "-metadata:s:a:0", "title=Tiếng Việt", "-metadata:s:s:0", "title=Tiếng Việt"].map(Into::into));
@@ -72,7 +75,8 @@ pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_sha
         args.extend(["-disposition:s:0", "0"].map(Into::into));
         // A bare name, read from the folder ffmpeg runs in: full paths would need three kinds of quoting here.
         let name = subtitles.file_name().unwrap_or_default().to_string_lossy();
-        let encode = "-pix_fmt yuv420p -c:v h264_nvenc -preset p7 -cq 18 -b:v 0 -fps_mode passthrough";
+        // Times as fine as in the original. Rounded to the frame rate, some frames would share one moment.
+        let encode = "-pix_fmt yuv420p -c:v h264_nvenc -preset p7 -cq 18 -b:v 0 -fps_mode passthrough -enc_time_base:v demux";
         args.extend(["-filter:v:0".into(), format!("subtitles={name}").into()]);
         args.extend(encode.split(' ').map(Into::into));
     }

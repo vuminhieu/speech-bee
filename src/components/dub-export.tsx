@@ -21,7 +21,7 @@ export function DubExport({ open, onOpenChange, burnedBefore, onExport }: Props)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent title="Xuất video">
-        <DialogDescription className="text-muted-foreground mb-4 text-sm">Video có giọng Việt, kèm tiếng gốc ở luồng thứ hai và một tệp phụ đề .srt.</DialogDescription>
+        <DialogDescription className="text-muted-foreground mb-4 text-sm">Video có giọng Việt thay cho tiếng gốc, kèm một tệp phụ đề .srt.</DialogDescription>
         <fieldset className="grid gap-2">
           <legend className="sr-only">Phụ đề</legend>
           {CHOICES.map((choice) => (

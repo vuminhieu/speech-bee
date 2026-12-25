@@ -6,7 +6,7 @@ import { type DubbingStep, fileUrl } from "@/lib/dubbing-api";
 import { percent } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
 
-const STEPS: { id: DubbingStep; name: string }[] = [
+const STEPS: { id: DubbingStep | "review"; name: string }[] = [
   { id: "listen", name: "Chép lời tiếng Anh" },
   { id: "translate", name: "Dịch sang tiếng Việt" },
   { id: "read", name: "Đọc và khớp thời gian" },
@@ -14,6 +14,7 @@ const STEPS: { id: DubbingStep; name: string }[] = [
   { id: "mix", name: "Trộn tiếng" },
   { id: "write", name: "Ghi video" },
 ];
+const STEPS_TO_REVIEW: typeof STEPS = [...STEPS.slice(0, 2), { id: "review", name: "Bạn duyệt bản dịch" }];
 
 interface Props {
   running: RunningDubbing;
@@ -23,10 +24,10 @@ interface Props {
 }
 
 export function DubProgress({ running, picture, onCancel }: Props) {
-  const { progress, secondsLeft, cancelling, writing } = running;
-  const now = STEPS.findIndex((step) => step.id === progress?.step);
-  const steps = STEPS.filter((step) => step.id !== "write" || writing);
-  const doing = cancelling ? "Đang dừng…" : now < 0 ? "Đang chuẩn bị…" : `Bước ${now + 1}/${steps.length}: ${STEPS[now].name}`;
+  const { progress, secondsLeft, cancelling, writing, stopsForReview } = running;
+  const steps = stopsForReview ? STEPS_TO_REVIEW : STEPS.filter((step) => step.id !== "write" || writing);
+  const now = steps.findIndex((step) => step.id === progress?.step);
+  const doing = cancelling ? "Đang dừng…" : now < 0 ? "Đang chuẩn bị…" : `Bước ${now + 1}/${steps.length}: ${steps[now].name}`;
   return (
     <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)] gap-9 overflow-y-auto px-7 pt-1 pb-7">
       <div>
@@ -54,7 +55,7 @@ export function DubProgress({ running, picture, onCancel }: Props) {
       </div>
       <div>
         <p className="sr-only" role="status">
-          {now >= 0 && STEPS[now].name}
+          {now >= 0 && steps[now].name}
         </p>
         <ol className="grid gap-3">
           {steps.map((step, index) => (

@@ -97,3 +97,66 @@ fn an_id_from_outside_cannot_leave_the_folder() {
         assert!(Project::open(&folder, id).unwrap_err().contains("không hợp lệ"), "{id}");
     }
 }
+
+#[test]
+fn an_older_project_counts_as_approved() {
+    let folder = temp_folder();
+    let mut project = example();
+    project.save(&folder).unwrap();
+    let file = folder.join(&project.id).join(PROJECT_FILE);
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert!(saved.as_object_mut().unwrap().remove("approved").is_some());
+    fs::write(&file, saved.to_string()).unwrap();
+    assert!(Project::open(&folder, &project.id).unwrap().approved);
+    project.approved = false;
+    project.save(&folder).unwrap();
+    assert!(!Project::open(&folder, &project.id).unwrap().approved);
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn nothing_is_read_before_the_translation_is_approved() {
+    let mut project = example();
+    assert_eq!(Step::ALL.map(|step| project.last_allowed(step)), Step::ALL);
+    assert!(project.check_approved().is_ok());
+    project.approved = false;
+    assert_eq!([Step::Listen, Step::Translate, Step::Mix, Step::Write].map(|step| project.last_allowed(step)), [Step::Listen, Step::Translate, Step::Translate, Step::Translate]);
+    assert!(project.check_approved().is_err());
+}
+
+#[test]
+fn only_a_complete_translation_can_be_approved() {
+    let mut project = example();
+    project.approved = false;
+    project.finish(Step::Listen);
+    assert!(!project.waits_for_review() && project.approve().is_err());
+    project.finish(Step::Translate);
+    assert!(project.waits_for_review());
+    // Its English was corrected, so the old translation is gone.
+    project.lines[0].vi.clear();
+    let error = project.approve().unwrap_err();
+    assert!(error.contains("1 câu") && !project.approved, "{error}");
+    // Nothing is missing where the user emptied a line, or it could not be translated.
+    project.lines[0].edited = true;
+    project.lines.push(Line { skip: true, ..Line::new(10.0, 11.0, "???".into()) });
+    project.approve().unwrap();
+    assert!(project.approved && !project.waits_for_review() && project.next_step() == Some(Step::Read));
+    assert!(project.approve().is_err());
+}
+
+#[test]
+fn missing_translations_are_made_when_the_work_goes_on() {
+    let mut project = example();
+    project.approved = false;
+    [Step::Listen, Step::Translate].into_iter().for_each(|step| project.finish(step));
+    project.translate_missing();
+    assert_eq!(project.next_step(), Some(Step::Read));
+    project.lines[0].vi.clear();
+    project.translate_missing();
+    assert_eq!(project.next_step(), Some(Step::Translate));
+    // An approved one goes on with what it has.
+    project.finish(Step::Translate);
+    project.approved = true;
+    project.translate_missing();
+    assert_eq!(project.next_step(), Some(Step::Read));
+}

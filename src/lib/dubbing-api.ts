@@ -53,6 +53,10 @@ export interface Dubbing extends DubbingSettings {
   /** The video was written, and nothing was changed since. */
   exported: boolean;
   lines: DubLine[];
+  /** The user approved the translation, or never wanted to be asked. Nothing is read before. */
+  approved: boolean;
+  /** The translation is finished but not approved. English lines can be corrected only now. */
+  waitsForReview: boolean;
   /** Null once the video is written and nothing changed since. A trimmed dubbing can be exported and still have steps left. */
   nextStep: DubbingStep | null;
   videoFound: boolean;
@@ -76,6 +80,7 @@ export interface DubbingSummary {
   video: string;
   title: string;
   nextStep: DubbingStep | null;
+  waitsForReview: boolean;
   exported: boolean;
   trimmed: boolean;
   /** Everything the app keeps for it, without the finished videos. */
@@ -128,6 +133,8 @@ export interface LineChange {
   index: number;
   vi?: string;
   skip?: boolean;
+  /** Only while the translation waits for review. The line is translated again, unless the user wrote or skipped it. */
+  en?: string;
 }
 
 type OnProgress = (progress: DubbingProgress) => void;
@@ -145,11 +152,15 @@ export const missingDubbingTools = () => invoke<string[]>("missing_dubbing_tools
 export const listDubbings = () => invoke<DubbingSummary[]>("list_dubbings");
 /** Fails when the video cannot be dubbed, and says why. */
 export const lookAtVideo = (video: string) => invoke<VideoLook>("look_at_video", { video });
-export const createDubbing = (video: string, settings: DubbingSettings) => invoke<Dubbing>("create_dubbing", { video, settings });
+/** With `stopForReview` the work stops after the translation, until it is approved. */
+export const createDubbing = (video: string, settings: DubbingSettings, stopForReview: boolean) =>
+  invoke<Dubbing>("create_dubbing", { video, settings, stopForReview });
 export const openDubbing = (id: string) => invoke<Dubbing>("open_dubbing", { id });
 export const changeDubbingLines = (id: string, changes: LineChange[]) => invoke<Dubbing>("change_dubbing_lines", { id, changes });
 export const changeDubbingSettings = (id: string, settings: DubbingSettings, translateAgain: boolean) =>
   invoke<Dubbing>("change_dubbing_settings", { id, settings, translateAgain });
+/** Fails while lines wait for a new translation. */
+export const approveDubbing = (id: string) => invoke<Dubbing>("approve_dubbing", { id });
 export const moveDubbingVideo = (id: string, video: string) => invoke<Dubbing>("move_dubbing_video", { id, video });
 /** An empty name brings back the one of the video. */
 export const renameDubbing = (id: string, name: string) => invoke<Dubbing>("rename_dubbing", { id, name });
@@ -163,7 +174,7 @@ export const previewDubbingLine = (text: string, voice: string) => invoke<Clip>(
 export const showDubbedVideo = (id: string) => invoke<void>("show_dubbed_video", { id });
 export const playDubbedVideo = (id: string) => invoke<void>("play_dubbed_video", { id });
 
-/** Makes the sound, and with `write` also the video, next to the original. Resolves to null when cancelled. */
+/** Makes the sound, and with `write` also the video, next to the original. Stops after the translation when that is not approved. Resolves to null when cancelled. */
 export const runDubbing = (id: string, write: boolean, onProgress: OnProgress) =>
   invoke<Dubbing | null>("run_dubbing", { id, write, onProgress: progressChannel(onProgress) });
 /** Asks where to save first. Resolves to null when that or the export is cancelled. */

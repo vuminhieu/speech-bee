@@ -1,14 +1,29 @@
 /** What the dubbing table works out about its lines. */
 import type { DubLine, LineChange } from "@/lib/dubbing-api";
+import { speechSeconds } from "./speech-estimate.ts";
 
 /** Keep in step with `FASTEST` in `src-tauri/src/dubbing/fit.rs`. */
 const FASTEST = 1.35;
+/** Seconds a line may start early, less the silence kept before the next one. From the same file. */
+const SPARE = 0.3 - 0.06;
+/** From here on a line is pointed out. Measured with a talk of 33 minutes: it found every line that was reworded, and as many others. */
+const TOO_LONG = 1.1;
 
 /** The words that are read for a line. */
 export const readText = (line: DubLine) => line.spoken ?? line.vi;
 
+/** Same rule as `Line::needs_translation` in `src-tauri/src/dubbing/project.rs`. */
+export const needsTranslation = (line: DubLine) => !line.vi && !line.skip && !line.edited;
+
+/** Guesses, before a line is read, whether it takes longer to say than there is time until the next one. */
+export function mayBeTooLong(line: DubLine, next: DubLine | undefined): boolean {
+  if (line.skip) return false;
+  return speechSeconds(readText(line).length, 1) > TOO_LONG * ((next?.start ?? line.end) - line.start + SPARE);
+}
+
 /** Why a line deserves a look, or null. */
 export function lineProblem(line: DubLine): string | null {
+  if (needsTranslation(line)) return "Chờ dịch lại";
   // The user emptied it on purpose.
   if (!line.vi) return line.edited ? null : "Chưa dịch được, đang giữ tiếng gốc";
   if (line.skip || !line.placed) return null;
@@ -20,9 +35,11 @@ export function lineProblem(line: DubLine): string | null {
 /** Was worded shorter than the full translation to fit. */
 export const isShortened = (line: DubLine) => !line.skip && line.spoken !== null && line.spoken !== line.vi;
 
-export type LineFilter = "all" | "problems" | "shortened";
+export type LineFilter = "all" | "problems" | "shortened" | "long";
 
-export function passes(line: DubLine, filter: LineFilter): boolean {
+/** `tooLong` is what `mayBeTooLong` said about the line. */
+export function passes(line: DubLine, filter: LineFilter, tooLong = false): boolean {
+  if (filter === "long") return tooLong;
   if (filter === "problems") return lineProblem(line) !== null;
   return filter === "all" || isShortened(line);
 }

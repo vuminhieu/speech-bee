@@ -6,7 +6,7 @@ use fancy_regex::{Captures, Regex};
 /// Writes the names in the English lines the way the user does. Starts from what was recognised each time, so that a
 /// wrong entry can be taken back.
 pub fn correct_lines(lines: &mut [Line], names: &[Name]) {
-    for line in lines {
+    for line in lines.iter_mut().filter(|line| !line.en_edited) {
         let recognised = line.recognised.take().unwrap_or_else(|| line.en.clone());
         line.en = correct(&recognised, names);
         line.recognised = (line.en != recognised).then_some(recognised);

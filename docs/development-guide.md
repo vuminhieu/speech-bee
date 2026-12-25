@@ -105,6 +105,8 @@ src-tauri/src/          Phần Rust
 - **Giọng nhân bản** lưu ở `engines/vieneu/voices/`. Engine không có lệnh đổi tên, nên app sửa trường `name` trong tệp JSON và chép nguyên văn phần còn lại; engine đọc lại tệp mỗi lần liệt kê.
 - **Lồng tiếng** chạy sáu bước: chép lời, dịch, đọc, tách lời, trộn tiếng, ghi video. Tiếng đã trộn (`dubbed.wav`) là tiếng nghe thử trong app và cũng là tiếng được ghi vào video. Bước đã xong được ghi trong `project.json`, nên tắt app rồi vẫn làm tiếp.
   - `run_dubbing` với `write: true` (lần đầu và "Làm tiếp") chạy tới khi có tệp cạnh video gốc, chọn tên còn trống. Sau khi sửa lời, "Cập nhật giọng" dùng `write: false` nên chỉ làm tiếng; người dùng tự xuất lại.
+  - **Duyệt bản dịch:** `approved` trong `project.json` là `false` thì `last_allowed` không cho việc nào qua bước dịch, dù màn hình yêu cầu gì. Thiếu trường này nghĩa là đã duyệt, nên bản cũ không bị hỏi. Đừng thêm "Duyệt" thành một `Step`: bản đã xong sẽ thành chưa xong.
+  - Sửa câu Anh khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
   - Hình chỉ được chép (`-c:v copy`). Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
   - Câu không vừa giờ được đọc sớm tối đa 0,3 giây khi trước nó không có ai nói, viết gọn lại (trừ câu từ 5 chữ trở xuống), tăng tốc tối đa 1,35 lần, rồi lấn sang khoảng lặng. Không bao giờ làm chậm hình.
   - Bản đọc được giữ theo nội dung câu nên sửa một câu chỉ đọc lại câu đó. Đổi thông số giọng trong `read_steadily` thì tăng `READING_VERSION`.

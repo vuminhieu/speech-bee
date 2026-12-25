@@ -307,7 +307,7 @@ fn changes_after_trimming_need_another_export() {
     let film = temp.file("a.mp4", "film");
     let id = temp.finished(&film, &[]);
     temp.library.trim(&id.id).unwrap();
-    let change = crate::dubbing::edit::LineChange { index: 0, vi: Some("khác".into()), skip: None };
+    let change = crate::dubbing::edit::LineChange { index: 0, vi: Some("khác".into()), skip: None, en: None };
     let mut project = temp.library.change(&id.id, |p| p.change_lines(vec![change])).unwrap();
     assert_eq!(steps_left(&temp, &mut project, 9), [Step::Read, Step::RemoveVoice, Step::Mix]);
     assert!(!project.trimmed && project.next_step() == Some(Step::Write));

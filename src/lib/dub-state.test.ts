@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { soundNotice, stateOf } from "./dub-state.ts";
 
-const item = { problem: null, exported: false, trimmed: false, nextStep: "read", translated: 3, lines: 4 } as const;
+const item = { problem: null, exported: false, trimmed: false, nextStep: "read", waitsForReview: false, translated: 3, lines: 4 } as const;
 const sound = { path: "dubbed.wav", version: 1 };
 
 test("a trimmed dubbing is still an exported one", () => {
@@ -22,13 +22,22 @@ test("other states are named by what is left", () => {
 
 test("after trimming no button writes another video", () => {
   for (const nextStep of [null, "read", "removeVoice", "mix", "write"] as const) {
-    assert.equal(soundNotice({ trimmed: true, nextStep, sound: null })?.action, "makeSound");
+    assert.equal(soundNotice({ waitsForReview: false, trimmed: true, nextStep, sound: null })?.action, "makeSound");
   }
 });
 
 test("without trimming the notice is as before", () => {
-  assert.equal(soundNotice({ trimmed: false, nextStep: null, sound }), null);
-  assert.equal(soundNotice({ trimmed: false, nextStep: "write", sound }), null);
-  assert.equal(soundNotice({ trimmed: false, nextStep: "read", sound })?.button, "Cập nhật giọng");
-  assert.equal(soundNotice({ trimmed: false, nextStep: "read", sound: null })?.action, "run");
+  assert.equal(soundNotice({ waitsForReview: false, trimmed: false, nextStep: null, sound }), null);
+  assert.equal(soundNotice({ waitsForReview: false, trimmed: false, nextStep: "write", sound }), null);
+  assert.equal(soundNotice({ waitsForReview: false, trimmed: false, nextStep: "read", sound })?.button, "Cập nhật giọng");
+  assert.equal(soundNotice({ waitsForReview: false, trimmed: false, nextStep: "read", sound: null })?.action, "run");
+});
+
+test("a translation that waits is named, and only the approval goes on from there", () => {
+  assert.equal(stateOf({ ...item, waitsForReview: true }), "Chờ duyệt bản dịch");
+  assert.equal(stateOf({ ...item, waitsForReview: true, trimmed: true }), "Chờ duyệt bản dịch");
+  assert.equal(stateOf({ ...item, waitsForReview: true, problem: "hỏng" }), "hỏng");
+  for (const trimmed of [true, false]) {
+    for (const old of [sound, null]) assert.equal(soundNotice({ waitsForReview: true, trimmed, nextStep: "read", sound: old }), null);
+  }
 });

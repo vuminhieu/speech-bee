@@ -37,6 +37,7 @@ export function App() {
   const readings = useReadings();
   const transcripts = useTranscripts();
   const [dubPercent, setDubPercent] = useState<number | null>(null);
+  const [dubWaiting, setDubWaiting] = useState(false);
   const [downloadPercent, setDownloadPercent] = useState<number | null>(null);
   /** A downloaded video on its way to the dubbing screen. */
   const [toDub, setToDub] = useState<string | null>(null);
@@ -68,7 +69,7 @@ export function App() {
   const items = SCREENS.map((item) => {
     if (item.id === "updates" && updates.waiting) return { ...item, notice: "Có bản mới" };
     if (item.id === "download") return { ...item, percent: downloadPercent };
-    return item.id === "dub" ? { ...item, percent: dubPercent } : item;
+    return item.id === "dub" ? { ...item, percent: dubPercent, notice: dubWaiting ? "Bản dịch chờ duyệt" : undefined } : item;
   });
 
   return (
@@ -97,7 +98,7 @@ export function App() {
           />
         </div>
         <div className="h-full" hidden={screen !== "dub"}>
-          <DubScreen active={screen === "dub"} voices={voices} onPercent={setDubPercent} given={toDub} onTaken={forgetToDub} changes={storageChanges} />
+          <DubScreen active={screen === "dub"} voices={voices} onPercent={setDubPercent} onWaiting={setDubWaiting} given={toDub} onTaken={forgetToDub} changes={storageChanges} />
         </div>
         <div className="h-full" hidden={screen !== "voices"}>
           <VoicesScreen active={screen === "voices"} voices={voices} />

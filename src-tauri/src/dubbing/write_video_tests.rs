@@ -90,12 +90,12 @@ fn the_sound_is_where_it_was_mixed() {
         std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào\n\n").unwrap();
         let out = setup.folder.join(format!("out-{name}"));
         write_video(&setup.tools, &Parts { video: &video, sound: &sound, subtitles: &subtitles, burn: false }, &out, &Job::default(), |_| {}).unwrap();
-        let start_of = |track: usize| {
-            let text = setup.ask("ffmpeg", "-i", &out, &format!("-map 0:a:{track} -af silencedetect=noise=-30dB:d=0.5,ametadata=print:key=lavfi.silence_end:file=- -f null -"));
+        let start_of = |file: &Path| {
+            let text = setup.ask("ffmpeg", "-i", file, "-map 0:a:0 -af silencedetect=noise=-30dB:d=0.5,ametadata=print:key=lavfi.silence_end:file=- -f null -");
             let end = text.lines().find_map(|line| line.strip_prefix("lavfi.silence_end=")).unwrap_or_else(|| panic!("{name}: {text}"));
             end.parse::<f64>().unwrap()
         };
-        assert!((start_of(0) - start_of(1)).abs() < 0.003, "{name}: {} and {}", start_of(0), start_of(1));
+        assert!((start_of(&out) - start_of(&film)).abs() < 0.003, "{name}: {} and {}", start_of(&out), start_of(&film));
     }
 }
 
@@ -133,12 +133,12 @@ fn a_film_that_starts_late_as_a_whole_keeps_its_times() {
         assert!((first - 2.0).abs() < 0.03, "{first}");
         let out = setup.dub(&film, 3.0);
         setup.assert_same_picture(&film, &out);
-        // The new sound starts together with the old one.
-        let start = |track: usize| -> f64 {
-            let times = setup.ask("ffprobe", &format!("-select_streams a:{track} -show_entries packet=pts_time -of csv=p=0"), &out, "");
+        // The new sound starts when the old one did.
+        let start = |file: &Path| -> f64 {
+            let times = setup.ask("ffprobe", "-select_streams a:0 -show_entries packet=pts_time -of csv=p=0", file, "");
             times.lines().next().unwrap().trim_end_matches(',').parse().unwrap()
         };
-        assert!((start(0) - start(1)).abs() < 0.05, "{name}: {} and {}", start(0), start(1));
+        assert!((start(&out) - start(&film)).abs() < 0.05, "{name}: {} and {}", start(&out), start(&film));
     }
 }
 
@@ -160,7 +160,7 @@ fn a_cover_image_does_not_become_a_second_film() {
 
 #[test]
 #[ignore = "needs the downloaded ffmpeg"]
-fn every_original_track_is_still_there() {
+fn the_only_sound_is_the_vietnamese_one_and_the_rest_is_still_there() {
     let setup = Setup::new();
     let write = |name: &str, text: &str| { let path = setup.folder.join(name); std::fs::write(&path, text).unwrap(); path };
     write("en.srt", "1\n00:00:00,100 --> 00:00:02,000\nOriginal subtitle\n\n");
@@ -177,17 +177,13 @@ fn every_original_track_is_still_there() {
         let out = setup.dub(&film, 3.0);
         let got = setup.tracks(&out);
         let picture = setup.tracks(&film).lines().next().unwrap().to_owned();
-        let want = format!("{picture}\naac,audio,1,vie\naac,audio,0,eng\naac,audio,0,fra\n{codec},subtitle,1,vie\n{codec},subtitle,0,eng\n", codec = if subtitles == "srt" { "subrip" } else { subtitles });
+        let want = format!("{picture}\naac,audio,1,vie\n{codec},subtitle,1,vie\n{codec},subtitle,0,eng\n", codec = if subtitles == "srt" { "subrip" } else { subtitles });
         let tidy = |text: &str| text.lines().map(|l| l.trim_end_matches(',').replace(",und", "")).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n");
         // Files with chapters carry an extra data track for them.
         let got: Vec<_> = tidy(&got).lines().filter(|l| !l.contains("data")).map(str::to_owned).collect();
         assert_eq!(got.join("\n"), tidy(&want), "{name}");
         let chapters = setup.ask("ffprobe", "-show_chapters -of csv=p=0", &out, "");
         assert!(chapters.contains("One") && chapters.contains("Two"), "{name}: {chapters}");
-        let original_sound = |file: &Path, track: usize| setup.ask("ffmpeg", "-i", file, &format!("-map 0:a:{track} -c copy -f streamhash -hash md5 -"));
-        let sum = |text: String| text.rsplit('=').next().unwrap().to_owned();
-        assert_eq!(sum(original_sound(&out, 1)), sum(original_sound(&film, 0)));
-        assert_eq!(sum(original_sound(&out, 2)), sum(original_sound(&film, 1)));
     }
 }
 
@@ -215,6 +211,28 @@ fn subtitles_can_be_drawn_into_the_picture() {
         text.lines().find_map(|l| l.strip_prefix("lavfi.signalstats.YMAX=")).unwrap().parse::<f64>().unwrap()
     };
     assert!(brightest("1.0") > 150.0 && brightest("2.5") < 40.0, "{} and {}", brightest("1.0"), brightest("2.5"));
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+fn drawing_subtitles_keeps_times_finer_than_the_frame_rate() {
+    let setup = Setup::new();
+    // Some frames follow each other faster than the frame rate says, as in videos from X.
+    let film = setup.make("a.mp4", &format!("{PICTURE} {SOUND} -vf settb=1/90000,setpts=N*3600-mod(N\\,10)*7 -fps_mode passthrough -enc_time_base 1/90000 -video_track_timescale 90000 {ENCODE}"));
+    let (sound, subtitles) = (setup.make("mix.wav", "-y -f lavfi -i sine=duration=3 -ac 2 -ar 44100"), setup.folder.join("s.srt"));
+    std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào\n\n").unwrap();
+    let out = setup.folder.join("burned.mp4");
+    let video = setup.tools.probe(&film).unwrap();
+    write_video(&setup.tools, &Parts { video: &video, sound: &sound, subtitles: &subtitles, burn: true }, &out, &Job::default(), |_| {}).unwrap();
+    let times = |file: &Path| {
+        let mut times: Vec<f64> = setup.frames(file).iter().map(|f| f.split(',').next().unwrap().parse().unwrap()).collect();
+        times.sort_by(f64::total_cmp);
+        times
+    };
+    let (got, want) = (times(&out), times(&film));
+    assert_eq!(got.len(), want.len());
+    let moved = got.iter().zip(&want).find(|(got, want)| (*got - *want).abs() > 0.000_02);
+    assert!(moved.is_none(), "time of a frame and what it should be: {moved:?}");
 }
 
 #[test]
@@ -257,14 +275,17 @@ fn cancelling_leaves_no_output() {
 #[ignore = "needs the downloaded ffmpeg"]
 fn a_film_that_cannot_be_written_again_is_noticed_early() {
     let setup = Setup::new();
-    // MP4 cannot hold this sound, though ffmpeg can read such a file.
+    // MP4 cannot hold this picture, though ffmpeg can read such a file.
     let film = setup.folder.join("điện thoại.mp4");
-    let made = setup.make("a.3gp", &format!("{PICTURE} {SOUND} -c:v libx264 -preset ultrafast -c:a libopencore_amrnb -ar 8000 -ac 1 -b:a 12.2k"));
+    let made = setup.make("a.3gp", &format!("{PICTURE} {SOUND} -c:v h263 -s 352x288 -c:a aac"));
     std::fs::rename(made, &film).unwrap();
     let before = setup.files();
     let error = check_copy(&setup.tools, &setup.tools.probe(&film).unwrap(), &setup.folder).unwrap_err();
-    assert!(error.contains("amr_nb"), "{error}");
-    let good = setup.make("b.mp4", &format!("{PICTURE} {SOUND} {ENCODE}"));
+    assert!(error.contains("h263"), "{error}");
+    // Sound that MP4 cannot hold does not matter: it is not copied.
+    let good = setup.folder.join("b.mp4");
+    let made = setup.make("b.3gp", &format!("{PICTURE} {SOUND} -c:v libx264 -preset ultrafast -c:a libopencore_amrnb -ar 8000 -ac 1 -b:a 12.2k"));
+    std::fs::rename(made, &good).unwrap();
     check_copy(&setup.tools, &setup.tools.probe(&good).unwrap(), &setup.folder).unwrap();
     assert_eq!(setup.files().len(), before.len() + 1);
 }
