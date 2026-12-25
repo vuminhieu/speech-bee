@@ -174,7 +174,7 @@ Làm một lần:
 Mỗi lần phát hành:
 
 1. Tăng `version` trong `src-tauri/tauri.conf.json` và thêm mục cùng tên vào `docs/release-notes.md`.
-2. Chạy `npm run package`, nhập mật khẩu khóa khi được hỏi.
+2. Chạy `npm run package`, nhập mật khẩu khóa khi được hỏi. Muốn khỏi nhập mỗi lần, ghi mật khẩu vào `~/.tauri/speech-bee-password.txt`. Tệp này là chữ thường, nằm ngoài kho mã: ai đọc được nó và khóa thì ký được bản cập nhật giả, nên đừng chép hay đồng bộ nó đi đâu.
 3. Cài thử bộ cài đầy đủ.
 4. Tạo bản phát hành với thẻ `v<phiên bản>` và đính kèm cả ba tệp. Không đánh dấu **pre-release**, nếu không app sẽ không thấy.
 

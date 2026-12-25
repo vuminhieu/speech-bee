@@ -16,3 +16,7 @@ src-tauri/vc-runtime/
 
 # Local plans and research notes
 /plans/
+
+# Passwords and keys
+.env
+.env.*

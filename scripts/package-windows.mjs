@@ -2,10 +2,11 @@
 // signing key exists, a small one without engine and models that installed apps update themselves with.
 // Usage: npm run package
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { components, engine, installedEngineVersion, isPinned, root } from "./ai-components.mjs";
-import { runTauri, signingKey } from "./tauri.mjs";
+import { readSigningPassword, runTauri, signingKey, signingPasswordFile } from "./tauri.mjs";
 
 const tauriDir = join(root, "src-tauri");
 
@@ -44,6 +45,27 @@ const signing = { TAURI_SIGNING_PRIVATE_KEY: process.env.TAURI_SIGNING_PRIVATE_K
 if (canSign && !process.env.TAURI_SIGNING_PRIVATE_KEY && !existsSync(signingKey)) fail(`Thiếu khóa ký bản cập nhật tại ${signingKey}.`);
 const notes = releaseNotes();
 if (canSign && !notes) fail(`Thêm mục "## ${version}" vào docs/release-notes.md. Người dùng đọc phần này trước khi cập nhật.`);
+
+// Never as an argument: other programs can see those.
+const password = process.env.TAURI_SIGNING_PRIVATE_KEY_PASSWORD ?? readSigningPassword();
+if (canSign && password !== null) {
+  signing.TAURI_SIGNING_PRIVATE_KEY_PASSWORD = password;
+  if (!isPasswordRight()) fail(`Mật khẩu khóa ký không đúng. Sửa trong ${signingPasswordFile}, hoặc để trống tệp đó để nhập tay.`);
+}
+
+/** Signs a small file, because the real one is only signed after the long build. */
+function isPasswordRight() {
+  const folder = mkdtempSync(join(tmpdir(), "speech-bee-sign-"));
+  try {
+    const file = join(folder, "test.txt");
+    writeFileSync(file, "test");
+    const { TAURI_SIGNING_PRIVATE_KEY: key, ...rest } = signing;
+    const env = existsSync(key) ? { ...rest, TAURI_SIGNING_PRIVATE_KEY_PATH: key, TAURI_SIGNING_PRIVATE_KEY: undefined } : signing;
+    return runTauri(["signer", "sign", file], env, "ignore") === 0;
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 /** What changed in this version, as the update screen shows it. */
 function releaseNotes() {
