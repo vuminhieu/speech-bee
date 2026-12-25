@@ -4,6 +4,7 @@ import {
   addDownloads,
   type AddedLinks,
   chooseDownloadFolder,
+  deleteDownload,
   type Download,
   type DownloadProgress,
   type DownloadTools,
@@ -15,6 +16,7 @@ import {
   updateDownloadTools,
 } from "@/lib/download-api";
 import { overallShare } from "@/lib/download-text";
+import { keptText, trashedText } from "@/lib/deleted-text";
 import { errorMessage } from "@/lib/format";
 
 export interface ActiveDownload {
@@ -115,6 +117,17 @@ export function useDownloads() {
       } catch (e) {
         toast.error(errorMessage(e));
       }
+    },
+    /** With its files. */
+    deleteVideos: async (id: string) => {
+      try {
+        const result = await deleteDownload(id);
+        if (result.deleted) toast.success(trashedText(result) || "Đã bỏ khỏi danh sách");
+        else toast.error(`${keptText(result)} ${trashedText(result)}`, { duration: 20_000 });
+      } catch (e) {
+        toast.error(errorMessage(e));
+      }
+      await reload();
     },
     chooseFolder: async () => {
       try {

@@ -52,6 +52,10 @@ const STEPS: &[&str] = &[
     );
     CREATE INDEX transcripts_by_time ON transcripts(created_at DESC);
 ",
+    "
+    ALTER TABLE readings ADD COLUMN name TEXT;
+    ALTER TABLE transcripts ADD COLUMN name TEXT;
+",
 ];
 
 const DAMAGED_NOW: &str = "Danh sách đã lưu bị hỏng. Hãy đóng rồi mở lại Speech Bee để sửa.";
@@ -165,22 +169,23 @@ impl Store {
     pub fn stored(&self) -> Result<Vec<StorageItem>, String> {
         self.with(|db| {
             let mut items = Vec::new();
-            let mut query = db.prepare("SELECT id, created_at, voice_name, excerpt FROM readings WHERE deleted_at IS NULL")?;
+            let mut query = db.prepare("SELECT id, created_at, voice_name, excerpt, name FROM readings WHERE deleted_at IS NULL")?;
             let mut rows = query.query([])?;
             while let Some(row) = rows.next()? {
                 let id: String = row.get(0)?;
                 let bytes = fs::metadata(self.sound(&id)).map_or(0, |file| file.len());
-                let name = format!("{}: {}", row.get::<_, String>(2)?, row.get::<_, String>(3)?);
+                let usual = format!("{}: {}", row.get::<_, String>(2)?, row.get::<_, String>(3)?);
+                let name = row.get::<_, Option<String>>(4)?.unwrap_or(usual);
                 items.push(StorageItem { kind: StoredKind::Reading, id, name, created_at: row.get(1)?, bytes, freeable_bytes: 0, problem: None });
             }
-            let mut query = db.prepare("SELECT id, created_at, source, bytes FROM transcripts WHERE deleted_at IS NULL")?;
+            let mut query = db.prepare("SELECT id, created_at, source, bytes, name FROM transcripts WHERE deleted_at IS NULL")?;
             let mut rows = query.query([])?;
             while let Some(row) = rows.next()? {
                 let source = PathBuf::from(row.get::<_, String>(2)?);
                 items.push(StorageItem {
                     kind: StoredKind::Transcript,
                     id: row.get(0)?,
-                    name: source.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+                    name: row.get::<_, Option<String>>(4)?.unwrap_or_else(|| source.file_stem().unwrap_or_default().to_string_lossy().into_owned()),
                     created_at: row.get(1)?,
                     bytes: row.get::<_, i64>(3)? as u64,
                     freeable_bytes: 0,
@@ -189,6 +194,13 @@ impl Store {
             }
             Ok(items)
         })
+    }
+
+    /// The name is only shown in the app. An empty one brings back what is shown without a name.
+    pub fn rename(&self, kind: Kind, id: &str, name: &str) -> Result<(), String> {
+        let name = checked_name(name)?;
+        let found = self.with(|db| Ok(db.execute(&format!("UPDATE {} SET name = ?2 WHERE id = ?1", kind.table()), params![id, name])?))?;
+        if found == 0 { Err("Không tìm thấy mục cần đổi tên.".into()) } else { Ok(()) }
     }
 
     /// Hides them from the lists. They can still be restored.
@@ -253,6 +265,16 @@ impl Store {
         });
         let _ = marked.and_then(|ids| self.purge(kind, &ids));
     }
+}
+
+/// A name the user typed, for the app only. `None` when nothing is left of it.
+pub fn checked_name(name: &str) -> Result<Option<String>, String> {
+    const LONGEST: usize = 200;
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.chars().count() > LONGEST {
+        return Err(format!("Tên quá dài, tối đa {LONGEST} ký tự."));
+    }
+    Ok(Some(name).filter(|name| !name.is_empty()))
 }
 
 fn connect_or_repair(folder: &Path, patience: Duration) -> Result<(Connection, Option<String>), Trouble> {

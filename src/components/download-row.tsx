@@ -1,6 +1,8 @@
-import { ArrowClockwiseIcon, CheckIcon, FilmSlateIcon, FolderOpenIcon, PlayIcon, SpinnerIcon, StopIcon, XIcon, XLogoIcon, YoutubeLogoIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, CheckIcon, FilmSlateIcon, FolderOpenIcon, PlayIcon, SpinnerIcon, StopIcon, TrashIcon, XIcon, XLogoIcon, YoutubeLogoIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
+import { useState } from "react";
 import { toast } from "sonner";
+import { DownloadDeleteDialog } from "@/components/download-delete-dialog";
 import { Button } from "@/components/ui/button";
 import type { ActiveDownload } from "@/hooks/use-downloads";
 import { type Download, type DownloadProgress, playDownload, showDownload } from "@/lib/download-api";
@@ -15,6 +17,8 @@ interface Props {
   onStart: () => void;
   onStop: () => void;
   onRemove: () => void;
+  /** Moves the files to the recycle bin too. */
+  onDelete: () => void;
   /** Null while another video is being dubbed. */
   onDub: ((path: string) => void) | null;
 }
@@ -35,8 +39,9 @@ function amounts(progress: DownloadProgress): string {
   return [size, speed && `${fileSize(speed)}/giây`, left !== null && `còn ${roughDuration(left)}`].filter(Boolean).join(", ");
 }
 
-export function DownloadRow({ download, active, onStart, onStop, onRemove, onDub }: Props) {
+export function DownloadRow({ download, active, onStart, onStop, onRemove, onDelete, onDub }: Props) {
   const { id, site, url, files, error, bytes } = download;
+  const [deleting, setDeleting] = useState(false);
   const info = active?.progress?.info ?? download.info;
   const name = info?.title ?? url;
   const isDone = !active && bytes !== null;
@@ -102,12 +107,18 @@ export function DownloadRow({ download, active, onStart, onStop, onRemove, onDub
             <ArrowClockwiseIcon /> {isGone ? "Tải lại" : error ? "Thử lại" : "Tải tiếp"}
           </Button>
         )}
+        {isDone && (
+          <Button variant="ghost" size="icon" aria-label={`Xóa video ${name}`} title="Xóa video, chuyển vào Thùng rác" onClick={() => setDeleting(true)}>
+            <TrashIcon />
+          </Button>
+        )}
         {!active && (
           <Button variant="ghost" size="icon" aria-label={`Bỏ ${name} khỏi danh sách`} title={isDone ? "Bỏ khỏi danh sách, tệp vẫn còn" : "Bỏ khỏi danh sách"} onClick={onRemove}>
             <XIcon />
           </Button>
         )}
       </div>
+      {deleting && <DownloadDeleteDialog key={id} id={id} name={name} onClose={() => setDeleting(false)} onDelete={onDelete} />}
     </li>
   );
 }

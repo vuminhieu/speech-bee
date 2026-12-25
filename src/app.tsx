@@ -42,7 +42,7 @@ export function App() {
   const [toDub, setToDub] = useState<string | null>(null);
   const forgetToDub = useCallback(() => setToDub(null), []);
 
-  /** Counts deletions on the storage screen, for the dubbing screen. */
+  /** Counts deletions on the storage screen, for the screens with their own lists. */
   const [storageChanges, setStorageChanges] = useState(0);
 
   const loadStatus = () => void appStatus().then(setStatus);
@@ -85,6 +85,7 @@ export function App() {
         <div className="h-full" hidden={screen !== "download"}>
           <DownloadScreen
             onPercent={setDownloadPercent}
+            changes={storageChanges}
             onDub={
               dubPercent === null
                 ? (path) => {

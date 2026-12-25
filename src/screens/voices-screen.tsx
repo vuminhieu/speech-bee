@@ -1,7 +1,8 @@
-import { TrashIcon } from "@phosphor-icons/react";
+import { PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { CloneVoiceForm } from "@/components/clone-voice-form";
+import { RenameDialog } from "@/components/rename-dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
 import { useVoicePreview } from "@/hooks/use-voice-preview";
 import type { Voices } from "@/hooks/use-voices";
-import { deleteVoice, type Voice } from "@/lib/api";
+import { deleteVoice, renameVoice, type Voice } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 
 interface Props {
@@ -27,12 +28,22 @@ interface Props {
 export function VoicesScreen({ active, voices }: Props) {
   const { preview, toggle } = useVoicePreview();
   const [deleting, setDeleting] = useState<Voice | null>(null);
+  const [renaming, setRenaming] = useState<Voice | null>(null);
   const own = voices.voices.filter((v) => v.custom);
 
   const remove = async (voice: Voice) => {
     try {
       await deleteVoice(voice.id);
       toast.success(`Đã xóa “${voice.name}”`);
+      await voices.reload();
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+
+  const rename = async (voice: Voice, name: string) => {
+    try {
+      await renameVoice(voice.id, name);
       await voices.reload();
     } catch (e) {
       toast.error(errorMessage(e));
@@ -64,8 +75,11 @@ export function VoicesScreen({ active, voices }: Props) {
           {own.map((voice) => (
             <li key={voice.id} className="flex items-center gap-1 border-b py-2 last:border-0">
               <span className="hexagon mr-2 h-7 w-6 shrink-0 bg-(--region-own)" aria-hidden />
-              <span className="mr-auto min-w-0 truncate">{voice.name}</span>
+              <span className="mr-auto min-w-0 truncate" title={voice.name}>{voice.name}</span>
               <VoicePreviewButton compact voice={voice} preview={preview} onToggle={(id, playing) => void toggle(id, playing)} />
+              <Button variant="ghost" size="icon" aria-label={`Đổi tên ${voice.name}`} title="Đổi tên" onClick={() => setRenaming(voice)}>
+                <PencilSimpleIcon />
+              </Button>
               <Button variant="ghost" size="icon" aria-label={`Xóa ${voice.name}`} onClick={() => setDeleting(voice)}>
                 <TrashIcon />
               </Button>
@@ -74,6 +88,9 @@ export function VoicesScreen({ active, voices }: Props) {
         </ul>
       </section>
 
+      {renaming && (
+        <RenameDialog title="Đổi tên giọng" name={renaming.name} onClose={() => setRenaming(null)} onRename={(name) => void rename(renaming, name)} />
+      )}
       <AlertDialog open={deleting !== null} onOpenChange={(open) => !open && setDeleting(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

@@ -18,10 +18,12 @@ import {
   missingDubbingTools,
   moveDubbingVideo,
   openDubbing,
+  renameDubbing,
   runDubbing,
   trimDubbing,
 } from "@/lib/dubbing-api";
-import { errorMessage, fileName, fileSize } from "@/lib/format";
+import { keptText, trashedText } from "@/lib/deleted-text";
+import { errorMessage, fileSize } from "@/lib/format";
 import { stopPlayback } from "@/lib/playback";
 
 export interface RunningDubbing {
@@ -171,15 +173,20 @@ export function useDubbing() {
     remove: async (id: string, withVideos: boolean) => {
       try {
         if (withVideos) {
-          const { deleted, trashed, kept } = await deleteDubbingAndVideos(id);
-          const names = (paths: string[]) => paths.map((path) => `“${fileName(path)}”`).join(", ");
-          const moved = trashed.length > 0 ? `Đã chuyển vào Thùng rác: ${names(trashed)}.` : "";
-          if (deleted) toast.success(`Đã xóa bản lồng tiếng. ${moved}`);
-          else {
-            const left = kept.map(({ path, reason }) => `“${fileName(path)}” vẫn còn: ${reason}`).join(". ");
-            toast.error(`Chưa xóa bản lồng tiếng. ${left}. ${moved}`, { duration: 20_000 });
-          }
+          const result = await deleteDubbingAndVideos(id);
+          if (result.deleted) toast.success(`Đã xóa bản lồng tiếng. ${trashedText(result)}`);
+          else toast.error(`Chưa xóa bản lồng tiếng. ${keptText(result)} ${trashedText(result)}`, { duration: 20_000 });
         } else await deleteDubbing(id);
+      } catch (e) {
+        toast.error(errorMessage(e));
+      }
+      await reload();
+    },
+    /** The one that is open. */
+    rename: (id: string, name: string) => update(() => renameDubbing(id, name)),
+    renameListed: async (id: string, name: string) => {
+      try {
+        await renameDubbing(id, name);
       } catch (e) {
         toast.error(errorMessage(e));
       }

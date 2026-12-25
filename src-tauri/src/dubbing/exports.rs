@@ -77,30 +77,37 @@ pub fn mark(contents: &[u8]) -> String {
 pub fn finished_videos(projects: &Path, project: &Project) -> FinishedVideos {
     let originals = Originals::find(projects);
     let written = fs::read_to_string(projects.join(&project.id).join(WRITTEN_SUBTITLES)).unwrap_or_default();
-    let videos = project.exports.iter().filter(|export| export.path.is_file()).map(|export| FinishedVideo {
-        path: export.path.clone(),
-        bytes: fs::metadata(&export.path).map_or(0, |file| file.len()),
-        subtitles: export.subtitles.clone().filter(|path| fs::read(path).is_ok_and(|text| written.contains(&mark(&text)))),
-        kept_because: if export.is_unchanged() { originals.reason_to_keep(&export.path) } else { Some("đã bị thay đổi sau khi xuất".into()) },
+    let videos = project.exports.iter().filter(|export| export.path.is_file()).map(|export| {
+        let subtitles = export.subtitles.clone().filter(|path| fs::read(path).is_ok_and(|text| written.contains(&mark(&text))));
+        FinishedVideo::look(export, subtitles, &originals)
     });
     let is_known = |path: &PathBuf| project.exports.iter().any(|export| is_same_file(&export.path, path));
     FinishedVideos { videos: videos.collect(), unknown: project.output.clone().filter(|path| path.is_file() && !is_known(path)) }
 }
 
+impl FinishedVideo {
+    /// Looks whether the app may delete a video it wrote.
+    pub fn look(export: &Export, subtitles: Option<PathBuf>, originals: &Originals) -> Self {
+        let kept_because = if export.is_unchanged() { originals.reason_to_keep(&export.path) } else { Some("đã bị thay đổi sau khi ứng dụng ghi ra".into()) };
+        Self { path: export.path.clone(), bytes: fs::metadata(&export.path).map_or(0, |file| file.len()), subtitles, kept_because }
+    }
+}
+
 /// The videos all dubbings on this computer were made from.
-struct Originals {
-    videos: Vec<PathBuf>,
+pub struct Originals {
+    /// With what the app calls the dubbing.
+    videos: Vec<(PathBuf, String)>,
     /// One of the dubbings cannot be read, so its video is not known.
     incomplete: bool,
 }
 
 impl Originals {
-    fn find(projects: &Path) -> Self {
+    pub fn find(projects: &Path) -> Self {
         let mut found = Self { videos: Vec::new(), incomplete: false };
         let Ok(entries) = fs::read_dir(projects) else { return Self { incomplete: true, ..found } };
         for entry in entries.flatten().filter(|entry| Project::exists_in(&entry.path())) {
             match entry.file_name().into_string().map_err(|_| String::new()).and_then(|id| Project::open(projects, &id)) {
-                Ok(project) => found.videos.push(project.video),
+                Ok(project) => found.videos.push((project.video.clone(), project.title())),
                 Err(_) => found.incomplete = true,
             }
         }
@@ -108,8 +115,7 @@ impl Originals {
     }
 
     fn reason_to_keep(&self, video: &Path) -> Option<String> {
-        if let Some(original) = self.videos.iter().find(|original| is_same_file(original, video)) {
-            let name = original.file_stem().unwrap_or_default().to_string_lossy();
+        if let Some((_, name)) = self.videos.iter().find(|(original, _)| is_same_file(original, video)) {
             return Some(format!("đang là video gốc của bản lồng tiếng “{name}”"));
         }
         self.incomplete.then(|| "có bản lồng tiếng không đọc được, nên không chắc video này có đang được dùng không".into())
@@ -118,10 +124,17 @@ impl Originals {
 
 /// Moves the videos away one by one with `trash`. The project keeps those that were refused.
 pub fn trash_videos(projects: &Path, project: &mut Project, trash: impl Fn(&Path) -> Result<(), String>) -> Deleted {
+    let result = move_away(finished_videos(projects, project).videos, trash);
+    project.exports.retain(|export| !result.trashed.contains(&export.path));
+    result
+}
+
+/// Passes over the videos that have a reason to be kept.
+pub fn move_away(videos: Vec<FinishedVideo>, trash: impl Fn(&Path) -> Result<(), String>) -> Deleted {
     // Checked again after it: some drives have no recycle bin.
     let away = |path: &Path| trash(path).and_then(|()| if path.exists() { Err("Windows không chuyển được tệp này vào Thùng rác".to_owned()) } else { Ok(()) });
     let mut result = Deleted { deleted: false, trashed: Vec::new(), kept: Vec::new() };
-    for video in finished_videos(projects, project).videos.into_iter().filter(|video| video.kept_because.is_none()) {
+    for video in videos.into_iter().filter(|video| video.kept_because.is_none()) {
         let mut refused = false;
         for path in [Some(video.path.clone()), video.subtitles].into_iter().flatten() {
             if refused {
@@ -136,7 +149,6 @@ pub fn trash_videos(projects: &Path, project: &mut Project, trash: impl Fn(&Path
             }
         }
     }
-    project.exports.retain(|export| !result.trashed.contains(&export.path));
     result
 }
 

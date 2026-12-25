@@ -6,6 +6,7 @@ use crate::{
     document::{self, Document},
     paths::{audio_cache, DataRoot},
     saved::{
+        checked_name,
         readings::{NewReading, Reading},
         transcripts::SavedTranscript,
         Store,
@@ -196,12 +197,15 @@ pub async fn clone_voice(
 }
 
 #[tauri::command]
+pub async fn rename_voice(activity: State<'_, Activity>, tts: State<'_, TtsEngine>, id: String, name: String) -> Result<(), String> {
+    let _busy = activity.begin().await;
+    let name = checked_name(&name)?.ok_or("Hãy đặt tên cho giọng.")?;
+    tts.rename_voice(&id, &name)
+}
+
+#[tauri::command]
 pub async fn delete_voice(activity: State<'_, Activity>, tts: State<'_, TtsEngine>, id: String) -> Result<(), String> {
     let _busy = activity.begin().await;
-    // The id becomes part of a URL; cloned ids only use these characters.
-    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
-        return Err("Mã giọng không hợp lệ.".into());
-    }
     tts.delete_voice(&id).await
 }
 
@@ -231,7 +235,7 @@ pub async fn transcribe(
         let kept = app.state::<Store>().keep_transcript(&path, model, &transcript);
         let not_saved = kept.as_ref().err().cloned();
         let (id, created_at) = kept.unwrap_or_default();
-        Ok(Transcribed { saved: SavedTranscript { id, created_at, path, model, source_exists: true, transcript }, not_saved })
+        Ok(Transcribed { saved: SavedTranscript { id, created_at, name: None, path, model, source_exists: true, transcript }, not_saved })
     })
     .await
 }

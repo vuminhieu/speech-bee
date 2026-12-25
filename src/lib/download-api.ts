@@ -1,5 +1,6 @@
 /** Typed wrappers around the Rust commands in `src-tauri/src/downloads/commands.rs`. */
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { DeletedVideos, FinishedVideo } from "@/lib/dubbing-api";
 
 export interface VideoInfo {
   title: string;
@@ -68,5 +69,8 @@ export function runDownload(id: string, onProgress: (progress: DownloadProgress)
 export const stopDownload = (id: string) => invoke<void>("stop_download", { id });
 /** Finished videos stay on the disk. */
 export const removeDownload = (id: string) => invoke<void>("remove_download", { id });
+export const downloadedVideos = (id: string) => invoke<FinishedVideo[]>("downloaded_videos", { id });
+/** Moves the files to the recycle bin. */
+export const deleteDownload = (id: string) => invoke<DeletedVideos>("delete_download", { id });
 export const showDownload = (id: string) => invoke<void>("show_download", { id });
 export const playDownload = (id: string) => invoke<void>("play_download", { id });

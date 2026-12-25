@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { deleteWithUndo } from "@/lib/delete-with-undo";
 import { errorMessage } from "@/lib/format";
-import { deletingReadings, listReadings, openReading, type ReadingDetails, type SavedReading } from "@/lib/saved-api";
+import { deletingReadings, listReadings, openReading, type ReadingDetails, renameReading, type SavedReading } from "@/lib/saved-api";
 
 const PAGE = 200;
 
@@ -22,6 +22,8 @@ export interface Readings {
   /** Lists a new reading. */
   add: (take: SavedReading, details: ReadingDetails, notSaved: string | null) => Promise<void>;
   remove: (take: Take) => void;
+  /** An empty name brings back the one of the voice. */
+  rename: (take: Take, name: string) => Promise<void>;
   details: (id: string) => Promise<ReadingDetails>;
   showMore: () => void;
   reload: () => Promise<void>;
@@ -59,11 +61,24 @@ export function useReadings(): Readings {
 
   const remove = useCallback(
     (take: Take) => {
-      const message = `Đã xóa bản đọc “${takeSettings(take)}”`;
+      const message = `Đã xóa bản đọc “${take.name ?? takeSettings(take)}”`;
       if (!take.unsaved) return void deleteWithUndo(take.id, message, deletingReadings, () => void reload());
       setUnsaved((previous) => previous.filter((other) => other.id !== take.id));
       // Its sound stays in the cache until the next start, so undo only has to list it again.
       toast(message, { action: { label: "Hoàn tác", onClick: () => setUnsaved((previous) => [take, ...previous]) } });
+    },
+    [reload],
+  );
+
+  const rename = useCallback(
+    async (take: Take, name: string) => {
+      if (take.unsaved) return setUnsaved((previous) => previous.map((other) => (other.id === take.id ? { ...other, name: name || null } : other)));
+      try {
+        await renameReading(take.id, name);
+      } catch (e) {
+        toast.error(errorMessage(e));
+      }
+      await reload();
     },
     [reload],
   );
@@ -79,5 +94,5 @@ export function useReadings(): Readings {
     () => (unsaved.length === 0 ? saved.readings : [...unsaved, ...saved.readings].sort((a, b) => b.createdAt - a.createdAt)),
     [saved, unsaved],
   );
-  return { takes, total: saved.total + unsaved.length, notice: saved.notice, add, remove, details, showMore, reload };
+  return { takes, total: saved.total + unsaved.length, notice: saved.notice, add, remove, rename, details, showMore, reload };
 }

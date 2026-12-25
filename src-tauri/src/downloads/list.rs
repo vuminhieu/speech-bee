@@ -4,7 +4,10 @@ use super::{
     link::{Link, Site},
     progress::Info,
 };
-use crate::dubbing::job::Job;
+use crate::dubbing::{
+    exports::{move_away, Deleted, Export, FinishedVideo, Kept, Originals},
+    job::Job,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -35,6 +38,9 @@ pub struct Download {
     /// Empty until it is finished. A post can have several videos.
     #[serde(default)]
     pub files: Vec<PathBuf>,
+    /// What the files looked like when they were finished. Only such files may be deleted from here.
+    #[serde(default)]
+    written: Vec<Export>,
     /// Why the last attempt failed.
     #[serde(default)]
     pub error: Option<String>,
@@ -46,6 +52,17 @@ pub struct Download {
 impl Download {
     pub fn parts(&self) -> PathBuf {
         self.folder.join(PARTS).join(&self.id)
+    }
+
+    pub fn finish(&mut self, files: Vec<PathBuf>) {
+        self.written = files.iter().filter_map(|file| Export::of(file, None).ok()).collect();
+        self.files = files;
+    }
+
+    /// The files that are still there, and which of them can be deleted.
+    pub fn videos(&self, projects: &Path) -> Vec<FinishedVideo> {
+        let originals = Originals::find(projects);
+        self.written.iter().filter(|written| written.path.is_file()).map(|written| FinishedVideo::look(written, None, &originals)).collect()
     }
 
     /// The first file. `None` before the end, and when it was deleted or moved.
@@ -169,7 +186,7 @@ impl Downloads {
                     Some(_) => added.start.push(id),
                     None => {
                         added.start.push(id.clone());
-                        new.push(Download { id, site, url, folder: folder.clone(), info: None, files: Vec::new(), error: None, error_detail: None });
+                        new.push(Download { id, site, url, folder: folder.clone(), info: None, files: Vec::new(), written: Vec::new(), error: None, error_detail: None });
                     }
                 }
             }
@@ -213,6 +230,34 @@ impl Downloads {
             let _ = parts.parent().map(fs::remove_dir);
         }
         self.change(|saved| saved.downloads.retain(|download| download.id != id))
+    }
+
+    /// Moves the videos away with `trash` and takes the entry off the list. It stays when a video stays.
+    /// `projects` has the dubbings, whose original videos are never moved.
+    pub fn delete_videos(&self, id: &str, projects: &Path, trash: impl Fn(&Path) -> Result<(), String>) -> Result<Deleted, String> {
+        // Held to the end, so that it cannot be started meanwhile.
+        let running = lock(&self.running);
+        if running.contains_key(id) {
+            return Err("Video này đang được tải. Hãy dừng trước.".into());
+        }
+        let download = self.get(id)?;
+        let videos = download.videos(projects);
+        let kept: Vec<_> = videos.iter().filter_map(|video| Some(Kept { path: video.path.clone(), reason: video.kept_because.clone()? })).collect();
+        let mut result = move_away(videos, trash);
+        result.kept.extend(kept);
+        // Not all of them were remembered: the list is from an older version, or the disk did not tell.
+        let unknown: Vec<_> = download.files.iter().filter(|file| file.is_file() && !result.kept.iter().any(|kept| kept.path == **file)).cloned().collect();
+        result.kept.extend(unknown.into_iter().map(|path| Kept { path, reason: "không chắc là tệp do ứng dụng tải về".into() }));
+        result.deleted = result.kept.is_empty();
+        self.change(|saved| {
+            if result.deleted {
+                saved.downloads.retain(|download| download.id != id);
+            } else if let Some(download) = saved.downloads.iter_mut().find(|download| download.id == id) {
+                download.files.retain(|file| !result.trashed.contains(file));
+                download.written.retain(|written| !result.trashed.contains(&written.path));
+            }
+        })?;
+        Ok(result)
     }
 }
 
@@ -296,6 +341,48 @@ mod tests {
         drop(running);
         assert_eq!(downloads.add(links(&[1, 2])).unwrap().start, ["x-1", "x-2"]);
         assert_eq!(ids(&downloads), ["x-4", "x-1", "x-2", "x-3"]);
+    }
+
+    #[test]
+    fn videos_are_moved_away_unless_a_dubbing_needs_them() {
+        use crate::dubbing::project::{Kind, Project};
+        let temp = Temp::new();
+        let downloads = temp.load();
+        let projects = temp.0.join("dubbing");
+        fs::create_dir_all(&projects).unwrap();
+        downloads.add(links(&[1, 2, 3, 4])).unwrap();
+        let file = |name: &str| {
+            let path = temp.0.join(name);
+            fs::write(&path, name).unwrap();
+            path
+        };
+        let finish = |id: &str, files: Vec<PathBuf>| downloads.update(id, |download| download.finish(files)).unwrap();
+        let delete = |id: &str| downloads.delete_videos(id, &projects, |path| fs::remove_file(path).map_err(|e| e.to_string())).unwrap();
+
+        let both = [file("a.mp4"), file("b.mp4")];
+        finish("x-1", both.to_vec());
+        let running = downloads.begin("x-1").unwrap();
+        assert!(downloads.delete_videos("x-1", &projects, |_| panic!()).is_err());
+        drop(running);
+        assert!(delete("x-1").deleted && both.iter().all(|file| !file.exists()) && downloads.get("x-1").is_err());
+
+        // One of two is being dubbed: the entry stays with that one.
+        let (free, needed) = (file("c.mp4"), file("d.mp4"));
+        finish("x-2", vec![free.clone(), needed.clone()]);
+        Project::new(needed.clone(), Kind::Film, "voice".into()).save(&projects).unwrap();
+        let result = delete("x-2");
+        assert!(!result.deleted && result.trashed == [free] && result.kept[0].reason.contains("video gốc") && needed.is_file());
+        assert_eq!(temp.load().get("x-2").unwrap().files, [needed]);
+
+        // Another file under the same name, and one from an older list.
+        let replaced = file("e.mp4");
+        finish("x-3", vec![replaced.clone()]);
+        fs::write(&replaced, "something else").unwrap();
+        assert!(!delete("x-3").deleted && replaced.is_file());
+        let old = temp.finish(&downloads, "x-4");
+        assert!(!delete("x-4").deleted && old.is_file());
+        fs::remove_file(old).unwrap();
+        assert!(delete("x-4").deleted);
     }
 
     #[test]

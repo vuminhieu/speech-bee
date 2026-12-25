@@ -25,6 +25,8 @@ pub struct NewReading {
 pub struct Reading {
     pub id: String,
     pub created_at: i64,
+    /// Given by the user.
+    pub name: Option<String>,
     pub excerpt: String,
     /// The same for readings of the same text.
     pub text_hash: String,
@@ -61,6 +63,7 @@ impl Store {
         let mut reading = Reading {
             id: uuid::Uuid::new_v4().to_string(),
             created_at: now(),
+            name: None,
             excerpt: excerpt(&new.text),
             text_hash: hash,
             voice_id: new.voice_id.clone(),
@@ -120,7 +123,7 @@ impl Store {
         let found = self.with(|db| {
             let total = db.query_row("SELECT count(*) FROM readings WHERE deleted_at IS NULL", [], |row| row.get(0))?;
             let mut query = db.prepare(
-                "SELECT id, created_at, excerpt, text_hash, voice_id, voice_name, speed, seconds, elapsed_seconds, bytes
+                "SELECT id, created_at, excerpt, text_hash, voice_id, voice_name, speed, seconds, elapsed_seconds, bytes, name
                  FROM readings WHERE deleted_at IS NULL ORDER BY created_at DESC, rowid DESC LIMIT ?1",
             )?;
             let rows = query.query_map([limit], |row| {
@@ -139,6 +142,7 @@ impl Store {
                     speed: row.get(6)?,
                     seconds: row.get(7)?,
                     elapsed_seconds: row.get(8)?,
+                    name: row.get(10)?,
                 })
             })?;
             Ok((rows.collect::<Result<Vec<_>, _>>()?, total))

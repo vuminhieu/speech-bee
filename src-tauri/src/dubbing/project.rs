@@ -104,6 +104,9 @@ pub struct Project {
     version: u32,
     pub id: String,
     pub video: PathBuf,
+    /// Given by the user, and only shown in the app.
+    #[serde(default)]
+    pub name: Option<String>,
     pub kind: Kind,
     /// What the user tells the translator: who is who, how names are written.
     pub notes: String,
@@ -149,6 +152,7 @@ impl Project {
             version: VERSION,
             id: uuid::Uuid::new_v4().simple().to_string(),
             video,
+            name: None,
             kind,
             notes: String::new(),
             names: Vec::new(),
@@ -221,6 +225,11 @@ impl Project {
     /// These steps have to be done again.
     pub fn undo(&mut self, steps: &[Step]) {
         self.finished.retain(|step| !steps.contains(step));
+    }
+
+    /// What the app calls it.
+    pub fn title(&self) -> String {
+        self.name.clone().unwrap_or_else(|| self.video.file_stem().unwrap_or_default().to_string_lossy().into_owned())
     }
 
     pub fn is_finished(&self, step: Step) -> bool {

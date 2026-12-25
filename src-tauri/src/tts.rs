@@ -8,8 +8,18 @@ use crate::{
 };
 use reqwest::{multipart, Client, RequestBuilder, Response};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
-use std::{path::PathBuf, time::Duration};
+use serde_json::{
+    json,
+    value::{to_raw_value, RawValue},
+    Value,
+};
+use std::{
+    collections::BTreeMap,
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 use tokio::sync::Mutex;
 
 const START_TIMEOUT: Duration = Duration::from_secs(30);
@@ -123,7 +133,14 @@ impl TtsEngine {
         Ok(to_voice(created, true))
     }
 
+    /// The engine has no command for it, but looks into the files of cloned voices whenever it lists them.
+    pub fn rename_voice(&self, id: &str, name: &str) -> Result<(), String> {
+        check_voice_id(id)?;
+        rename_voice_file(&self.root.path().join("engines").join("vieneu").join("voices").join(format!("{id}.json")), name)
+    }
+
     pub async fn delete_voice(&self, id: &str) -> Result<(), String> {
+        check_voice_id(id)?;
         let (url, key) = self.ensure_running().await?;
         send(self.http.delete(format!("{url}/v1/voices/{id}")).bearer_auth(key)).await.map(drop)
     }
@@ -184,11 +201,55 @@ async fn send(request: RequestBuilder) -> Result<Response, String> {
     Err(body["error"]["message"].as_str().map_or_else(|| format!("Bộ đọc giọng nói báo lỗi {status}."), str::to_owned))
 }
 
+/// The id becomes part of a URL and of a file name; cloned ids only use these characters.
+fn check_voice_id(id: &str) -> Result<(), String> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        return Err("Mã giọng không hợp lệ.".into());
+    }
+    Ok(())
+}
+
+/// Everything but the name is written back letter by letter: other numbers would be another voice.
+fn rename_voice_file(file: &Path, name: &str) -> Result<(), String> {
+    let failed = |e: &dyn std::fmt::Display| format!("Không đổi được tên giọng: {e}");
+    let saved = fs::read_to_string(file).map_err(|e| failed(&e))?;
+    let mut voice: BTreeMap<String, Box<RawValue>> = serde_json::from_str(&saved).map_err(|e| failed(&e))?;
+    voice.insert("name".into(), to_raw_value(name).map_err(|e| failed(&e))?);
+    let new = file.with_extension("json.new");
+    let write = || -> std::io::Result<()> {
+        let mut out = fs::File::create(&new)?;
+        out.write_all(&serde_json::to_vec(&voice)?)?;
+        out.sync_all()?;
+        drop(out);
+        fs::rename(&new, file)
+    };
+    write().map_err(|e| {
+        let _ = fs::remove_file(&new);
+        failed(&e)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::{net::TcpStream, path::Path};
     use tauri::async_runtime::block_on;
+
+    #[test]
+    fn renaming_a_voice_changes_nothing_else() {
+        let file = std::env::temp_dir().join(format!("speech-bee-{}.json", uuid::Uuid::new_v4()));
+        fs::write(&file, r#"{"format": 1, "name": "Cũ", "speaker_emb": [0.10000000149011612, -3.4e-7, 1e0], "new_field": {"a": null}}"#).unwrap();
+        rename_voice_file(&file, "Tên “mới”").unwrap();
+        let text = fs::read_to_string(&file).unwrap();
+        let voice: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert!(voice["name"] == "Tên “mới”" && voice["format"] == 1 && voice["new_field"]["a"].is_null());
+        assert!(text.contains("[0.10000000149011612, -3.4e-7, 1e0]"), "{text}");
+        fs::write(&file, "{").unwrap();
+        assert!(rename_voice_file(&file, "x").is_err() && fs::read_to_string(&file).unwrap() == "{");
+        fs::remove_file(&file).unwrap();
+        assert!(rename_voice_file(&file, "x").is_err() && !file.exists());
+        assert!(check_voice_id("../a").is_err() && check_voice_id("giong_1-a").is_ok());
+    }
 
     #[test]
     fn a_missing_engine_is_named_in_the_error() {

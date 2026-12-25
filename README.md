@@ -27,13 +27,14 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Tự đổi phông cũ `.VnTime` (TCVN3) sang Unicode. Phông VNI chỉ được cảnh báo.
 - Đọc cả bài, đọc phần bôi đen, hoặc đọc từ con trỏ. Mỗi lần tối đa 200.000 ký tự.
 - Chỉnh tốc độ từ 0,5× đến 2×, theo dõi tiến độ và hủy giữa chừng.
-- Tự lưu bản nháp và mọi bản đọc, mở lại ứng dụng vẫn còn. Xóa bản không cần, có **Hoàn tác**.
+- Tự lưu bản nháp và mọi bản đọc, mở lại ứng dụng vẫn còn. Đổi tên bản đọc, xóa bản không cần, có **Hoàn tác**.
 - Lưu bản đọc thành tệp WAV.
 
 ### Giọng của tôi
 
 - Tạo giọng từ một đoạn mẫu dài 3 đến 8 giây, chọn ngay trên sóng âm.
 - Nhận WAV, MP3, M4A, MP4, AAC, FLAC, OGG.
+- Đổi tên, nghe thử, xóa giọng đã tạo.
 
 > Chỉ tạo giọng khi người có giọng nói đó đã đồng ý. Ứng dụng yêu cầu xác nhận điều này trước khi tạo.
 
@@ -42,7 +43,8 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Nhận cùng các định dạng âm thanh như trên và chia lời chép theo mốc thời gian.
 - Có hai bộ nhận dạng: **VietNote** chính xác hơn, nhất là khi lẫn tiếng Anh; **viet-asr** nhẹ hơn.
 - Tự thêm dấu câu, viết hoa và đổi số đọc thành chữ số ("hai không hai lăm" → "2025").
-- Tự lưu mọi bản chép để mở lại sau. Xóa bản chép không đụng tới tệp gốc.
+- Bấm vào câu máy nghe sai để sửa, tự lưu. Sao chép và lưu TXT dùng lời đã sửa.
+- Tự lưu mọi bản chép để mở lại sau, đổi tên được. Xóa bản chép không đụng tới tệp gốc.
 - Sao chép hoặc lưu thành tệp TXT.
 
 ### Tải video
@@ -53,6 +55,7 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Tải 3 video cùng lúc, các video khác tự chờ đến lượt. Xem được phần trăm, dung lượng, tốc độ và thời gian còn lại.
 - Dừng hoặc tắt ứng dụng rồi tải tiếp từ chỗ dở.
 - Mở thư mục có sẵn tệp, xem video, hoặc đưa thẳng sang màn **Lồng tiếng video**.
+- Bỏ video khỏi danh sách mà giữ tệp, hoặc chuyển cả tệp vào Thùng rác. Video đang dùng để lồng tiếng được giữ lại.
 
 > Cần khoảng 300 MB công cụ tải bằng `npm run download-video-tools`. Bộ cài không kèm phần này, nên hiện chỉ dùng khi chạy từ mã nguồn. Chỉ tải video của bạn hoặc video bạn được phép dùng.
 
@@ -69,14 +72,15 @@ Phiên bản 0.2.0, chạy trên Windows 10/11 x64. Dự án nội bộ, phi th�
 - Sửa lời xong thì xuất lại để tệp có thay đổi mới.
 - Dừng hoặc tắt ứng dụng lúc nào cũng được, lần sau làm tiếp.
 - **Dọn tệp nặng** của bản đã xuất, lấy lại khoảng 75 đến 80% dung lượng mà vẫn sửa và xuất lại được.
+- Đổi tên bản lồng tiếng, tên tệp video giữ nguyên.
 - Xóa bản lồng tiếng, có ô chọn chuyển cả video đã xuất vào Thùng rác. Video gốc không bao giờ bị xóa.
 
 > Cần card NVIDIA 12 GB, 32 GB RAM và khoảng 14 GB công cụ, mô hình tải bằng `npm run download-dubbing`. Bộ cài không kèm phần này, nên hiện chỉ dùng khi chạy từ mã nguồn.
 
 ### Dung lượng
 
-- Xem bản đọc, bản chép lời và bản lồng tiếng đang chiếm bao nhiêu, chọn nhiều mục để xóa hoặc dọn.
-- Không tự xóa gì. Video đã xuất và video đã tải không bị xóa từ đây.
+- Xem bản đọc, bản chép lời, bản lồng tiếng và video đã tải đang chiếm bao nhiêu, chọn nhiều mục để xóa hoặc dọn.
+- Không tự xóa gì. Video đã tải được chuyển vào Thùng rác; video đã xuất không bị xóa từ đây.
 
 ### Cập nhật
 

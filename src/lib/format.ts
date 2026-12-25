@@ -49,10 +49,12 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** "Minh Đức - Xin chào các bạn - 14h05.wav", safe as a file name on Windows and macOS. */
+/** Without what Windows and macOS do not allow in file names. */
+export const safeFileName = (name: string) => name.replace(/[\\/:*?"<>|\p{Cc}]/gu, " ").replace(/\s+/g, " ").trim();
+
+/** "Minh Đức - Xin chào các bạn - 14h05.wav" */
 export function speechFileName(voiceName: string, text: string, createdAt: Date): string {
   const words = text.trim().split(/\s+/).slice(0, 6).join(" ").slice(0, 50);
   const time = `${createdAt.getHours()}h${String(createdAt.getMinutes()).padStart(2, "0")}`;
-  const name = [voiceName, words, time].join(" - ");
-  return `${name.replace(/[\\/:*?"<>|\p{Cc}]/gu, " ").replace(/\s+/g, " ")}.wav`;
+  return `${safeFileName([voiceName, words, time].join(" - "))}.wav`;
 }

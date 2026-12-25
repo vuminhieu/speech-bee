@@ -2,12 +2,13 @@ import { ListIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { RenameDialog } from "@/components/rename-dialog";
 import { TakeList } from "@/components/take-list";
 import { Button } from "@/components/ui/button";
 import { Waveform } from "@/components/waveform";
 import { type Readings, type Take, takeSettings } from "@/hooks/use-readings";
 import { type Clip, exportAudio } from "@/lib/api";
-import { errorMessage, speechFileName } from "@/lib/format";
+import { errorMessage, safeFileName, speechFileName } from "@/lib/format";
 
 interface Props {
   readings: Readings;
@@ -26,6 +27,7 @@ export function TakesPanel({ readings, openId, setOpenId, currentText, onReuseTe
   const [playing, setPlaying] = useState(false);
   const playToggle = useRef<() => void>(() => {});
   const [clip, setClip] = useState<(Clip & { id: string }) | null>(null);
+  const [renaming, setRenaming] = useState<Take | null>(null);
   const { takes, total, notice, details } = readings;
   const open = takes.find((take) => take.id === openId && take.hasSound);
   const { id, path, seconds } = open ?? {};
@@ -49,7 +51,7 @@ export function TakesPanel({ readings, openId, setOpenId, currentText, onReuseTe
 
   const save = async (take: Take) => {
     try {
-      const fileName = speechFileName(take.voiceName, take.excerpt, new Date(take.createdAt));
+      const fileName = take.name ? `${safeFileName(take.name)}.wav` : speechFileName(take.voiceName, take.excerpt, new Date(take.createdAt));
       if (await exportAudio(take, fileName)) toast.success("Đã lưu tệp âm thanh");
     } catch (e) {
       toast.error(errorMessage(e));
@@ -97,13 +99,23 @@ export function TakesPanel({ readings, openId, setOpenId, currentText, onReuseTe
           onToggle={toggle}
           onSave={(take) => void save(take)}
           onRemove={remove}
+          onRename={setRenaming}
           onReuseText={(take) => void reuse(take)}
+        />
+      )}
+      {renaming && (
+        <RenameDialog
+          title="Đổi tên bản đọc"
+          name={renaming.name ?? ""}
+          usual={renaming.voiceName}
+          onClose={() => setRenaming(null)}
+          onRename={(name) => void readings.rename(renaming, name)}
         />
       )}
       {open && (
         <div className="bg-background mt-2 shrink-0 rounded-xl px-4 py-2.5 short:mt-1 short:py-1.5">
           <p className="mb-1 truncate text-sm short:hidden" title={open.excerpt}>
-            <span className="font-medium">{takeSettings(open)}</span> <span className="text-muted-foreground">{open.excerpt}</span>
+            <span className="font-medium">{open.name ?? takeSettings(open)}</span> <span className="text-muted-foreground">{open.excerpt}</span>
           </p>
           <div className="min-h-11">
             {clip?.id === open.id && (

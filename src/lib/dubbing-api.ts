@@ -42,6 +42,10 @@ export interface DubLine {
 export interface Dubbing extends DubbingSettings {
   id: string;
   video: string;
+  /** Given by the user. */
+  name: string | null;
+  /** `name`, or what the video is called. */
+  title: string;
   output: string | null;
   burnSubtitles: boolean;
   /** The large working files were removed to free space. */
@@ -70,6 +74,7 @@ export interface VideoLook {
 export interface DubbingSummary {
   id: string;
   video: string;
+  title: string;
   nextStep: DubbingStep | null;
   exported: boolean;
   trimmed: boolean;
@@ -86,7 +91,7 @@ export interface DubbingSummary {
   problem: string | null;
 }
 
-/** A finished video that is still there. */
+/** A video the app wrote that is still there. */
 export interface FinishedVideo {
   path: string;
   bytes: number;
@@ -102,8 +107,8 @@ export interface FinishedVideos {
   unknown: string | null;
 }
 
-export interface DeletedDubbing {
-  /** False when a video was refused. The dubbing then stays. */
+export interface DeletedVideos {
+  /** False when a video was refused. What it belongs to then stays. */
   deleted: boolean;
   trashed: string[];
   kept: { path: string; reason: string }[];
@@ -146,9 +151,11 @@ export const changeDubbingLines = (id: string, changes: LineChange[]) => invoke<
 export const changeDubbingSettings = (id: string, settings: DubbingSettings, translateAgain: boolean) =>
   invoke<Dubbing>("change_dubbing_settings", { id, settings, translateAgain });
 export const moveDubbingVideo = (id: string, video: string) => invoke<Dubbing>("move_dubbing_video", { id, video });
+/** An empty name brings back the one of the video. */
+export const renameDubbing = (id: string, name: string) => invoke<Dubbing>("rename_dubbing", { id, name });
 export const deleteDubbing = (id: string) => invoke<void>("delete_dubbing", { id });
 export const finishedVideos = (id: string) => invoke<FinishedVideos>("finished_videos", { id });
-export const deleteDubbingAndVideos = (id: string) => invoke<DeletedDubbing>("delete_dubbing_and_videos", { id });
+export const deleteDubbingAndVideos = (id: string) => invoke<DeletedVideos>("delete_dubbing_and_videos", { id });
 /** Resolves to the freed bytes. */
 export const trimDubbing = (id: string) => invoke<number>("trim_dubbing", { id });
 export const cancelDubbing = () => invoke<void>("cancel_dubbing");

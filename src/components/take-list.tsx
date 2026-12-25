@@ -1,4 +1,4 @@
-import { ArrowUUpLeftIcon, DownloadSimpleIcon, PauseIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowUUpLeftIcon, DownloadSimpleIcon, PauseIcon, PencilSimpleIcon, PlayIcon, TrashIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { type KeyboardEvent, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ interface Props {
   onToggle: (take: Take) => void;
   onSave: (take: Take) => void;
   onRemove: (take: Take) => void;
+  onRename: (take: Take) => void;
   onReuseText: (take: Take) => void;
   /** Missing when all are listed. */
   onShowMore?: () => void;
@@ -67,14 +68,14 @@ export function TakeList({ takes, currentText, onReuseText, onShowMore, ...row }
   );
 }
 
-type RowProps = { take: Take } & Pick<Props, "openId" | "playing" | "onToggle" | "onSave" | "onRemove">;
+type RowProps = { take: Take } & Pick<Props, "openId" | "playing" | "onToggle" | "onSave" | "onRemove" | "onRename">;
 
-function TakeRow({ take, openId, playing, onToggle, onSave, onRemove }: RowProps) {
+function TakeRow({ take, openId, playing, onToggle, onSave, onRemove, onRename }: RowProps) {
   const item = useRef<HTMLLIElement>(null);
   const open = take.id === openId;
   const sounding = open && playing;
   const time = shortTime(take.createdAt);
-  const name = `${takeSettings(take)}, tạo lúc ${time}`;
+  const name = `${take.name ? `${take.name}, ` : ""}${takeSettings(take)}, tạo lúc ${time}`;
 
   useEffect(() => {
     // Braces matter: newer browsers return a promise here, which React would take for a cleanup.
@@ -93,8 +94,9 @@ function TakeRow({ take, openId, playing, onToggle, onSave, onRemove }: RowProps
         className="focus-visible:ring-ring/50 flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg pl-3 text-left text-sm tabular-nums outline-none focus-visible:ring-3 focus-visible:ring-inset disabled:opacity-60"
       >
         {sounding ? <PauseIcon weight="fill" className="size-4 shrink-0" /> : <PlayIcon weight="fill" className="size-4 shrink-0" />}
-        <span className="min-w-0 flex-1 truncate font-medium" title={take.voiceName}>
-          {take.voiceName}
+        <span className="min-w-0 flex-1 truncate font-medium" title={take.name ?? take.voiceName}>
+          {take.name ?? take.voiceName}
+          {take.name && <span className="ml-2 font-normal opacity-80">{take.voiceName}</span>}
         </span>
         <span className="w-10 shrink-0 text-right">{take.speed.toLocaleString("vi-VN")}×</span>
         {!take.hasSound && <span className="shrink-0">Mất tệp âm thanh</span>}
@@ -104,6 +106,9 @@ function TakeRow({ take, openId, playing, onToggle, onSave, onRemove }: RowProps
       </button>
       <Button variant="ghost" className="ml-1" aria-label={`Lưu ${name}`} title="Lưu tệp WAV" disabled={!take.hasSound} onClick={() => onSave(take)}>
         <DownloadSimpleIcon /> Lưu
+      </Button>
+      <Button variant="ghost" size="icon" aria-label={`Đổi tên ${name}`} title="Đổi tên" onClick={() => onRename(take)}>
+        <PencilSimpleIcon />
       </Button>
       <Button variant="ghost" size="icon" aria-label={`Xóa ${name}`} title="Xóa bản đọc" onClick={() => onRemove(take)}>
         <TrashIcon />

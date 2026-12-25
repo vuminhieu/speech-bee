@@ -102,7 +102,7 @@ src-tauri/src/          Phần Rust
   - Kho hỏng được đổi tên thành `speech-bee.damaged-…` rồi tạo kho mới. Không mở được vì lý do khác thì app vẫn chạy, chỉ không lưu.
   - Xóa là ghi `deleted_at`. Tệp chỉ mất khi thông báo Hoàn tác đóng hoặc ở lần mở sau, và chỉ với dòng còn dấu đó.
   - Đừng viết mã dọn "WAV không có dòng": sau khi thay kho hỏng, đó là toàn bộ âm thanh của người dùng.
-- **Giọng nhân bản** lưu ở `engines/vieneu/voices/`.
+- **Giọng nhân bản** lưu ở `engines/vieneu/voices/`. Engine không có lệnh đổi tên, nên app sửa trường `name` trong tệp JSON và chép nguyên văn phần còn lại; engine đọc lại tệp mỗi lần liệt kê.
 - **Lồng tiếng** chạy sáu bước: chép lời, dịch, đọc, tách lời, trộn tiếng, ghi video. Tiếng đã trộn (`dubbed.wav`) là tiếng nghe thử trong app và cũng là tiếng được ghi vào video. Bước đã xong được ghi trong `project.json`, nên tắt app rồi vẫn làm tiếp.
   - `run_dubbing` với `write: true` (lần đầu và "Làm tiếp") chạy tới khi có tệp cạnh video gốc, chọn tên còn trống. Sau khi sửa lời, "Cập nhật giọng" dùng `write: false` nên chỉ làm tiếng; người dùng tự xuất lại.
   - Hình chỉ được chép (`-c:v copy`). Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
@@ -116,7 +116,7 @@ src-tauri/src/          Phần Rust
   - Link được viết lại từ mã video, nên không có gì khác trong chữ người dùng dán tới được yt-dlp.
   - Quy tắc chọn bản là `BEST` và `FORMATS` trong `yt_dlp.rs`. `lang` phải đứng đầu, nếu không có thể nhận tiếng lồng tự động. Bản "AI-upscaled" của YouTube bị loại.
   - Không dựa vào bitrate và dung lượng X khai trước: chúng cao gấp 3 lần thực tế.
-  - Phần đang tải nằm ở `<thư mục lưu>/.dang-tai/<mã>`. Dừng hay tắt app đều giữ lại; bỏ khỏi danh sách thì xóa. Tệp đã xong không bao giờ bị xóa.
+  - Phần đang tải nằm ở `<thư mục lưu>/.dang-tai/<mã>`. Dừng hay tắt app đều giữ lại; bỏ khỏi danh sách thì xóa. Tệp đã xong chỉ vào Thùng rác khi người dùng chọn, theo cùng quy tắc với video đã xuất: có trong `written`, chưa thay đổi, và không phải video gốc của bản lồng tiếng nào.
   - Nút "Cập nhật bộ tải" chạy `yt-dlp --update-to stable`, nên bản trên máy có thể mới hơn bản ghim. Chạy lại `npm run download-video-tools` không hạ nó xuống, trừ khi bản ghim đổi.
   - Lỗi gốc của yt-dlp nằm ở `errorDetail` trong `downloads.json`.
 - **Cập nhật** có hai phần. Tauri updater tải bộ cài nhỏ của app từ GitHub Releases và kiểm chữ ký. Sau đó app so `ai-components.json` được biên dịch sẵn bên trong với tệp trên máy, rồi tải phần khác từ GitHub và Hugging Face của tác giả.

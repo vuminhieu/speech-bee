@@ -15,6 +15,7 @@ use crate::{
     audio,
     commands::{blocking, explore, new_cache_file, Clip},
     paths::DataRoot,
+    saved::checked_name,
     speech,
     tts::TtsEngine,
 };
@@ -40,6 +41,7 @@ pub struct Dubbing {
     #[serde(flatten)]
     project: Project,
     next_step: Option<Step>,
+    title: String,
     /// The video was written, and nothing was changed since.
     exported: bool,
     video_found: bool,
@@ -103,7 +105,7 @@ fn shown(app: &AppHandle, project: Project) -> Dubbing {
     });
     let output = project.output.as_ref().and_then(|path| fs::metadata(path).ok());
     let output_bytes = output.filter(|file| file.is_file()).map(|file| file.len());
-    Dubbing { next_step: project.next_step(), exported: project.is_finished(Step::Write), video_found, sound, picture, output_bytes, project }
+    Dubbing { title: project.title(), next_step: project.next_step(), exported: project.is_finished(Step::Write), video_found, sound, picture, output_bytes, project }
 }
 
 #[tauri::command]
@@ -192,6 +194,16 @@ pub async fn move_dubbing_video(app: AppHandle, id: String, video: PathBuf) -> R
 #[tauri::command]
 pub async fn delete_dubbing(app: AppHandle, id: String) -> Result<(), String> {
     blocking(move || app.state::<Library>().delete(&id)).await
+}
+
+#[tauri::command]
+pub async fn rename_dubbing(app: AppHandle, id: String, name: String) -> Result<Dubbing, String> {
+    let name = checked_name(&name)?;
+    let change = move |p: &mut Project| {
+        p.name = name;
+        Ok(())
+    };
+    blocking(move || app.state::<Library>().change(&id, change).map(|project| shown(&app, project))).await
 }
 
 #[tauri::command]

@@ -81,6 +81,8 @@ export const prepareReference = (path: string) => invoke<Clip>("prepare_referenc
 export const cloneVoice = (name: string, clip: Clip, start: number, end: number) =>
   invoke<Voice>("clone_voice", { name, clip: clip.path, start, end });
 export const readDocument = (path: string) => invoke<TextDocument>("read_document", { path });
+/** Only the name; it still sounds and is found the same. */
+export const renameVoice = (id: string, name: string) => invoke<void>("rename_voice", { id, name });
 export const deleteVoice = (id: string) => invoke<void>("delete_voice", { id });
 /** Resolves to false when the user cancels the save dialog. */
 export const exportAudio = (clip: Pick<Clip, "path">, fileName: string) =>

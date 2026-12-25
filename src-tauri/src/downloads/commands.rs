@@ -8,6 +8,10 @@ use super::{
 };
 use crate::{
     commands::{blocking, explore},
+    dubbing::{
+        exports::{to_recycle_bin, Deleted, FinishedVideo},
+        library::Library,
+    },
     paths::DataRoot,
 };
 use serde::Serialize;
@@ -162,7 +166,7 @@ pub async fn run_download(app: AppHandle, downloads: State<'_, Downloads>, id: S
             let _ = on_progress.send(progress);
         });
         downloads.update(&id, |download| match result {
-            Ok(files) => download.files = files,
+            Ok(files) => download.finish(files),
             Err(_) if job.is_cancelled() => {}
             Err(e) => (download.error, download.error_detail) = (Some(e.message), e.detail),
         })?;
@@ -181,6 +185,18 @@ pub fn stop_download(downloads: State<Downloads>, id: String) {
 #[tauri::command]
 pub async fn remove_download(app: AppHandle, id: String) -> Result<(), String> {
     blocking(move || app.state::<Downloads>().remove(&id)).await
+}
+
+/// The files of a finished download, and which of them can be deleted.
+#[tauri::command]
+pub async fn downloaded_videos(app: AppHandle, id: String) -> Result<Vec<FinishedVideo>, String> {
+    blocking(move || Ok(app.state::<Downloads>().get(&id)?.videos(&app.state::<Library>().projects))).await
+}
+
+/// Moves the videos to the recycle bin and takes them off the list.
+#[tauri::command]
+pub async fn delete_download(app: AppHandle, id: String) -> Result<Deleted, String> {
+    blocking(move || app.state::<Downloads>().delete_videos(&id, &app.state::<Library>().projects, to_recycle_bin)).await
 }
 
 /// Opens the folder of a finished video with the file selected.

@@ -31,6 +31,7 @@ pub struct Library {
 pub struct Summary {
     pub id: String,
     pub video: PathBuf,
+    pub title: String,
     /// When it was started, in milliseconds.
     pub created: u64,
     /// Everything in its folder.
@@ -170,6 +171,7 @@ impl Library {
                 let created = created_at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |time| time.as_millis() as u64);
                 let summary = match Project::open(&self.projects, &id) {
                     Ok(p) => Summary {
+                        title: p.title(),
                         created,
                         bytes,
                         freeable: trimmable(&entry.path(), &p).unwrap_or(0),
@@ -185,6 +187,7 @@ impl Library {
                         problem: None,
                     },
                     Err(e) => Summary {
+                        title: id.clone(),
                         id,
                         video: PathBuf::new(),
                         created,
@@ -323,6 +326,19 @@ mod tests {
         temp.0.change(&id, |p| p.change_lines(vec![LineChange { index: 0, vi: Some("sửa".into()), skip: None }])).unwrap();
         let reopened = Project::open(&Library::new(temp.0.projects.clone()).projects, &id).unwrap();
         assert_eq!((reopened.lines[0].vi.as_str(), reopened.lines[0].edited), ("sửa", true));
+    }
+
+    #[test]
+    fn a_dubbing_can_have_another_name() {
+        let temp = TempLibrary::new();
+        let id = temp.add("D:/Phim/film.mp4".into());
+        assert_eq!(temp.0.list()[0].title, "film");
+        let before = Project::open(&temp.0.projects, &id).unwrap();
+        temp.0.change(&id, |p| { p.name = Some("Tập 1".into()); Ok(()) }).unwrap();
+        assert_eq!(temp.0.list()[0].title, "Tập 1");
+        // Nothing has to be done again.
+        let after = Project::open(&temp.0.projects, &id).unwrap();
+        assert!(after.next_step() == before.next_step() && after.video == before.video);
     }
 
     #[test]

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { keptText } from "@/lib/deleted-text";
+import { deleteDownload } from "@/lib/download-api";
 import { deleteDubbing, trimDubbing } from "@/lib/dubbing-api";
 import { errorMessage, fileSize } from "@/lib/format";
 import { type Deleting, deletingReadings, deletingTranscripts } from "@/lib/saved-api";
@@ -11,8 +13,14 @@ const forGood = async (deleting: Deleting, id: string) => {
   if ((await deleting.purge([id])) > 0) throw new Error("Chương trình khác đang dùng tệp này. Tệp sẽ được xóa khi bạn mở lại Speech Bee.");
 };
 
+const deleteVideos = async (id: string) => {
+  const result = await deleteDownload(id);
+  if (!result.deleted) throw new Error(keptText(result));
+};
+
 const deleteItem = ({ kind, id }: StorageItem) => {
   if (kind === "dubbing") return deleteDubbing(id);
+  if (kind === "download") return deleteVideos(id);
   return forGood(kind === "reading" ? deletingReadings : deletingTranscripts, id);
 };
 

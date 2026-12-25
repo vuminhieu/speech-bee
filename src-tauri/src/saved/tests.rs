@@ -398,3 +398,43 @@ fn closing_leaves_one_complete_file() {
     fs::copy(temp.database(), copy.database()).unwrap();
     assert_eq!(copy.open().readings(200).total, 1);
 }
+
+#[test]
+fn names_can_be_given_and_taken_back() {
+    let temp = Temp::new();
+    let store = temp.open();
+    let reading = temp.keep(&store, "một");
+    let id = store.keep_transcript(Path::new("a.mp3"), SttModel::VietNote, &transcript(&["một"])).unwrap().0;
+    assert_eq!(reading.name, None);
+    store.rename(Kind::Reading, &reading.id, "  Lời chào  ").unwrap();
+    store.rename(Kind::Transcript, &id, "Họp tháng 12").unwrap();
+    drop(store);
+    let store = temp.open();
+    assert_eq!(store.readings(9).readings[0].name.as_deref(), Some("Lời chào"));
+    assert_eq!(store.transcripts(9).transcripts[0].name.as_deref(), Some("Họp tháng 12"));
+    assert_eq!(store.transcript(&id).unwrap().name.as_deref(), Some("Họp tháng 12"));
+    let stored = store.stored().unwrap();
+    assert_eq!(stored.iter().map(|item| item.name.as_str()).collect::<Vec<_>>(), ["Lời chào", "Họp tháng 12"]);
+    store.rename(Kind::Reading, &reading.id, " ").unwrap();
+    assert_eq!(store.readings(9).readings[0].name, None);
+    assert!(store.rename(Kind::Reading, "x", "a").is_err() && store.rename(Kind::Reading, &reading.id, &"a".repeat(300)).is_err());
+}
+
+#[test]
+fn corrected_lines_are_kept_with_their_times() {
+    let temp = Temp::new();
+    let store = temp.open();
+    let id = store.keep_transcript(Path::new("a.mp3"), SttModel::VietNote, &transcript(&["xin trào", "các bạn"])).unwrap().0;
+    let other = store.keep_transcript(Path::new("b.mp3"), SttModel::VietNote, &transcript(&["khác"])).unwrap().0;
+    store.change_transcript(&id, 0, " Xin chào ").unwrap();
+    store.change_transcript(&id, 1, "").unwrap();
+    for (id, index) in [(id.as_str(), 2), ("x", 0)] {
+        assert!(store.change_transcript(id, index, "a").is_err());
+    }
+    drop(store);
+    let store = temp.open();
+    let lines: Vec<_> = store.transcript(&id).unwrap().transcript.segments.into_iter().map(|s| (s.start, s.end, s.text)).collect();
+    assert_eq!(lines, [(0.0, 2.1, "Xin chào".to_owned()), (2.5, 4.6, String::new())]);
+    assert_eq!(store.transcripts(9).transcripts.iter().find(|t| t.id == id).unwrap().excerpt, "Xin chào");
+    assert_eq!(store.transcript(&other).unwrap().transcript.segments[0].text, "khác");
+}

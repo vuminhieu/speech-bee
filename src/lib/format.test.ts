@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { baseName, fileName, fileSize, percent, shortTime } from "./format.ts";
+import { baseName, fileName, fileSize, percent, safeFileName, shortTime } from "./format.ts";
 
 test("only finished work shows 100 percent", () => {
   assert.deepEqual([0, 0.429, 0.999, 1].map(percent), [0, 42, 99, 100]);
@@ -20,4 +20,8 @@ test("older times show their day", () => {
 
 test("sizes have a fitting unit", () => {
   assert.deepEqual([12, 2100, 12_921_389, 6_210_000_000].map(fileSize), ["1 KB", "2 KB", "12 MB", "5,8 GB"]);
+});
+
+test("names of the user become file names", () => {
+  assert.equal(safeFileName(' Họp 24/12: "chốt" kế hoạch? '), "Họp 24 12 chốt kế hoạch");
 });

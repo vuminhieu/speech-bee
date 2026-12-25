@@ -25,6 +25,7 @@ const KINDS: { id: StorageKind; name: string; one: string }[] = [
   { id: "reading", name: "Bản đọc", one: "bản đọc" },
   { id: "transcript", name: "Bản chép lời", one: "bản chép lời" },
   { id: "dubbing", name: "Lồng tiếng", one: "bản lồng tiếng" },
+  { id: "download", name: "Video đã tải", one: "video đã tải" },
 ];
 const FILTERS: { id: StorageFilter; name: string }[] = [{ id: "all", name: "Tất cả" }, ...KINDS];
 const ORDERS: { id: StorageOrder; name: string }[] = [
@@ -156,11 +157,7 @@ export function StorageScreen({ active, dubbing, onChanged }: Props) {
             <AlertDialogDescription>
               {question.trim
                 ? TRIM_MEANS
-                : `Không lấy lại được. ${
-                    question.items.some((item) => item.kind === "dubbing")
-                      ? "Video gốc và video đã xuất vẫn còn. Muốn xóa cả video đã xuất, hãy xóa trong tab Lồng tiếng."
-                      : "Tệp gốc của bạn và các tệp đã lưu ra ngoài vẫn còn."
-                  }`}
+                : consequences(question.items)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -173,6 +170,19 @@ export function StorageScreen({ active, dubbing, onChanged }: Props) {
       </AlertDialog>
     </div>
   );
+}
+
+/** What deleting means for the kinds that are among the items. */
+function consequences(items: StorageItem[]): string {
+  const has = (kind: StorageKind) => items.some((item) => item.kind === kind);
+  return [
+    has("download") && "Video đã tải được chuyển vào Thùng rác, ổ đĩa chỉ trống ra khi bạn dọn Thùng rác. Video đang dùng để lồng tiếng được giữ lại.",
+    (has("reading") || has("transcript") || has("dubbing")) && `${has("download") ? "Các mục còn lại không" : "Không"} lấy lại được.`,
+    has("transcript") && "Tệp gốc của bản chép lời vẫn còn.",
+    has("dubbing") && "Video gốc và video đã xuất vẫn còn. Muốn xóa cả video đã xuất, hãy xóa trong tab Lồng tiếng.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 function Figure({ name, bytes, strong = false }: { name: string; bytes: number; strong?: boolean }) {

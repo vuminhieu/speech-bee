@@ -61,3 +61,18 @@ pub async fn restore_transcripts(app: AppHandle, ids: Vec<String>) -> Result<(),
 pub async fn purge_transcripts(app: AppHandle, ids: Vec<String>) -> Result<usize, String> {
     blocking(move || app.state::<Store>().purge(Kind::Transcript, &ids)).await
 }
+
+#[tauri::command]
+pub async fn rename_reading(app: AppHandle, id: String, name: String) -> Result<(), String> {
+    blocking(move || app.state::<Store>().rename(Kind::Reading, &id, &name)).await
+}
+
+#[tauri::command]
+pub async fn rename_transcript(app: AppHandle, id: String, name: String) -> Result<(), String> {
+    blocking(move || app.state::<Store>().rename(Kind::Transcript, &id, &name)).await
+}
+
+#[tauri::command]
+pub async fn change_transcript(app: AppHandle, id: String, index: usize, text: String) -> Result<(), String> {
+    blocking(move || app.state::<Store>().change_transcript(&id, index, &text)).await
+}

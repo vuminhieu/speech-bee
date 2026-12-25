@@ -1,15 +1,17 @@
-import { ArrowLeftIcon, ArrowsClockwiseIcon, CopyIcon, DownloadSimpleIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowsClockwiseIcon, CopyIcon, DownloadSimpleIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
-import { useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AudioFilePicker } from "@/components/audio-file-picker";
+import { RenameDialog } from "@/components/rename-dialog";
 import { TaskError } from "@/components/task-error";
+import { TranscriptLine } from "@/components/transcript-line";
 import { TranscriptList } from "@/components/transcript-list";
 import { Button } from "@/components/ui/button";
 import { useStoredState } from "@/hooks/use-stored-state";
-import type { Transcripts } from "@/hooks/use-transcripts";
+import { titleOf, type Transcripts, withLine } from "@/hooks/use-transcripts";
 import { type AppStatus, exportText, type SttModel, transcribe } from "@/lib/api";
-import { baseName, clock, duration, errorMessage } from "@/lib/format";
+import { baseName, clock, duration, errorMessage, safeFileName } from "@/lib/format";
 import type { SavedTranscript } from "@/lib/saved-api";
 
 const MODELS: { id: SttModel; name: string; hint: string }[] = [
@@ -42,7 +44,8 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
   const model = !installed || installed.includes(savedModel) ? savedModel : (installed[0] ?? savedModel);
   const modelName = (id: SttModel) => MODELS.find((m) => m.id === id)?.name;
   const busy = progress !== null;
-  const fullText = result?.segments.map((s) => s.text).join("\n") ?? "";
+  const fullText = result?.segments.map((s) => s.text).filter(Boolean).join("\n") ?? "";
+  const [renaming, setRenaming] = useState(false);
 
   /** The user went on to read another one while this one was made. */
   const reading = useRef(false);
@@ -54,9 +57,9 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
     setError(null);
     try {
       const { notSaved, ...transcript } = await transcribe(next.path, next.model, setProgress);
+      const listed = transcripts.add(transcript, notSaved);
       if (reading.current) toast.success(`Đã chép xong “${baseName(next.path)}”, xem trong danh sách`);
-      else setResult(transcript);
-      transcripts.add(transcript, notSaved);
+      else setResult(listed);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -72,6 +75,29 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
     } catch (e) {
       toast.error(errorMessage(e));
     }
+  };
+
+  /** Shows the correction at once. What could not be saved is taken back. */
+  const { changeLine } = transcripts;
+  const openId = result?.id;
+  const correct = useCallback(
+    async (index: number, text: string) => {
+      if (openId === undefined) return;
+      let before = "";
+      const put = (words: string) => setResult((shown) => (shown?.id === openId ? withLine(shown, index, words) : shown));
+      setResult((shown) => {
+        if (shown?.id !== openId) return shown;
+        before = shown.segments[index]?.text ?? "";
+        return withLine(shown, index, text);
+      });
+      if (!(await changeLine(openId, index, text))) put(before);
+    },
+    [openId, changeLine],
+  );
+
+  const rename = async (name: string) => {
+    if (!result || !(await transcripts.rename(result.id, name))) return;
+    setResult((shown) => (shown?.id === result.id ? { ...shown, name: name || null } : shown));
   };
 
   const copy = async () => {
@@ -155,7 +181,12 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
               <Button variant="ghost" size="icon" aria-label="Về danh sách đã chép" title="Về danh sách đã chép" onClick={() => setResult(null)}>
                 <ArrowLeftIcon />
               </Button>
-              <h2 className="truncate text-lg" title={result.path}>{baseName(result.path)}</h2>
+              <h2 className="truncate text-lg" title={result.path}>
+                {titleOf(result)}
+              </h2>
+              <Button variant="ghost" size="icon" aria-label="Đổi tên bản chép" title="Đổi tên" onClick={() => setRenaming(true)}>
+                <PencilSimpleIcon />
+              </Button>
               <span className="text-muted-foreground mr-auto shrink-0 text-sm">
                 dài {clock(result.audioSeconds)}, {modelName(result.model)} chép trong {duration(result.elapsedSeconds)}
               </span>
@@ -171,7 +202,7 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
               <Button variant="ghost" disabled={!fullText} onClick={() => void copy()}>
                 <CopyIcon /> Sao chép
               </Button>
-              <Button variant="ghost" disabled={!fullText} onClick={() => void save(baseName(result.path))}>
+              <Button variant="ghost" disabled={!fullText} onClick={() => void save(safeFileName(titleOf(result)))}>
                 <DownloadSimpleIcon /> Lưu tệp TXT
               </Button>
             </div>
@@ -179,15 +210,19 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
               <p className="text-muted-foreground mb-3 text-sm">Tệp gốc không còn ở chỗ cũ, nên không chép lại được. Lời đã chép vẫn dùng được.</p>
             )}
             <ol className="selectable min-h-0 flex-1 overflow-y-auto">
-              {result.segments.map((segment) => (
-                <li key={segment.start} className="flex gap-5 py-2">
-                  <time className="text-muted-foreground w-12 shrink-0 pt-0.5 text-right text-sm tabular-nums">
-                    {clock(segment.start)}
-                  </time>
-                  <p className="max-w-[70ch] text-base leading-relaxed">{segment.text}</p>
-                </li>
+              {result.segments.map((segment, index) => (
+                <TranscriptLine key={`${result.id} ${index}`} index={index} segment={segment} onChange={correct} />
               ))}
             </ol>
+            {renaming && (
+              <RenameDialog
+                title="Đổi tên bản chép"
+                name={result.name ?? ""}
+                usual={baseName(result.path)}
+                onClose={() => setRenaming(false)}
+                onRename={(name) => void rename(name)}
+              />
+            )}
             {result.segments.length === 0 && <p>Không nghe thấy lời nói trong tệp này.</p>}
           </>
         )}

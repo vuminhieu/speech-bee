@@ -12,11 +12,16 @@ interface Props {
   onPercent: (percent: number | null) => void;
   /** Takes a finished video to the dubbing screen. Null while another one is being dubbed. */
   onDub: ((path: string) => void) | null;
+  /** Another number whenever videos may have been deleted on another screen. */
+  changes: number;
 }
 
-export function DownloadScreen({ onPercent, onDub }: Props) {
+export function DownloadScreen({ onPercent, onDub, changes }: Props) {
   const downloads = useDownloads();
-  const { tools, list, active, share, updating } = downloads;
+  const { tools, list, active, share, updating, reload } = downloads;
+  useEffect(() => {
+    if (changes > 0) void reload();
+  }, [changes, reload]);
   const done = share === null ? null : percent(share);
   useEffect(() => onPercent(done), [onPercent, done]);
 
@@ -68,6 +73,7 @@ export function DownloadScreen({ onPercent, onDub }: Props) {
                   onStart={() => void downloads.start(download.id)}
                   onStop={() => downloads.stop(download.id)}
                   onRemove={() => void downloads.remove(download.id)}
+                  onDelete={() => void downloads.deleteVideos(download.id)}
                   onDub={onDub}
                 />
               ))}

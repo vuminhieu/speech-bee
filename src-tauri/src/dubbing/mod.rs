@@ -2,7 +2,7 @@
 
 pub mod commands;
 mod edit;
-mod exports;
+pub mod exports;
 mod fit;
 pub mod job;
 pub mod library;

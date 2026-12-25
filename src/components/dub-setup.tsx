@@ -111,6 +111,7 @@ export function DubSetup({ active, dubbing, voices, given, onTaken }: Props) {
           onOpen={(id) => void dubbing.open(id)}
           onRemove={(id, withVideos) => void dubbing.remove(id, withVideos)}
           onTrim={(id) => void dubbing.trim(id)}
+          onRename={(id, name) => void dubbing.renameListed(id, name)}
         />
       </div>
 

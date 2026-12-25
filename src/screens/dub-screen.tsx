@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { ArrowLeftIcon, PlayIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
 import { AudioFilePicker } from "@/components/audio-file-picker";
 import { DubDone } from "@/components/dub-done";
 import { DubEditor } from "@/components/dub-editor";
 import { DubProgress } from "@/components/dub-progress";
 import { DubSetup, VIDEO_EXTENSIONS } from "@/components/dub-setup";
+import { RenameDialog } from "@/components/rename-dialog";
 import { TaskError } from "@/components/task-error";
 import { Button } from "@/components/ui/button";
 import { useDubbing } from "@/hooks/use-dubbing";
@@ -28,6 +29,7 @@ export function DubScreen({ active, voices, onPercent, given, onTaken, changes }
   const dubbing = useDubbing();
   /** Where the editor puts its buttons, next to the title. */
   const [actions, setActions] = useState<HTMLElement | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const { missing, current, running, finished, error } = dubbing;
   const done = running ? percent(running.progress?.share ?? 0) : null;
   useEffect(() => onPercent(done), [onPercent, done]);
@@ -67,7 +69,21 @@ export function DubScreen({ active, voices, onPercent, given, onTaken, changes }
             <ArrowLeftIcon />
           </Button>
         )}
-        <h1 className="truncate text-2xl">{current ? baseName(current.video) : "Lồng tiếng video"}</h1>
+        <h1 className="truncate text-2xl">{current ? current.title : "Lồng tiếng video"}</h1>
+        {current && resting && (
+          <Button variant="ghost" size="icon" aria-label="Đổi tên bản lồng tiếng" title="Đổi tên" onClick={() => setRenaming(true)}>
+            <PencilSimpleIcon />
+          </Button>
+        )}
+        {current && resting && renaming && (
+          <RenameDialog
+            title="Đổi tên bản lồng tiếng"
+            name={current.title}
+            usual={baseName(current.video)}
+            onClose={() => setRenaming(false)}
+            onRename={(name) => void dubbing.rename(current.id, name)}
+          />
+        )}
         <div ref={setActions} hidden={!resting} className="ml-auto flex shrink-0 gap-2" />
       </header>
 
