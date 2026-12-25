@@ -14,9 +14,9 @@ Bấm vào hình để tải bản có tiếng (1 MB). Lời thuyết minh do ch
 
 | Việc | Màn trong ứng dụng | Hướng dẫn |
 |---|---|---|
-| Nghe một bài viết, lưu thành tệp âm thanh | Đọc văn bản | [Xem](#đọc-văn-bản) |
-| Chuyển bản ghi âm thành chữ | Chép lời từ tệp | [Xem](#chép-lời-từ-tệp) |
-| Xem phim tiếng Anh, tiếng Trung bằng tiếng Việt | Lồng tiếng video | [Xem](#lồng-tiếng-video) |
+| Nghe một bài viết, lưu thành tệp âm thanh | Text to Speech | [Xem](#text-to-speech) |
+| Chuyển bản ghi âm thành chữ | Speech to Text | [Xem](#speech-to-text) |
+| Xem phim tiếng Anh, tiếng Trung bằng tiếng Việt | VietSub và Thuyết Minh | [Xem](#vietsub-và-thuyết-minh) |
 | Chọn giọng đọc, tạo giọng của riêng bạn | Quản lý giọng | [Xem](#quản-lý-giọng) |
 | Lấy lại chỗ trống trên ổ đĩa | Dung lượng | [Xem](#dung-lượng) |
 | Đổi nền, cỡ chữ, cách đọc tên riêng | Cài đặt | [Xem](#cài-đặt) |
@@ -59,7 +59,7 @@ Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nê
 - Kéo vạch giữa hai khung để đổi bề rộng, bấm đúp để về mặc định. Dùng bàn phím: chọn vạch rồi nhấn mũi tên trái, phải.
 - `Ctrl+B` thu gọn hoặc mở rộng thanh bên. `Ctrl+1` đến `Ctrl+6` chuyển màn.
 
-### Đọc văn bản
+### Text to Speech
 
 1. Gõ, dán, hoặc kéo tệp Word, `.txt` vào khung chữ.
 2. Bấm một giọng ở khung bên phải. **Nghe thử** để nghe trước.
@@ -98,7 +98,7 @@ Bấm nút phát ở mỗi giọng để nghe thử, bấm ngôi sao để đưa
 
 > Chỉ tạo giọng khi người có giọng nói đó đã đồng ý. Ứng dụng yêu cầu xác nhận điều này trước khi tạo.
 
-### Chép lời từ tệp
+### Speech to Text
 
 1. Kéo tệp ghi âm vào cửa sổ. Ứng dụng chép ngay.
 2. Bấm vào câu nào sai để sửa.
@@ -113,7 +113,7 @@ Bấm nút phát ở mỗi giọng để nghe thử, bấm ngôi sao để đưa
 - Tự lưu mọi bản chép để mở lại sau, đổi tên được. Xóa bản chép không đụng tới tệp gốc.
 - Sao chép hoặc lưu thành tệp TXT.
 
-### Lồng tiếng video
+### VietSub và Thuyết Minh
 
 Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), khoảng 14 GB.
 
@@ -141,12 +141,12 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
   - **Vietsub:** giữ nguyên tiếng gốc, thêm phụ đề Việt. Mất khoảng một phần ba thời gian, vì không phải đọc.
   - **Lồng tiếng:** giọng Việt trên lời gốc nhỏ, không có phụ đề.
 - Đổi loại thì ứng dụng chỉ làm phần còn thiếu, không chép lời hay dịch lại.
-- **Giữ nguyên hình gốc**, không nén lại, không cắt. Khi có giọng Việt, tệp chỉ có một luồng tiếng là bản tiếng Việt, vì Windows Media Player phát nhầm tiếng gốc khi có hai luồng.
-- Phụ đề là lớp rời kèm tệp `.srt`, hoặc **in vào hình** để luôn hiện khi đăng lên mạng. In vào hình thì hình phải nén lại, và không có tệp `.srt`.
+- Hình không bị cắt. Khi có giọng Việt, tệp chỉ có một luồng tiếng là bản tiếng Việt, vì Windows Media Player phát nhầm tiếng gốc khi có hai luồng.
+- Mặc định phụ đề được **in vào hình** để luôn hiện khi đăng lên mạng; hình phải nén lại và không có tệp `.srt`. Chọn **Lớp rời** để giữ nguyên hình gốc, không nén lại, kèm tệp `.srt` bật tắt được.
 - **Dừng để duyệt bản dịch** trước khi đọc hoặc ghi phụ đề: sửa câu Việt, hoặc sửa câu gốc máy nghe sai rồi dịch lại một lượt những câu đó. Câu có thể quá dài được đánh dấu. Bỏ chọn trước khi bắt đầu nếu muốn chạy một mạch.
 - Thấy tiến độ theo phần trăm và thời gian còn lại; ở tab khác hay thu nhỏ ứng dụng vẫn thấy.
 - Xong là có tệp ngay cạnh video gốc, tên `… (tiếng Việt).mp4`, `… (vietsub).mp4` hoặc `… (lồng tiếng).mp4`, không ghi đè tệp có sẵn. Bấm để mở thư mục, xem video, hoặc lưu thêm bản ở nơi khác.
-- Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức, hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
+- Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức (mặc định là **Vừa**), hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
 - Sửa lời từng câu, nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
 - Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì bấm **Nghe lại theo bảng tên** trong **Tùy chọn**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
@@ -164,7 +164,7 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 Chỉ làm một lần. Bộ cài không kèm phần này vì quá lớn.
 
 1. Máy cần card NVIDIA 12 GB, 32 GB RAM và khoảng 18 GB trống ở ổ đang cài Speech Bee.
-2. Mở màn **Lồng tiếng video**, bấm **Tải và cài**. Ứng dụng tải khoảng 14 GB, tự kiểm tra và cài.
+2. Mở màn **VietSub và Thuyết Minh**, bấm **Tải và cài**. Ứng dụng tải khoảng 14 GB, tự kiểm tra và cài.
 3. Để ứng dụng mở tới khi xong. Tạm dừng, mất mạng hoặc tắt máy thì lần sau bấm **Tải tiếp**.
 4. Lần đầu chọn **Tiếng Trung**, ứng dụng mời tải thêm khoảng 1 GB. Chỉ làm video tiếng Anh thì không cần.
 
@@ -179,8 +179,8 @@ Chỉ làm một lần. Bộ cài không kèm phần này vì quá lớn.
 
 ### Cài đặt
 
-- **Giao diện:** nền sáng, tối, hoặc theo Windows; cỡ chữ nhỏ, vừa, lớn.
-- **Cách đọc:** dạy máy đọc tên riêng và từ viết tắt theo ý bạn, ví dụ `OpenAI` đọc là `Open Ây Ai`. Dùng chung cho Đọc văn bản và Lồng tiếng video; văn bản và phụ đề giữ nguyên chữ gốc.
+- **Giao diện:** nền sáng, tối, hoặc theo Windows; cỡ chữ nhỏ, vừa, lớn; chuyển động mượt, giảm, hoặc theo Windows. Dùng Remote Desktop thì chọn **Mượt**, vì Windows thường tắt hiệu ứng khi đó.
+- **Cách đọc:** dạy máy đọc tên riêng và từ viết tắt theo ý bạn, ví dụ `OpenAI` đọc là `Open Ây Ai`. Dùng chung cho Text to Speech lẫn VietSub và Thuyết Minh; văn bản và phụ đề giữ nguyên chữ gốc.
   - Bấm **Thêm từ** để thêm từ của bạn. Nghe so sánh hai cách đọc trước khi lưu. Vài từ có sẵn, bạn sửa, tắt hoặc trả về mặc định được.
   - Phân biệt chữ hoa và chữ thường, nên dòng `AI` không đụng tới chữ "ai".
   - Video đã lồng tiếng có nút đọc lại riêng những câu có từ vừa đổi.
@@ -270,7 +270,7 @@ flowchart LR
   Core --> STT["sherpa-onnx<br/>VietNote hoặc viet-asr"]
   STT --> Text["Chữ số, dấu câu, viết hoa<br/>cho VietNote"]
   Core --> Doc["Lấy chữ từ<br/>.docx, .doc, .txt"]
-  Core --> Dub["Lồng tiếng video"]
+  Core --> Dub["VietSub và Thuyết Minh"]
   Dub --> Tools["ffmpeg, llama-server<br/>tiến trình riêng"]
 ```
 
@@ -324,7 +324,7 @@ Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `mo
 | Bản đọc | `%LOCALAPPDATA%\vn.speechbee.desktop\`: chữ trong `speech-bee.db`, âm thanh trong `readings\` |
 | Bản chép lời | `speech-bee.db` ở cùng thư mục |
 | Cài đặt, bảng cách đọc, giọng yêu thích, giọng ẩn, tên mới của giọng có sẵn | `speech-bee.db` ở cùng thư mục |
-| Bản lồng tiếng | `%LOCALAPPDATA%\vn.speechbee.desktop\dubbing\`, khoảng 4 GB cho phim 100 phút. Xóa hoặc dọn trong màn **Lồng tiếng video** hay **Dung lượng** |
+| Bản lồng tiếng | `%LOCALAPPDATA%\vn.speechbee.desktop\dubbing\`, khoảng 4 GB cho phim 100 phút. Xóa hoặc dọn trong màn **VietSub và Thuyết Minh** hay **Dung lượng** |
 | Bản nháp đang nhập | Bộ nhớ cục bộ của ứng dụng |
 | Âm thanh nghe thử | Thư mục cache, bị xóa ở lần mở sau |
 
