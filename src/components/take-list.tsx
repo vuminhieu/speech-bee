@@ -113,7 +113,7 @@ function TakeRow({ take, openId, playing, onToggle, onSave, onRemove, onRename }
         <span className="w-9 shrink-0 text-right">{clock(take.seconds)}</span>
       </button>
       <Button variant="ghost" className="ml-1" aria-label={`Lưu ${name}`} title="Lưu tệp WAV" disabled={!take.hasSound} onClick={() => onSave(take)}>
-        <DownloadSimpleIcon /> Lưu
+        <DownloadSimpleIcon /> <span className="@max-xs:hidden">Lưu</span>
       </Button>
       <Button variant="ghost" size="icon" aria-label={`Đổi tên ${name}`} title="Đổi tên" onClick={() => onRename(take)}>
         <PencilSimpleIcon />

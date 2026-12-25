@@ -24,6 +24,14 @@ test("keys move the edge the way they point", () => {
 });
 
 test("nonsense that was saved is not a width", () => {
-  for (const value of [null, "22", Number.NaN, 3, 900]) assert.equal(isPaneWidth(value), false);
-  assert.equal(isPaneWidth(PANE.usual), true);
+  for (const value of [null, "22", Number.NaN, 3, 900]) assert.equal(isPaneWidth()(value), false);
+  assert.equal(isPaneWidth()(PANE.usual), true);
+});
+
+test("a pane can have a size of its own, in percent of the screen", () => {
+  const half = { unit: "%" as const, usual: 48, min: 35, max: 60 };
+  assert.equal(draggedPane(48, -120, 12, half), 58);
+  assert.equal(draggedPane(48, 9000, 12, half), 35);
+  assert.equal(paneAfterKey(60, "ArrowLeft", half), 60);
+  assert.equal(isPaneWidth(half)(22.5), false);
 });

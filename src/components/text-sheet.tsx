@@ -109,7 +109,7 @@ export function TextSheet({ active, textarea, draft, onEdit, onReplace, onSelect
   const clear = () => onReplace({ text: "", fileName: null }, "Đã xóa văn bản");
 
   return (
-    <div className="bg-popover border-border/90 focus-within:border-ring focus-within:shadow-[0_0_0_3px_var(--ring-soft)] studio-surface relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border transition-[border-color,box-shadow] duration-200">
+    <div className="@container/sheet bg-popover border-border/90 focus-within:border-ring focus-within:shadow-[0_0_0_3px_var(--ring-soft)] studio-surface relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border transition-[border-color,box-shadow] duration-200">
       <div role="toolbar" aria-label="Công cụ văn bản" className="bg-background/45 flex items-center gap-1 border-b px-2.5 py-1.5 short:py-0.5">
         <Button variant="ghost" size="sm" onClick={() => void browse()} title="Mở tệp Word hoặc .txt">
           <FolderOpenIcon /> Mở tệp
@@ -121,8 +121,8 @@ export function TextSheet({ active, textarea, draft, onEdit, onReplace, onSelect
           <TrashIcon /> Xóa
         </Button>
         {onToggleExpanded && (
-          <Button variant="ghost" size="sm" className="ml-auto" aria-pressed={expanded} onClick={onToggleExpanded}>
-            {expanded ? <ArrowsInSimpleIcon /> : <ArrowsOutSimpleIcon />} {expanded ? "Thu gọn" : "Mở rộng"}
+          <Button variant="ghost" size="sm" className="ml-auto" aria-pressed={expanded} aria-label={expanded ? "Thu gọn" : "Mở rộng"} title={expanded ? "Thu gọn" : "Mở rộng"} onClick={onToggleExpanded}>
+            {expanded ? <ArrowsInSimpleIcon /> : <ArrowsOutSimpleIcon />} <span className="hidden @min-[22rem]/sheet:inline">{expanded ? "Thu gọn" : "Mở rộng"}</span>
           </Button>
         )}
       </div>

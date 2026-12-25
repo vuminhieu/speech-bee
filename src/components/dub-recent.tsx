@@ -27,7 +27,7 @@ export function DubRecent({ list, disabled, onOpen, onRemove, onTrim, onRename }
     <section aria-label="Làm gần đây">
       <h2 className="mb-3 text-lg">Làm gần đây</h2>
       {list.length === 0 && <p className="text-muted-foreground text-sm">Video bạn lồng tiếng sẽ nằm ở đây, kể cả khi đang làm dở.</p>}
-      <ul className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-4">
+      <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(12rem,calc(50%-0.5rem)),1fr))] gap-4">
         {list.map((item) => (
           <li key={item.id} className="group relative">
             <button

@@ -1,7 +1,7 @@
 import { CheckIcon, StarIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { m } from "motion/react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { AudioBars } from "@/components/audio-bars";
 import { SPRING_POP } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { VoicePreviewButton } from "@/components/voice-preview-button";
 import { useVoicePreview } from "@/hooks/use-voice-preview";
 import type { Voices } from "@/hooks/use-voices";
 import type { Voice } from "@/lib/api";
+import { cellsPerRow } from "@/lib/honeycomb";
 import { describeVoice, offeredVoices, voiceTint } from "@/lib/voice-list";
 
 type RegionFilter = "all" | "favorite" | "own" | "Bắc" | "Trung" | "Nam";
@@ -29,12 +30,21 @@ const GENDERS: { id: GenderFilter; label: string }[] = [
   { id: "male", label: "Nam" },
 ];
 
-const CELLS_PER_ROW = 4;
-
 export function HoneycombVoicePicker({ voices, selected, select, reload, loading, error }: Voices) {
   const [filter, setFilter] = useState<RegionFilter>("all");
   const [gender, setGender] = useState<GenderFilter>("all");
   const { preview, toggle } = useVoicePreview();
+  const pane = useRef<HTMLElement>(null);
+  const [perRow, setPerRow] = useState(4);
+  useLayoutEffect(() => {
+    if (!pane.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      // A hidden screen has no width.
+      if (entry.contentRect.width > 0) setPerRow(cellsPerRow(entry.contentRect.width / Number.parseFloat(getComputedStyle(document.documentElement).fontSize)));
+    });
+    observer.observe(pane.current);
+    return () => observer.disconnect();
+  }, []);
   const isPlayingSelected = selected !== undefined && preview?.voiceId === selected.id && preview.phase === "playing";
 
   const shown = offeredVoices(voices, selected?.id).filter((v) => {
@@ -42,12 +52,12 @@ export function HoneycombVoicePicker({ voices, selected, select, reload, loading
     const matchGender = gender === "all" || v.custom || v.gender === gender;
     return matchRegion && matchGender;
   });
-  const rows = Array.from({ length: Math.ceil(shown.length / CELLS_PER_ROW) }, (_, i) =>
-    shown.slice(i * CELLS_PER_ROW, (i + 1) * CELLS_PER_ROW),
+  const rows = Array.from({ length: Math.ceil(shown.length / perRow) }, (_, i) =>
+    shown.slice(i * perRow, (i + 1) * perRow),
   );
 
   return (
-    <section aria-label="Chọn giọng đọc" className="bg-background/35 flex min-h-0 flex-1 flex-col">
+    <section ref={pane} aria-label="Chọn giọng đọc" className="bg-background/35 flex min-h-0 flex-1 flex-col">
       <header className="px-5 pt-5 pb-3.5">
         <div className="bg-surface-elevated studio-surface flex items-center gap-3 rounded-2xl border p-3.5">
           <span
