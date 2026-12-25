@@ -4,12 +4,15 @@ use super::{
     edit::{LineChange, Settings},
     exports::{to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
-    library::{overall, Library, Summary},
-    project::{Adds, Language, Line, Project, Step},
+    library::{Library, Summary},
+    queue_commands::leave_queue,
+    queue_worker::Queue,
+    run::{call_the_user, work, DubbingProgress, Run},
+    project::{Adds, Language, Project, Step},
     read_lines::reads_other_words,
     remake::{is_same_kind, last_video, new_place, same_place},
     tools::check_models,
-    studio::{finished_name, name_for, undo_missing, Studio, DUBBED, PICTURE},
+    studio::{finished_name, name_for, Studio, DUBBED, PICTURE},
     write_video::is_same_file,
 };
 use crate::{
@@ -21,7 +24,6 @@ use crate::{
 };
 use serde::Serialize;
 use std::{
-    cell::{Cell, RefCell},
     fs,
     path::PathBuf,
     sync::Arc,
@@ -30,8 +32,7 @@ use std::{
 use tauri::{
     async_runtime::block_on,
     ipc::Channel,
-    window::{ProgressBarState, ProgressBarStatus},
-    AppHandle, Manager, State, UserAttentionType,
+    AppHandle, Manager, State,
 };
 use tauri_plugin_dialog::DialogExt;
 
@@ -77,24 +78,6 @@ pub struct VideoLook {
     bytes: u64,
     picture: Option<PathBuf>,
     is_hdr: bool,
-}
-
-/// A line that was just translated.
-#[derive(Clone, Serialize)]
-struct Said {
-    en: String,
-    vi: String,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DubbingProgress {
-    step: Step,
-    /// Finished fraction of this step, 0.0..=1.0.
-    step_share: f64,
-    latest: Vec<Said>,
-    /// Finished fraction of everything that is being done, 0.0..=1.0.
-    share: f64,
 }
 
 fn shown(app: &AppHandle, project: Project) -> Dubbing {
@@ -164,24 +147,30 @@ pub async fn look_at_video(app: AppHandle, video: PathBuf) -> Result<VideoLook, 
 pub async fn create_dubbing(app: AppHandle, video: PathBuf, language: Language, settings: Settings, stop_for_review: bool) -> Result<Dubbing, String> {
     blocking(move || {
         check_models(&app.state::<DataRoot>(), language)?;
-        let projects = &app.state::<Library>().projects;
-        let mut project = Project::new(video, settings.kind, settings.voice.clone());
-        project.language = language;
-        project.approved = !stop_for_review;
-        let folder = Project::folder(projects, &project.id)?;
-        fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
-        let made = app.state::<Studio>().look_at(&project.video, &folder.join(PICTURE)).and_then(|_| {
-            project.change_settings(settings, false);
-            app.state::<Studio>().check_drawing(&project, Step::Write, &Job::default())?;
-            project.save(projects)
-        });
-        if made.is_err() {
-            let _ = fs::remove_dir_all(&folder);
-        }
-        made?;
-        Ok(shown(&app, project))
+        make_project(&app, video, language, settings, stop_for_review).map(|project| shown(&app, project))
     })
     .await
+}
+
+/// Leaves nothing behind when the video cannot be dubbed.
+pub fn make_project(app: &AppHandle, video: PathBuf, language: Language, settings: Settings, stop_for_review: bool) -> Result<Project, String> {
+    let (studio, projects) = (app.state::<Studio>(), &app.state::<Library>().projects);
+    let mut project = Project::new(video, settings.kind, settings.voice.clone());
+    project.language = language;
+    project.approved = !stop_for_review;
+    let folder = Project::folder(projects, &project.id)?;
+    fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
+    let made = studio.look_at(&project.video, &folder.join(PICTURE)).and_then(|_| {
+        project.change_settings(settings, false);
+        studio.check_drawing(&project, Step::Write, &Job::default())?;
+        // Tells how long it is, before any work.
+        studio.check_source(&mut project)?;
+        project.save(projects)
+    });
+    if made.is_err() {
+        let _ = fs::remove_dir_all(&folder);
+    }
+    made.map(|()| project)
 }
 
 #[tauri::command]
@@ -217,7 +206,13 @@ pub async fn change_dubbing_language(app: AppHandle, id: String, language: Langu
 /// The translation may be read from now on. Refused while lines wait for a new translation.
 #[tauri::command]
 pub async fn approve_dubbing(app: AppHandle, id: String) -> Result<Dubbing, String> {
-    blocking(move || app.state::<Library>().change(&id, Project::approve).map(|project| shown(&app, project))).await
+    blocking(move || {
+        let project = app.state::<Library>().change(&id, Project::approve)?;
+        // It goes on with this one, if it is there.
+        app.state::<Queue>().look();
+        Ok(shown(&app, project))
+    })
+    .await
 }
 
 /// Makes the next run read the lines again whose words are read differently now. The others and the exported video stay.
@@ -241,7 +236,13 @@ pub async fn move_dubbing_video(app: AppHandle, id: String, video: PathBuf) -> R
 
 #[tauri::command]
 pub async fn delete_dubbing(app: AppHandle, id: String) -> Result<(), String> {
-    blocking(move || app.state::<Library>().delete(&id)).await
+    blocking(move || {
+        app.state::<Library>().delete(&id)?;
+        // The dubbing is gone either way. A place that leads nowhere is not shown.
+        let _ = leave_queue(&app, &id);
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -262,7 +263,14 @@ pub async fn finished_videos(app: AppHandle, id: String) -> Result<FinishedVideo
 /// Moves the finished videos to the recycle bin as well.
 #[tauri::command]
 pub async fn delete_dubbing_and_videos(app: AppHandle, id: String) -> Result<Deleted, String> {
-    blocking(move || app.state::<Library>().delete_with_videos(&id, to_recycle_bin)).await
+    blocking(move || {
+        let result = app.state::<Library>().delete_with_videos(&id, to_recycle_bin)?;
+        if result.deleted {
+            let _ = leave_queue(&app, &id);
+        }
+        Ok(result)
+    })
+    .await
 }
 
 /// Returns the freed bytes.
@@ -283,16 +291,17 @@ pub async fn run_dubbing(
     on_progress: Channel<DubbingProgress>,
 ) -> Result<Option<Dubbing>, String> {
     // Before any waiting, so that it can be cancelled from the start.
-    let running = library.begin(&id)?;
+    let Some(running) = library.begin(&id).await? else { return Ok(None) };
     let job = Arc::clone(&running.job);
     let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
     blocking(move || {
         let last = if write { Step::Write } else { Step::Mix };
-        work(&app, &id, last, &job, &on_progress, None, |project| {
+        let prepare = |project: &mut Project| {
             if write && project.approved && !project.is_finished(Step::Write) {
                 project.leave_written_output();
             }
-        })
+        };
+        work_and_show(&app, Run { id: &id, last, counts_all: false, job: &job, before_writing: None }, &on_progress, prepare)
     })
     .await
 }
@@ -346,7 +355,7 @@ pub async fn export_dubbing(
     burn_subtitles: bool,
     on_progress: Channel<DubbingProgress>,
 ) -> Result<Option<Dubbing>, String> {
-    let running = library.begin(&id)?;
+    let Some(running) = library.begin(&id).await? else { return Ok(None) };
     let job = Arc::clone(&running.job);
     let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
     blocking(move || {
@@ -372,7 +381,8 @@ pub async fn export_dubbing(
         if is_same_file(&output, &project.video) {
             return Err("Không ghi đè lên video gốc. Hãy chọn tên khác.".into());
         }
-        work(&app, &id, Step::Write, &job, &on_progress, None, |project| {
+        let run = Run { id: &id, last: Step::Write, counts_all: false, job: &job, before_writing: None };
+        work_and_show(&app, run, &on_progress, |project| {
             project.output = Some(output);
             project.change_result(adds, burn_subtitles);
             project.undo(&[Step::Write]);
@@ -392,7 +402,7 @@ pub async fn remake_dubbing(
     replace: bool,
     on_progress: Channel<DubbingProgress>,
 ) -> Result<Option<Dubbing>, String> {
-    let running = library.begin(&id)?;
+    let Some(running) = library.begin(&id).await? else { return Ok(None) };
     let job = Arc::clone(&running.job);
     let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
     blocking(move || {
@@ -411,7 +421,8 @@ pub async fn remake_dubbing(
             }
             Ok(())
         };
-        let made = work(&app, &id, Step::Write, &job, &on_progress, Some(&look_again), |project| {
+        let run = Run { id: &id, last: Step::Write, counts_all: false, job: &job, before_writing: Some(&look_again) };
+        let made = work_and_show(&app, run, &on_progress, |project| {
             project.output = Some(output);
             project.undo(&[Step::Write]);
         });
@@ -430,98 +441,19 @@ pub async fn remake_dubbing(
     .await
 }
 
-fn work(
-    app: &AppHandle,
-    id: &str,
-    last: Step,
-    job: &Job,
-    on_progress: &Channel<DubbingProgress>,
-    before_writing: Option<&dyn Fn(&mut Project) -> Result<(), String>>,
-    prepare: impl FnOnce(&mut Project),
-) -> Result<Option<Dubbing>, String> {
-    let mut project = Project::open(&app.state::<Library>().projects, id)?;
-    prepare(&mut project);
-    project.translate_missing();
-    // Also when the work will stop for the review: nobody should correct a thousand lines in vain.
-    match app.state::<Studio>().check_drawing(&project, last, job) {
-        Err(_) if job.is_cancelled() => return Ok(None),
-        checked => checked?,
-    }
-    let last = project.last_allowed(last);
-    if undo_missing(&app.state::<Library>().projects.join(id), &mut project) {
-        // Nothing may be left to do, and then nothing else saves it.
-        project.save(&app.state::<Library>().projects)?;
-    }
-    let steps = project.steps_until(last);
-    let language = project.language;
-    let draws_subtitles = project.draws_subtitles();
-    // More often than the screen can show would only slow it down.
-    let sent = Cell::new(None);
-    let latest = RefCell::new(Vec::new());
-    let old: Vec<_> = project.lines.iter().map(|line| !line.needs_translation()).collect();
-    let taskbar = Taskbar(app);
-    let report = |step, step_share: f64| {
-        let share = overall(&steps, language, draws_subtitles, step, step_share);
-        let now = (step, (share * 200.0) as u32, (step_share * 100.0) as u32);
-        if sent.replace(Some(now)) != Some(now) {
-            let latest = if step == Step::Translate { latest.borrow().clone() } else { Vec::new() };
-            taskbar.show(ProgressBarStatus::Normal, Some((share * 100.0) as u64));
-            let _ = on_progress.send(DubbingProgress { step, step_share, share, latest });
-        }
+/// `work` for what the user asked for on the screen.
+fn work_and_show(app: &AppHandle, run: Run, on_progress: &Channel<DubbingProgress>, prepare: impl FnOnce(&mut Project)) -> Result<Option<Dubbing>, String> {
+    let report = |progress| {
+        let _ = on_progress.send(progress);
     };
-    let remember = |project: &Project| {
-        let is_new = |(i, line): &(usize, &Line)| !line.vi.is_empty() && !old.get(*i).is_some_and(|&old| old);
-        let said = project.lines.iter().enumerate().rev().filter(is_new).take(4);
-        *latest.borrow_mut() = said.map(|(_, line)| Said { en: line.en.clone(), vi: line.vi.clone() }).collect();
-    };
-    // Taken once: all lines of one run are read by the same words.
-    let words = app.state::<Store>().words();
-    let (studio, tts) = (app.state::<Studio>(), app.state::<TtsEngine>());
-    let go_on = |project: &mut Project, last| studio.work(project, last, &tts, &words, job, &report, &remember);
-    let checked = match before_writing {
-        Some(check) => go_on(&mut project, last.min(Step::Mix)).and_then(|()| check(&mut project)),
-        None => Ok(()),
-    };
-    let worked = checked.and_then(|()| go_on(&mut project, last));
-    match worked {
-        Err(_) if job.is_cancelled() => Ok(None),
-        Err(e) => Err(e),
-        Ok(()) => {
-            if project.waits_for_review() {
-                call_the_user(app);
-            }
-            Ok(Some(shown(app, project)))
-        }
+    let Some(project) = work(app, &run, report, prepare)? else { return Ok(None) };
+    if project.waits_for_review() {
+        call_the_user(app);
     }
+    Ok(Some(shown(app, project)))
 }
 
-/// Lets the icon of the app blink when its window is behind others.
-fn call_the_user(app: &AppHandle) {
-    // Asked first: called from this thread, Windows would let it blink in front of the user too.
-    if let Some(window) = app.get_webview_window("main").filter(|window| !window.is_focused().unwrap_or(false)) {
-        let _ = window.request_user_attention(Some(UserAttentionType::Informational));
-    }
-}
-
-/// The bar on the icon of the app, for when its window is behind others. It goes away with the work, however that ends.
-struct Taskbar<'a>(&'a AppHandle);
-
-impl Taskbar<'_> {
-    fn show(&self, status: ProgressBarStatus, progress: Option<u64>) {
-        if let Some(window) = self.0.get_webview_window("main") {
-            let _ = window.set_progress_bar(ProgressBarState { status: Some(status), progress });
-        }
-    }
-}
-
-impl Drop for Taskbar<'_> {
-    fn drop(&mut self) {
-        // Any number, even zero, would bring the bar back.
-        self.show(ProgressBarStatus::None, None);
-    }
-}
-
-/// Takes effect within a second.
+/// Takes effect within a second. The queue goes on.
 #[tauri::command]
 pub fn cancel_dubbing(library: State<Library>) {
     library.cancel();

@@ -132,6 +132,12 @@ src-tauri/src/          Phần Rust
   - Sửa câu gốc khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
   - Hình chỉ được chép (`-c:v copy`), trừ khi in phụ đề vào hình. Vietsub chép cả tiếng gốc. Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
   - **Khóa theo video** (`library.rs`): mỗi lúc chỉ một việc chạy, nhưng chỉ video đang chạy là không sửa, xóa được. Chỉ việc đang chạy của đúng video đó và `Library::change` được lưu `project.json`.
+  - **Hàng đợi** (`queue.rs`, `queue_worker.rs`, `queue_commands.rs`): một luồng riêng làm từng **bước** một, rồi chọn lại: tập đã duyệt trước, tập mới sau, đọc sẵn cuối cùng. SQLite chỉ giữ thứ tự và lỗi; tập đang ở đâu luôn lấy từ `project.json`.
+    - Mở app thì hàng đứng yên tới khi người dùng cho chạy.
+    - Việc người dùng bấm chờ hết bước hàng đang làm (`Library::begin`). Nút hủy thường không đụng tới hàng.
+    - Lỗi của một tập thì bỏ qua tập đó. Thiếu mô hình, hết chỗ, hoặc hai tập liền nhau lỗi y hệt thì dừng cả hàng.
+    - Giao diện nghe hai sự kiện `dubbing-queue` (cả hàng) và `dubbing-queue-progress`.
+  - `StayAwake` giữ máy không tự ngủ khi `run::work` hoặc đọc sẵn của hàng đang chạy. Nó thuộc về luồng tạo ra nó.
   - **Đọc sẵn** (`Studio::read_ahead`) chạy bước đọc trên một bản sao khi bản dịch chờ duyệt. Nó chỉ để lại tệp đặt tên theo nội dung: giọng trong `readings/`, câu viết gọn trong `answers/`, và `background.wav`. Không được ghi `project.json` hay `voice.wav`. Mọi việc khác dừng được nó; việc nào xóa tệp của video thì dùng `change_files`.
   - Đổi mô hình dịch hoặc thông số của nó thì tăng `ANSWER_VERSION` trong `remembered_answers.rs`, nếu không câu viết gọn cũ vẫn được dùng.
   - In phụ đề cần NVENC. `check_drawing` nén thử một khung khi tạo bản lồng tiếng và trước mỗi lần chạy, để máy không nén được bị báo sớm.

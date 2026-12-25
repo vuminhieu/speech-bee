@@ -363,6 +363,11 @@ impl Project {
         Step::ALL.into_iter().find(|&step| self.needs(step) && !self.finished.contains(&step))
     }
 
+    /// Every step it needs up to `last`, done or not.
+    pub fn steps_of_all(&self, last: Step) -> Vec<Step> {
+        Step::ALL.into_iter().filter(|&step| self.needs(step) && step <= last).collect()
+    }
+
     /// Everything from the next step up to `last`.
     pub fn steps_until(&self, last: Step) -> Vec<Step> {
         let first = self.next_step().unwrap_or(last);

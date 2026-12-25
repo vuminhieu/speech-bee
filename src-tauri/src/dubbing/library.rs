@@ -13,12 +13,15 @@ use std::{
     fs,
     path::{Path, PathBuf},
     sync::{Arc, Condvar, Mutex, MutexGuard},
-    time::SystemTime,
+    time::{Duration, SystemTime},
 };
 
 /// Large, and made again from the original video without reading anything anew. `VOICE_TRACK` is not among them: its
 /// parts can only be put together again as long as the same voice reads the same way.
 const TRIMMED_FILES: [&str; 3] = [ORIGINAL, BACKGROUND, DUBBED];
+
+/// How often the user's work looks whether the queue made room.
+const LOOK_EVERY: Duration = Duration::from_millis(100);
 
 pub struct Library {
     pub projects: PathBuf,
@@ -26,9 +29,11 @@ pub struct Library {
     running: Mutex<Option<Work>>,
     /// Told whenever that place becomes free.
     freed: Condvar,
+    /// What the user asked for while the queue was busy. It gets the place next.
+    waiting: Mutex<Option<Arc<Job>>>,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub id: String,
@@ -58,9 +63,27 @@ pub struct Summary {
 struct Work {
     id: String,
     job: Arc<Job>,
-    /// Reads lines before the user approved them. It gives way to everything else and never changes the project.
-    ahead: bool,
+    by: By,
 }
+
+#[derive(Clone, Copy, PartialEq)]
+enum By {
+    User,
+    Queue,
+    /// Reads lines before the user approved them. It gives way to everything else and never changes the project.
+    Ahead,
+}
+
+/// Tells the queue that the user wants the place, until it is dropped.
+struct Waits<'a>(&'a Library);
+
+impl Drop for Waits<'_> {
+    fn drop(&mut self) {
+        *self.0.waiting() = None;
+    }
+}
+
+const BUSY: &str = "Đang lồng tiếng một video. Hãy đợi xong hoặc hủy trước.";
 
 /// Keeps the place of the running job until it is dropped.
 pub struct Running<'a> {
@@ -77,37 +100,79 @@ impl Drop for Running<'_> {
 
 impl Library {
     pub fn new(projects: PathBuf) -> Self {
-        Self { projects, running: Mutex::new(None), freed: Condvar::new() }
+        Self { projects, running: Mutex::new(None), freed: Condvar::new(), waiting: Mutex::new(None) }
     }
 
     fn slot(&self) -> MutexGuard<'_, Option<Work>> {
         self.running.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Takes the place for work on this dubbing. Only one can have it, whichever dubbing it is for.
-    /// Reading ahead stops for it.
-    pub fn begin(&self, id: &str) -> Result<Running<'_>, String> {
-        self.take_place(id, false)
+    fn waiting(&self) -> MutexGuard<'_, Option<Arc<Job>>> {
+        self.waiting.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Like `begin`, for reading ahead. It takes the place of an earlier one, which may read what was changed since.
-    pub fn begin_ahead(&self, id: &str) -> Result<Running<'_>, String> {
-        self.take_place(id, true)
-    }
-
-    fn take_place(&self, id: &str, ahead: bool) -> Result<Running<'_>, String> {
-        let mut slot = self.without_ahead(None);
-        if slot.is_some() {
-            return Err("Đang lồng tiếng một video. Hãy đợi xong hoặc hủy trước.".into());
-        }
+    /// Takes the place for what the user asked for. Only one can have it, whichever dubbing it is for. Reading ahead
+    /// stops for it, and the queue finishes the step it is at first, which can take many minutes: some steps would have
+    /// to start over. Returns `None` when it was cancelled meanwhile.
+    pub async fn begin(&self, id: &str) -> Result<Option<Running<'_>>, String> {
         let job = Arc::new(Job::default());
-        *slot = Some(Work { id: id.to_owned(), job: Arc::clone(&job), ahead });
-        Ok(Running { library: self, job })
+        {
+            let mut waiting = self.waiting();
+            if waiting.is_some() {
+                return Err(BUSY.into());
+            }
+            *waiting = Some(Arc::clone(&job));
+        }
+        let _waits = Waits(self);
+        loop {
+            if job.is_cancelled() {
+                return Ok(None);
+            }
+            match self.take_place(id, By::User, &job) {
+                Ok(running) => return Ok(Some(running)),
+                Err(By::User) => return Err(BUSY.into()),
+                Err(_) => tokio::time::sleep(LOOK_EVERY).await,
+            }
+        }
+    }
+
+    /// For one step of the queue. `None` while the user has the place, or wants it.
+    pub fn begin_for_queue(&self, id: &str) -> Option<Running<'_>> {
+        if self.waiting().is_some() {
+            return None;
+        }
+        self.take_place(id, By::Queue, &Arc::default()).ok()
+    }
+
+    /// For reading ahead what the user has open. It takes the place of an earlier one, which may read what was changed since.
+    pub fn begin_ahead(&self, id: &str) -> Result<Running<'_>, String> {
+        self.take_place(id, By::Ahead, &Arc::default()).map_err(|_| BUSY.into())
+    }
+
+    /// Like `begin_ahead`, but gives way to everything else, also to reading ahead what the user has open.
+    pub fn begin_ahead_when_free(&self, id: &str) -> Option<Running<'_>> {
+        if self.waiting().is_some() {
+            return None;
+        }
+        self.put(self.slot(), id, By::Ahead, &Arc::default()).ok()
+    }
+
+    /// The error is who has it.
+    fn take_place(&self, id: &str, by: By, job: &Arc<Job>) -> Result<Running<'_>, By> {
+        self.put(self.without_ahead(None), id, by, job)
+    }
+
+    fn put(&self, mut slot: MutexGuard<'_, Option<Work>>, id: &str, by: By, job: &Arc<Job>) -> Result<Running<'_>, By> {
+        if let Some(work) = slot.as_ref() {
+            return Err(work.by);
+        }
+        *slot = Some(Work { id: id.to_owned(), job: Arc::clone(job), by });
+        Ok(Running { library: self, job: Arc::clone(job) })
     }
 
     /// Reading ahead does not count, because it can be stopped at any time.
     pub fn is_running(&self) -> bool {
-        self.slot().as_ref().is_some_and(|work| !work.ahead)
+        self.slot().as_ref().is_some_and(|work| work.by != By::Ahead)
     }
 
     /// Returns when it has let go of all files and models.
@@ -117,29 +182,28 @@ impl Library {
 
     /// Does this while nothing runs and nothing can start, or not at all.
     pub fn while_idle(&self, act: impl FnOnce()) {
-        let mut slot = self.slot();
-        if slot.is_some() {
-            return;
+        if let Ok(_place) = self.put(self.slot(), "", By::Ahead, &Arc::default()) {
+            act();
         }
-        let job = Arc::new(Job::default());
-        *slot = Some(Work { id: String::new(), job: Arc::clone(&job), ahead: true });
-        drop(slot);
-        let _place = Running { library: self, job };
-        act();
     }
 
     /// The place, after reading ahead was stopped: that of the dubbing `of`, or any. Usually takes less than a second.
     fn without_ahead(&self, of: Option<&str>) -> MutexGuard<'_, Option<Work>> {
         let mut slot = self.slot();
-        while let Some(work) = slot.as_ref().filter(|work| work.ahead && of.is_none_or(|id| id == work.id)) {
+        while let Some(work) = slot.as_ref().filter(|work| work.by == By::Ahead && of.is_none_or(|id| id == work.id)) {
             work.job.cancel();
             slot = self.freed.wait(slot).unwrap_or_else(|e| e.into_inner());
         }
         slot
     }
 
+    /// Cancels what the user asked for. The queue has a button of its own.
     pub fn cancel(&self) {
-        if let Some(work) = self.slot().as_ref() {
+        // While that one waits, the running work is that of the queue.
+        if let Some(job) = self.waiting().as_ref() {
+            job.cancel();
+        }
+        if let Some(work) = self.slot().as_ref().filter(|work| work.by != By::Queue) {
             work.job.cancel();
         }
     }
@@ -240,59 +304,59 @@ impl Library {
 
     /// The one used last comes first.
     pub fn list(&self) -> Vec<Summary> {
-        let mut found: Vec<(SystemTime, Summary)> = fs::read_dir(&self.projects)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter(|entry| entry.path().is_dir())
-            .filter_map(|entry| {
-                let id = entry.file_name().into_string().ok()?;
-                let changed = entry.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
-                let picture = Some(entry.path().join(PICTURE)).filter(|path| path.is_file());
-                let bytes = size_of_folder(&entry.path());
-                let created_at = entry.metadata().and_then(|m| m.created()).unwrap_or(changed);
-                let created = created_at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |time| time.as_millis() as u64);
-                let summary = match Project::open(&self.projects, &id) {
-                    Ok(p) => Summary {
-                        title: p.title(),
-                        created,
-                        bytes,
-                        freeable: trimmable(&entry.path(), &p).unwrap_or(0),
-                        exported: p.is_finished(Step::Write),
-                        trimmed: p.trimmed,
-                        next_step: p.next_step(),
-                        waits_for_review: p.waits_for_review(),
-                        lines: p.lines.len(),
-                        translated: p.lines.iter().filter(|line| !line.vi.is_empty()).count(),
-                        seconds: p.source.map(|source| source.seconds),
-                        video: p.video,
-                        id,
-                        picture,
-                        problem: None,
-                    },
-                    Err(e) => Summary {
-                        title: id.clone(),
-                        id,
-                        video: PathBuf::new(),
-                        created,
-                        bytes,
-                        freeable: 0,
-                        exported: false,
-                        trimmed: false,
-                        next_step: None,
-                        waits_for_review: false,
-                        lines: 0,
-                        translated: 0,
-                        seconds: None,
-                        picture,
-                        problem: Some(e),
-                    },
-                };
-                Some((changed, summary))
-            })
-            .collect();
+        let folders = fs::read_dir(&self.projects).into_iter().flatten().flatten();
+        let ids = folders.filter_map(|entry| entry.file_name().into_string().ok());
+        let mut found: Vec<_> = ids.filter_map(|id| self.summary(id)).collect();
         found.sort_by_key(|(changed, _)| std::cmp::Reverse(*changed));
         found.into_iter().map(|(_, summary)| summary).collect()
+    }
+
+    /// One of them, and when it was used last. `None` when it is gone.
+    pub fn summary(&self, id: String) -> Option<(SystemTime, Summary)> {
+        let folder = self.projects.join(&id);
+        let entry = fs::metadata(&folder).ok().filter(|entry| entry.is_dir())?;
+        let changed = entry.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let picture = Some(folder.join(PICTURE)).filter(|path| path.is_file());
+        let bytes = size_of_folder(&folder);
+        let created_at = entry.created().unwrap_or(changed);
+        let created = created_at.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |time| time.as_millis() as u64);
+        let summary = match Project::open(&self.projects, &id) {
+            Ok(p) => Summary {
+                title: p.title(),
+                created,
+                bytes,
+                freeable: trimmable(&folder, &p).unwrap_or(0),
+                exported: p.is_finished(Step::Write),
+                trimmed: p.trimmed,
+                next_step: p.next_step(),
+                waits_for_review: p.waits_for_review(),
+                lines: p.lines.len(),
+                translated: p.lines.iter().filter(|line| !line.vi.is_empty()).count(),
+                seconds: p.source.map(|source| source.seconds),
+                video: p.video,
+                id,
+                picture,
+                problem: None,
+            },
+            Err(e) => Summary {
+                title: id.clone(),
+                id,
+                video: PathBuf::new(),
+                created,
+                bytes,
+                freeable: 0,
+                exported: false,
+                trimmed: false,
+                next_step: None,
+                waits_for_review: false,
+                lines: 0,
+                translated: 0,
+                seconds: None,
+                picture,
+                problem: Some(e),
+            },
+        };
+        Some((changed, summary))
     }
 }
 
@@ -338,7 +402,7 @@ fn trimmable(folder: &Path, project: &Project) -> Result<u64, String> {
 
 /// Other dubbings than the one that is worked on can be changed and deleted.
 fn refuse_while_running(slot: &Option<Work>, id: &str) -> Result<(), String> {
-    if slot.as_ref().is_some_and(|work| work.id == id && !work.ahead) {
+    if slot.as_ref().is_some_and(|work| work.id == id && work.by != By::Ahead) {
         return Err("Đang lồng tiếng video này. Hãy đợi xong hoặc hủy trước.".into());
     }
     Ok(())
@@ -367,11 +431,18 @@ mod tests {
     use super::*;
     use crate::dubbing::{edit::LineChange, project::{Kind, Line}};
 
+    use tauri::async_runtime::block_on;
+
     struct TempLibrary(Library);
 
     impl TempLibrary {
         fn new() -> Self {
             Self(Library::new(std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()))))
+        }
+
+        /// What the user asks for when the queue is not busy.
+        fn begin(&self, id: &str) -> Result<Running<'_>, String> {
+            block_on(self.0.begin(id)).map(|running| running.expect("nobody cancelled it"))
         }
 
         fn add(&self, video: PathBuf) -> String {
@@ -392,21 +463,21 @@ mod tests {
     fn a_second_dubbing_is_refused_while_one_runs() {
         let temp = TempLibrary::new();
         let id = temp.add("film.mp4".into());
-        let running = temp.0.begin(&id).unwrap();
-        assert!(temp.0.begin(&id).is_err() && temp.0.begin(&temp.add("other.mp4".into())).is_err());
+        let running = temp.begin(&id).unwrap();
+        assert!(temp.begin(&id).is_err() && temp.begin(&temp.add("other.mp4".into())).is_err());
         assert!(temp.0.change(&id, |_| Ok(())).is_err() && temp.0.delete(&id).is_err());
         temp.0.cancel();
         assert!(running.job.is_cancelled());
         drop(running);
         // The next one does not inherit the cancelling.
-        assert!(!temp.0.begin(&id).unwrap().job.is_cancelled());
+        assert!(!temp.begin(&id).unwrap().job.is_cancelled());
     }
 
     #[test]
     fn other_dubbings_can_be_changed_while_one_runs() {
         let temp = TempLibrary::new();
         let [busy, edited, deleted] = ["a.mp4", "b.mp4", "c.mp4"].map(|video| temp.add(video.into()));
-        let running = temp.0.begin(&busy).unwrap();
+        let running = temp.begin(&busy).unwrap();
         let change = || LineChange { index: 0, vi: Some("sửa".into()), skip: None, en: None };
         temp.0.change(&edited, |p| p.change_lines(vec![change()])).unwrap();
         assert_eq!(Project::open(&temp.0.projects, &edited).unwrap().lines[0].vi, "sửa");
@@ -455,7 +526,7 @@ mod tests {
             assert_eq!(count(), 0);
             read_ahead(scope, &temp.0, &id, &stopped);
             assert_eq!(count(), 1);
-            drop(temp.0.begin(&other).unwrap());
+            drop(temp.begin(&other).unwrap());
             assert_eq!(count(), 2);
             read_ahead(scope, &temp.0, &id, &stopped);
             temp.0.stop_ahead();
@@ -468,12 +539,47 @@ mod tests {
             assert_eq!(count(), 5);
         });
         // It never takes the place of real work.
-        let running = temp.0.begin(&other).unwrap();
+        let running = temp.begin(&other).unwrap();
         assert!(temp.0.begin_ahead(&other).is_err() && !running.job.is_cancelled());
         drop(running);
         let mut done = false;
         temp.0.while_idle(|| done = true);
-        assert!(done && temp.0.begin(&other).is_ok());
+        assert!(done && temp.begin(&other).is_ok());
+    }
+
+    #[test]
+    fn the_user_comes_after_the_step_the_queue_is_at() {
+        let temp = TempLibrary::new();
+        let [first, second] = ["a.mp4", "b.mp4"].map(|video| temp.add(video.into()));
+        let step = temp.0.begin_for_queue(&first).unwrap();
+        // It counts as work, and only its own dubbing is locked.
+        assert!(temp.0.is_running() && temp.0.begin_ahead(&second).is_err() && temp.0.begin_ahead_when_free(&second).is_none());
+        assert!(temp.0.change(&first, |_| Ok(())).is_err() && temp.0.change(&second, |_| Ok(())).is_ok());
+        std::thread::scope(|scope| {
+            let asked = scope.spawn(|| temp.begin(&second).map(drop));
+            while temp.0.waiting().is_none() {
+                std::thread::yield_now();
+            }
+            // A second wish is refused, and the queue does not take the place again.
+            assert!(temp.begin(&first).is_err() && !asked.is_finished());
+            drop(step);
+            asked.join().unwrap().unwrap();
+        });
+        let step = temp.0.begin_for_queue(&first).unwrap();
+        std::thread::scope(|scope| {
+            let asked = scope.spawn(|| block_on(temp.0.begin(&second)).map(|running| running.is_some()));
+            while temp.0.waiting().is_none() {
+                std::thread::yield_now();
+            }
+            temp.0.cancel();
+            assert_eq!(asked.join().unwrap(), Ok(false));
+        });
+        // Only the wish was cancelled.
+        assert!(!step.job.is_cancelled());
+        temp.0.cancel();
+        assert!(!step.job.is_cancelled());
+        drop(step);
+        assert!(temp.0.begin_for_queue(&first).is_some());
     }
 
     #[test]
@@ -483,7 +589,7 @@ mod tests {
         temp.0.change(&id, |p| { Step::ALL.into_iter().for_each(|step| p.finish(step)); p.trimmed = true; Ok(()) }).unwrap();
         let folder = temp.0.projects.join(&id);
         [ORIGINAL, BACKGROUND, DUBBED, PICTURE].iter().for_each(|name| fs::write(folder.join(name), "x").unwrap());
-        let running = temp.0.begin(&id).unwrap();
+        let running = temp.begin(&id).unwrap();
         assert!(temp.0.change_language(&id, Language::Chinese, None).is_err() && folder.join(ORIGINAL).is_file());
         drop(running);
         temp.0.change_language(&id, Language::Chinese, None).unwrap();

@@ -3,6 +3,7 @@
 //! Whatever is wrong with the database, the app must start and must not delete anything.
 
 pub mod commands;
+pub mod dubbing_queue;
 pub mod name_sets;
 mod own_voices;
 pub mod readings;
@@ -88,6 +89,9 @@ const STEPS: &[&str] = &[
         notes TEXT NOT NULL,
         UNIQUE (language, name_key)
     );
+",
+    "
+    CREATE TABLE dubbing_queue (id TEXT PRIMARY KEY, place INTEGER NOT NULL, problem TEXT);
 ",
 ];
 

@@ -92,7 +92,17 @@ impl Studio {
 
     /// Fails when the drives have too little space for what is left to do.
     pub fn check_space(&self, project: &Project, last: Step) -> Result<(), String> {
-        let Some(source) = &project.source else { return Ok(()) };
+        check_needs(&self.needed_space(project, last))
+    }
+
+    /// Fails when these cannot all be finished one after the other. Nothing is removed in between.
+    pub fn check_space_for_all(&self, projects: &[Project]) -> Result<(), String> {
+        check_needs(&projects.iter().flat_map(|project| self.needed_space(project, Step::Write)).collect::<Vec<_>>())
+    }
+
+    /// Bytes that are needed in which folder.
+    fn needed_space(&self, project: &Project, last: Step) -> Vec<(PathBuf, u64)> {
+        let Some(source) = &project.source else { return Vec::new() };
         let folder = self.projects.join(&project.id);
         let mut needs = Vec::new();
         if project.next_step().is_some_and(|next| next < Step::Write) {
@@ -106,7 +116,7 @@ impl Studio {
         if let (Step::Write, Some(out)) = (last, out) {
             needs.push((out.to_path_buf(), source.bytes + (source.seconds * ADDED_BYTES) as u64));
         }
-        check_space(&needs.iter().map(|(folder, bytes)| (folder.as_path(), *bytes)).collect::<Vec<_>>())
+        needs
     }
 
     /// Looks whether the video is still the one the project was made from. Its sound is taken out again when the file
@@ -426,6 +436,10 @@ fn remove_subtitles_beside(written: &Path, video: &Path) {
     for path in subtitle_names(video).filter(|path| is_ours(path, &known)) {
         let _ = fs::remove_file(path);
     }
+}
+
+fn check_needs(needs: &[(PathBuf, u64)]) -> Result<(), String> {
+    check_space(&needs.iter().map(|(folder, bytes)| (folder.as_path(), *bytes)).collect::<Vec<_>>())
 }
 
 /// Fails when a drive has less space than all folders on it need together.
