@@ -6,9 +6,9 @@ Mọi xử lý diễn ra ngay trên máy của bạn. Ứng dụng chỉ dùng m
 
 **[Tải bản mới nhất](https://github.com/vuminhieu/speech-bee/releases/latest)** cho Windows 10/11 x64. Dự án nội bộ, phi thương mại.
 
-[![Xem video hướng dẫn nhanh, 26 giây](docs/images/video-huong-dan.png)](docs/huong-dan-nhanh.mp4)
+[![Video hướng dẫn nhanh, 26 giây](docs/images/huong-dan-nhanh.gif)](https://github.com/vuminhieu/speech-bee/raw/main/docs/huong-dan-nhanh.mp4)
 
-Bấm vào hình để xem video có tiếng. Lời thuyết minh trong video do chính Speech Bee đọc.
+Bấm vào hình để tải bản có tiếng (1 MB). Lời thuyết minh do chính Speech Bee đọc.
 
 ## Bạn muốn làm gì?
 
