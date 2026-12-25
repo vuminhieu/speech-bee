@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { type VoiceActions, VoiceCard } from "@/components/voice-card";
 import { VoiceDetails } from "@/components/voice-details";
 import { VoiceFilters } from "@/components/voice-filters";
+import { useGoHome } from "@/hooks/use-go-home";
 import { useVoicePreview } from "@/hooks/use-voice-preview";
 import type { Voices } from "@/hooks/use-voices";
 import { deleteVoice, type Voice } from "@/lib/api";
@@ -28,13 +29,15 @@ import { dubbingVoice, findVoices, neighbour, NO_FILTER, shownVoice, type VoiceF
 
 interface Props {
   active: boolean;
+  /** See `useGoHome`. */
+  homePresses: number;
   voices: Voices;
   /** Id of the voice the user chose for new dubbings. */
   forDubbing: string | null;
   onUseForDubbing: (id: string) => void;
 }
 
-export function VoicesScreen({ active, voices, forDubbing, onUseForDubbing }: Props) {
+export function VoicesScreen({ active, homePresses, voices, forDubbing, onUseForDubbing }: Props) {
   const { preview, toggle } = useVoicePreview();
   const [creating, setCreating] = useState(false);
   /** The button that opened the other page gets the focus back. */
@@ -66,6 +69,13 @@ export function VoicesScreen({ active, voices, forDubbing, onUseForDubbing }: Pr
     setCreating(create);
     setCameBack(!create);
   };
+
+  useGoHome(homePresses, () => {
+    if (!creating) return;
+    stopPlayback();
+    // The focus stays in the sidebar.
+    setCreating(false);
+  });
 
   const remove = async (voice: Voice) => {
     try {

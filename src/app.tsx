@@ -36,6 +36,8 @@ const isBoolean = (value: unknown): value is boolean => typeof value === "boolea
 
 export function App() {
   const [screen, setScreen] = useState<ScreenId>("speak");
+  /** How often each screen was pressed in the sidebar while it was already shown. That leads back to its first page. */
+  const [homePresses, setHomePresses] = useState<Partial<Record<ScreenId, number>>>({});
   const [status, setStatus] = useState<AppStatus | null>(null);
   const settings = useSettings();
   const [narrowSidebar, setNarrowSidebar] = useStoredState("narrowSidebar", false, isBoolean);
@@ -80,6 +82,13 @@ export function App() {
     },
     [screen, updates.waiting],
   );
+
+  // Coming from another screen shows the page that was left. Only the sidebar does this, not the shortcuts: those also
+  // work while the user types, and words that are not saved yet would be lost.
+  const pressScreen = (id: ScreenId) => {
+    if (id === screen) setHomePresses((presses) => ({ ...presses, [id]: (presses[id] ?? 0) + 1 }));
+    else navigate(id);
+  };
 
   // Desktop ergonomics: Ctrl+1..6 jumps cleanly between screens, Ctrl+B gives them more room.
   useEffect(() => {
@@ -138,7 +147,7 @@ export function App() {
             }}
             onUpdate={pressUpdate}
             current={screen}
-            onNavigate={navigate}
+            onNavigate={pressScreen}
             narrow={narrowSidebar}
             onNarrow={setNarrowSidebar}
           />
@@ -149,11 +158,12 @@ export function App() {
               <SpeakScreen active={screen === "speak"} voices={voices} readings={readings} />
             </div>
             <div className="screen" hidden={screen !== "transcribe"} inert={screen !== "transcribe"}>
-              <TranscribeScreen active={screen === "transcribe"} status={status} transcripts={transcripts} />
+              <TranscribeScreen active={screen === "transcribe"} homePresses={homePresses.transcribe ?? 0} status={status} transcripts={transcripts} />
             </div>
             <div className="screen" hidden={screen !== "dub"} inert={screen !== "dub"}>
               <DubScreen
                 active={screen === "dub"}
+                homePresses={homePresses.dub ?? 0}
                 voices={voices}
                 usualVoice={settings.dubbingVoice}
                 onPercent={setDubPercent}
@@ -163,7 +173,7 @@ export function App() {
               />
             </div>
             <div className="screen" hidden={screen !== "voices"} inert={screen !== "voices"}>
-              <VoicesScreen active={screen === "voices"} voices={voices} forDubbing={settings.dubbingVoice} onUseForDubbing={settings.chooseDubbingVoice} />
+              <VoicesScreen active={screen === "voices"} homePresses={homePresses.voices ?? 0} voices={voices} forDubbing={settings.dubbingVoice} onUseForDubbing={settings.chooseDubbingVoice} />
             </div>
             <div className="screen" hidden={screen !== "storage"} inert={screen !== "storage"}>
               <StorageScreen

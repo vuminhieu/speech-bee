@@ -2,6 +2,11 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.4.5
+
+- Bấm lại mục đang mở ở thanh bên để về trang đầu của màn đó: VietSub và Thuyết Minh, Speech to Text, Quản lý giọng.
+- Từ màn khác quay lại thì vẫn ở chỗ đang làm dở.
+
 ## 0.4.4
 
 - VietSub và Thuyết Minh: câu sửa được nằm trong ô chữ có hình bút chì, dễ nhận ra hơn.

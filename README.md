@@ -58,6 +58,7 @@ Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nê
 - Mỗi màn có hai khung: nội dung ở bên trái, chi tiết và nút chính ở bên phải. Cửa sổ hẹp thì khung phải xếp vào cùng cột hoặc ẩn đi.
 - Kéo vạch giữa hai khung để đổi bề rộng, bấm đúp để về mặc định. Dùng bàn phím: chọn vạch rồi nhấn mũi tên trái, phải.
 - `Ctrl+B` thu gọn hoặc mở rộng thanh bên. `Ctrl+1` đến `Ctrl+6` chuyển màn.
+- Bấm lại mục đang mở ở thanh bên để về trang đầu của màn đó. Từ màn khác quay lại thì vẫn ở chỗ đang làm dở.
 
 ### Text to Speech
 

@@ -8,6 +8,7 @@ import { TranscriptActions } from "@/components/transcript-actions";
 import { TranscriptLine } from "@/components/transcript-line";
 import { TranscriptList } from "@/components/transcript-list";
 import { Button } from "@/components/ui/button";
+import { useGoHome } from "@/hooks/use-go-home";
 import { useStoredState } from "@/hooks/use-stored-state";
 import { titleOf, type Transcripts, withLine } from "@/hooks/use-transcripts";
 import { type AppStatus, exportText, type SttModel, transcribe } from "@/lib/api";
@@ -24,11 +25,13 @@ interface Job {
 
 interface Props {
   active: boolean;
+  /** See `useGoHome`. */
+  homePresses: number;
   status: AppStatus | null;
   transcripts: Transcripts;
 }
 
-export function TranscribeScreen({ active, status, transcripts }: Props) {
+export function TranscribeScreen({ active, homePresses, status, transcripts }: Props) {
   const [savedModel, setModel] = useStoredState<SttModel>("sttModel", "vietNote", isModel);
   const [progress, setProgress] = useState<number | null>(null);
   const [result, setResult] = useState<SavedTranscript | null>(null);
@@ -40,6 +43,8 @@ export function TranscribeScreen({ active, status, transcripts }: Props) {
   const busy = progress !== null;
   const fullText = result?.segments.map((s) => s.text).filter(Boolean).join("\n") ?? "";
   const [renaming, setRenaming] = useState(false);
+
+  useGoHome(homePresses, () => setResult(null));
 
   /** The user went on to read another one while this one was made. */
   const reading = useRef(false);

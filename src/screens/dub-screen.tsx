@@ -12,12 +12,15 @@ import { RenameDialog } from "@/components/rename-dialog";
 import { TaskError } from "@/components/task-error";
 import { Button } from "@/components/ui/button";
 import { useDubbing } from "@/hooks/use-dubbing";
+import { useGoHome } from "@/hooks/use-go-home";
 import { useDubbingTools } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
 import { baseName, percent } from "@/lib/format";
 
 interface Props {
   active: boolean;
+  /** See `useGoHome`. */
+  homePresses: number;
   voices: Voices;
   /** Id of the voice the user chose for new dubbings. */
   usualVoice: string | null;
@@ -31,7 +34,7 @@ interface Props {
   changes: number;
 }
 
-export function DubScreen({ active, voices, usualVoice, onPercent, onInstallPercent, onWaiting, changes }: Props) {
+export function DubScreen({ active, homePresses, voices, usualVoice, onPercent, onInstallPercent, onWaiting, changes }: Props) {
   const dubbing = useDubbing();
   const tools = useDubbingTools("english");
   const chineseTools = useDubbingTools("chinese");
@@ -52,6 +55,10 @@ export function DubScreen({ active, voices, usualVoice, onPercent, onInstallPerc
   useEffect(() => {
     if (changes > 0) void refresh();
   }, [changes, refresh]);
+  // Work that is running stays in view, like without the arrow in the title.
+  useGoHome(homePresses, () => {
+    if (current && !running) void dubbing.close();
+  });
   const resting = running === null && !finished;
   // Before the translation is finished there is nothing to correct yet.
   const unfinished = current !== null && (current.nextStep === "listen" || current.nextStep === "translate");
