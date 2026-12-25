@@ -21,6 +21,7 @@ import {
   moveDubbingVideo,
   openDubbing,
   readDubbingAgain,
+  remakeDubbing,
   renameDubbing,
   runDubbing,
   trimDubbing,
@@ -257,6 +258,10 @@ export function useDubbing() {
       }, id, TRANSLATION, settings.adds, language),
     moveVideo: (id: string, video: string) => update(() => moveDubbingVideo(id, video)),
     exportVideo: (id: string, adds: VideoAdds, burnSubtitles: boolean) => work((onProgress) => exportDubbing(id, adds, burnSubtitles, onProgress), id, VIDEO, adds),
+    /** Resolves when everything the user typed so far was saved, or could not be. */
+    settled: async () => void (await saving.current),
+    /** The finished video once more, with what was changed since. */
+    remake: (id: string, replace: boolean) => work((onProgress) => remakeDubbing(id, replace, onProgress), id, VIDEO),
     cancel: () => {
       stopped.current = true;
       setRunning((previous) => previous && { ...previous, cancelling: true });

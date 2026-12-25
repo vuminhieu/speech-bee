@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { soundNotice, stateOf } from "./dub-state.ts";
+import { canRemake, soundNotice, stateOf } from "./dub-state.ts";
 
 const item = { problem: null, exported: false, trimmed: false, nextStep: "read", waitsForReview: false, translated: 3, lines: 4 } as const;
 const sound = { path: "dubbed.wav", version: 1 };
@@ -53,4 +53,12 @@ test("a video that keeps its sound has no notice about a voice", () => {
   for (const nextStep of [null, "write"] as const) {
     for (const trimmed of [true, false]) assert.equal(soundNotice({ adds: "subtitles", outdatedWords: true, waitsForReview: false, trimmed, nextStep, sound }), null);
   }
+});
+
+test("only a video that was written can be made again, and not before the approval", () => {
+  const project = { waitsForReview: false, lastVideo: null, exports: [] };
+  assert.equal(canRemake(project), false);
+  assert.equal(canRemake({ ...project, lastVideo: "film (tiếng Việt).mp4" }), true);
+  assert.equal(canRemake({ ...project, exports: [{ path: "gone.mp4" }] }), true);
+  assert.equal(canRemake({ ...project, lastVideo: "film (tiếng Việt).mp4", waitsForReview: true }), false);
 });

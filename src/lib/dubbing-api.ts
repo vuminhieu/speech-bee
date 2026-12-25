@@ -81,6 +81,12 @@ export interface Dubbing extends DubbingSettings {
   picture: string | null;
   /** Size of the exported video at `output`. Null before the export and when the file is gone. */
   outputBytes: number | null;
+  /** The newest finished video that is still there. `output` may already name the next one. */
+  lastVideo: string | null;
+  /** It is of the kind that would be made now, so that the new one may take its place. */
+  lastVideoFits: boolean;
+  /** Every video that was written, also those that are gone. */
+  exports: { path: string }[];
   /** Some lines were read before the user changed how their words are read. */
   outdatedWords: boolean;
 }
@@ -222,6 +228,9 @@ export const playDubbedVideo = (id: string) => invoke<void>("play_dubbed_video",
 /** Makes the sound if there is to be one, and with `write` also the video, next to the original. Stops after the translation when that is not approved. Resolves to null when cancelled. */
 export const runDubbing = (id: string, write: boolean, onProgress: OnProgress) =>
   invoke<Dubbing | null>("run_dubbing", { id, write, onProgress: progressChannel(onProgress) });
+/** Makes the video again with all changes: over the last one, or beside it under a new name. Resolves to null when cancelled. */
+export const remakeDubbing = (id: string, replace: boolean, onProgress: OnProgress) =>
+  invoke<Dubbing | null>("remake_dubbing", { id, replace, onProgress: progressChannel(onProgress) });
 /** Asks where to save first. Resolves to null when that or the export is cancelled. */
 export const exportDubbing = (id: string, adds: VideoAdds, burnSubtitles: boolean, onProgress: OnProgress) =>
   invoke<Dubbing | null>("export_dubbing", { id, adds, burnSubtitles, onProgress: progressChannel(onProgress) });

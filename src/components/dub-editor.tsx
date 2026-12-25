@@ -1,4 +1,4 @@
-import { CheckCircleIcon, ExportIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, WaveformIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CheckCircleIcon, ExportIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, WaveformIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,6 +7,7 @@ import { DubExport } from "@/components/dub-export";
 import { DubLanguageSwitch } from "@/components/dub-language-switch";
 import { DubLineRow } from "@/components/dub-line-row";
 import { DubPlayer, type PlayerHandle } from "@/components/dub-player";
+import { DubRemake } from "@/components/dub-remake";
 import { DubReplace } from "@/components/dub-replace";
 import { DubSettings } from "@/components/dub-settings";
 import { SplitView } from "@/components/split-view";
@@ -18,7 +19,7 @@ import { useClipPreview } from "@/hooks/use-clip-preview";
 import type { Voice } from "@/lib/api";
 import { hasVoice } from "@/lib/dub-result";
 import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
-import { soundNotice } from "@/lib/dub-state";
+import { canRemake, soundNotice } from "@/lib/dub-state";
 import { type Dubbing, type DubbingSettings, type LineChange, previewDubbingLine, showDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
@@ -56,7 +57,9 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
   const [chosenFilter, setFilter] = useState<LineFilter>("all");
   /** The line that had the cursor last. It stays when a change takes it out of the filter, because the user may still type in it. */
   const [held, setHeld] = useState<string | null>(null);
-  const [open, setOpen] = useState<"settings" | "export" | null>(null);
+  const [open, setOpen] = useState<"settings" | "export" | "remake" | null>(null);
+  /** Typed text is only saved when the cursor leaves it. The button must be there before, or clicking it would miss. */
+  const [typed, setTyped] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice, adds, burnSubtitles });
   const { preview, toggle } = useClipPreview();
@@ -75,6 +78,9 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
   const listen = useCallback((index: number, text: string) => void toggle(index, () => previewDubbingLine(text, voice)), [toggle, voice]);
   const showTime = useCallback((seconds: number) => setNow(lineAt(lines, seconds)), [lines]);
   const fail = useCallback(() => setPlayable(false), []);
+
+  // Whatever was typed before is in a video that was just written.
+  useEffect(() => setTyped(false), [project.exported, project.output]);
 
   // It may be another file, or back in its place.
   useEffect(() => setPlayable(true), [project.video, project.videoFound]);
@@ -108,6 +114,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
   const isThere = project.output !== null && project.outputBytes !== null;
   const isSaved = isThere && project.exported;
   const notice = soundNotice(project);
+  const remakes = canRemake(project) && (!project.exported || typed);
   const noVoice = readAloud && !voices.some((known) => known.id === voice);
 
   return (
@@ -139,9 +146,17 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
                 <CheckCircleIcon weight="fill" /> {!project.output ? "Duyệt và tạo video" : readAloud ? "Duyệt và đọc" : "Duyệt bản dịch"}
               </Button>
             ) : (
-              <Button size="lg" className="px-4" disabled={!project.videoFound} onClick={() => setOpen("export")}>
-                <ExportIcon weight="fill" /> Xuất video
-              </Button>
+              <>
+                {remakes && (
+                  <Button size="lg" className="px-4" disabled={!project.videoFound} onClick={() => void dubbing.settled().then(() => setOpen("remake"))}>
+                    <ArrowsClockwiseIcon weight="bold" /> Tạo lại video
+                  </Button>
+                )}
+                {/* Last, so that it stays under the mouse when the other one appears. */}
+                <Button size="lg" variant={remakes ? "outline" : "default"} className="px-4" disabled={!project.videoFound} onClick={() => setOpen("export")}>
+                  <ExportIcon weight="fill" /> Xuất video
+                </Button>
+              </>
             )}
           </>,
           actions,
@@ -176,7 +191,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
                 </Button>
               </div>
               {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)))} />}
-              <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
+              <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
                 {lines.map(
                   (line, index) =>
                     (passes(line, filter, tooLong[index]) || held === `dub-line-${index}`) && (
@@ -219,7 +234,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
                         : readAloud
                           ? "Duyệt xong giọng Việt mới được đọc."
                           : project.output
-                            ? "Duyệt xong hãy xuất lại video."
+                            ? "Duyệt xong hãy bấm “Tạo lại video”."
                             : "Duyệt xong phụ đề mới được ghi vào video."
                     }`}
               </p>
@@ -235,7 +250,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
           )}
           {isThere && (
             <p className="text-muted-foreground mt-4 text-sm">
-              {isSaved ? `Video đã lưu, ${fileSize(project.outputBytes ?? 0)}:` : reviewing ? "Video đã lưu có bản dịch trước:" : "Video đã lưu chưa có thay đổi mới, hãy xuất lại:"}{" "}
+              {isSaved ? `Video đã lưu, ${fileSize(project.outputBytes ?? 0)}:` : reviewing ? "Video đã lưu có bản dịch trước:" : "Video đã lưu chưa có thay đổi mới, hãy bấm “Tạo lại video”:"}{" "}
               <span className="selectable [overflow-wrap:anywhere]">{project.output}</span>
             </p>
           )}
@@ -251,6 +266,16 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices }: P
         project={project}
         voices={voices}
         onExport={(adds, burn) => void dubbing.exportVideo(id, adds, burn)}
+      />
+      <DubRemake
+        open={open === "remake"}
+        onOpenChange={(isOpen) => {
+          setOpen(isOpen ? "remake" : null);
+          setTyped(false);
+        }}
+        project={project}
+        voices={voices}
+        onRemake={(replace) => void dubbing.remake(id, replace)}
       />
       <Dialog open={open === "settings"} onOpenChange={(isOpen) => !isOpen && closeSettings()}>
         <DialogContent title="Tùy chọn">

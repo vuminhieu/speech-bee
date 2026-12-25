@@ -12,6 +12,7 @@ mod mix;
 mod names;
 pub mod project;
 mod read_lines;
+mod remake;
 pub mod remove_voice;
 pub mod sentences;
 mod sound;

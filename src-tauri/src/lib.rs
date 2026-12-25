@@ -132,6 +132,7 @@ pub fn run() -> ExitCode {
             dubbing::commands::trim_dubbing,
             dubbing::commands::run_dubbing,
             dubbing::commands::export_dubbing,
+            dubbing::commands::remake_dubbing,
             dubbing::commands::cancel_dubbing,
             dubbing::commands::preview_dubbing_line,
             dubbing::commands::show_dubbed_video,

@@ -82,7 +82,7 @@ impl Studio {
     }
 
     /// Fails when the drives have too little space for what is left to do.
-    fn check_space(&self, project: &Project, last: Step) -> Result<(), String> {
+    pub fn check_space(&self, project: &Project, last: Step) -> Result<(), String> {
         let Some(source) = &project.source else { return Ok(()) };
         let folder = self.projects.join(&project.id);
         let mut needs = Vec::new();
@@ -345,11 +345,12 @@ pub fn name_for(earlier: &Path, adds: Adds) -> PathBuf {
 }
 
 /// The same name, or with a number when something is there already: `film (tiếng Việt 2).mp4`.
-fn free_name(wanted: &Path) -> PathBuf {
+pub fn free_name(wanted: &Path) -> PathBuf {
     let stem = wanted.file_stem().unwrap_or_default().to_string_lossy();
     let extension = wanted.extension().unwrap_or_default().to_string_lossy();
-    let stem = stem.strip_suffix(')').unwrap_or(&stem);
-    let numbered = (2..).map(|i| wanted.with_file_name(format!("{stem} {i}).{extension}")));
+    // Names the user made up may not end in brackets.
+    let (stem, end) = stem.strip_suffix(')').map_or((&*stem, ""), |stem| (stem, ")"));
+    let numbered = (2..).map(|i| wanted.with_file_name(format!("{stem} {i}{end}.{extension}")));
     std::iter::once(wanted.to_owned()).chain(numbered).find(|path| !path.exists()).unwrap_or_default()
 }
 
