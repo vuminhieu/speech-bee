@@ -24,7 +24,7 @@ export function DubDone({ project, voices, onEdit, onExport }: Props) {
   if (output === null) return null;
   const open = (opening: Promise<void>) => void opening.catch((e) => toast.error(errorMessage(e)));
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(20rem,1fr)] items-start gap-9 overflow-y-auto px-7 pt-1 pb-7">
+    <div className="animate-scene-enter grid min-h-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(20rem,1fr)] items-start gap-9 overflow-y-auto px-7 pt-1 pb-7">
       <button
         type="button"
         aria-label="Xem video"

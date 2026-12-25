@@ -69,7 +69,7 @@ export function DubScreen({ active, voices, usualVoice, onPercent, onInstallPerc
             <ArrowLeftIcon />
           </Button>
         )}
-        <h1 className="truncate text-2xl">{current ? current.title : "Lồng tiếng video"}</h1>
+        <h1 className="truncate text-2xl">{current ? current.title : "VietSub và Thuyết Minh"}</h1>
         {current && resting && (
           <Button variant="ghost" size="icon" aria-label="Đổi tên bản lồng tiếng" title="Đổi tên" onClick={() => setRenaming(true)}>
             <PencilSimpleIcon />
@@ -127,7 +127,7 @@ export function DubScreen({ active, voices, usualVoice, onPercent, onInstallPerc
       )}
       {current && !unfinished && (
         // Stays there while it works, so that the place in the table and all choices are kept.
-        <div className="min-h-0 flex-1" hidden={!resting}>
+        <div className="animate-scene-enter min-h-0 flex-1" hidden={!resting}>
           <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} />
         </div>
       )}

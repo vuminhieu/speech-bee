@@ -36,7 +36,7 @@ export function UpdateNotice({ updates, allowed, narrow }: Props) {
             animate={{ opacity: 1, x: 0 }}
             exit={{ opacity: 0, x: -12 }}
             transition={SPRING_GENTLE}
-            className={cn("bg-popover text-popover-foreground fixed bottom-5 z-40 w-80 rounded-2xl border p-4 shadow-xl", narrow ? "left-19" : "left-63")}
+            className={cn("bg-popover text-popover-foreground fixed bottom-5 z-40 w-80 transition-[left] duration-350 ease-glide rounded-2xl border p-4 shadow-xl", narrow ? "left-19" : "left-71")}
           >
             <div className="mb-2 flex items-start gap-2">
               <h2 className="mr-auto text-base">Có Speech Bee {shown.version}</h2>

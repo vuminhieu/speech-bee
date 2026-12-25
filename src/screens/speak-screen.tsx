@@ -85,7 +85,7 @@ export function SpeakScreen({ active, voices, readings }: { active: boolean; voi
     <SplitView id="speak" label="Giọng đọc" narrow="keep" size={VOICES} side={<HoneycombVoicePicker {...voices} />}>
       <section className="flex h-full min-h-0 flex-col p-7 pb-5 short:pt-4">
         <div className="mb-4 flex items-baseline justify-between gap-5 short:mb-2">
-          <h1 className="shrink-0 text-2xl">Đọc văn bản</h1>
+          <h1 className="shrink-0 text-2xl">Text to Speech</h1>
           {draft.fileName && (
             <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-sm" title={draft.fileName}>
               <FileTextIcon className="size-4 shrink-0" />

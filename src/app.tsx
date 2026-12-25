@@ -23,9 +23,9 @@ import { VoicesScreen } from "@/screens/voices-screen";
 type ScreenId = "speak" | "transcribe" | "dub" | "voices" | "storage" | "settings";
 
 const SCREENS: NavItem<ScreenId>[] = [
-  { id: "speak", label: "Đọc văn bản", icon: SpeakerHighIcon, group: "create", shortcut: "1" },
-  { id: "transcribe", label: "Chép lời từ tệp", icon: SubtitlesIcon, group: "create", shortcut: "2" },
-  { id: "dub", label: "Lồng tiếng video", icon: FilmSlateIcon, group: "create", shortcut: "3" },
+  { id: "speak", label: "Text to Speech", icon: SpeakerHighIcon, group: "create", shortcut: "1" },
+  { id: "transcribe", label: "Speech to Text", icon: SubtitlesIcon, group: "create", shortcut: "2" },
+  { id: "dub", label: "VietSub và Thuyết Minh", icon: FilmSlateIcon, group: "create", shortcut: "3" },
   { id: "voices", label: "Quản lý giọng", icon: MicrophoneStageIcon, group: "create", shortcut: "4" },
   { id: "storage", label: "Dung lượng", icon: HardDrivesIcon, group: "tools", shortcut: "5" },
 ];
@@ -115,7 +115,7 @@ export function App() {
   };
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={settings.calm ? "always" : "never"}>
       <LazyMotion features={domMax}>
         <div className="flex h-full">
           <Sidebar
@@ -145,13 +145,13 @@ export function App() {
           <UpdateNotice updates={updates} allowed={!updatesShown} narrow={narrowSidebar} />
           {/* Screens stay mounted so typed text and results survive navigation. */}
           <main className="@container/screen bg-card studio-surface relative my-2.5 mr-2.5 min-w-0 flex-1 overflow-hidden rounded-2xl border">
-            <div className={screen === "speak" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "speak"}>
+            <div className="screen" hidden={screen !== "speak"} inert={screen !== "speak"}>
               <SpeakScreen active={screen === "speak"} voices={voices} readings={readings} />
             </div>
-            <div className={screen === "transcribe" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "transcribe"}>
+            <div className="screen" hidden={screen !== "transcribe"} inert={screen !== "transcribe"}>
               <TranscribeScreen active={screen === "transcribe"} status={status} transcripts={transcripts} />
             </div>
-            <div className={screen === "dub" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "dub"}>
+            <div className="screen" hidden={screen !== "dub"} inert={screen !== "dub"}>
               <DubScreen
                 active={screen === "dub"}
                 voices={voices}
@@ -162,10 +162,10 @@ export function App() {
                 changes={storageChanges + wordChanges}
               />
             </div>
-            <div className={screen === "voices" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "voices"}>
+            <div className="screen" hidden={screen !== "voices"} inert={screen !== "voices"}>
               <VoicesScreen active={screen === "voices"} voices={voices} forDubbing={settings.dubbingVoice} onUseForDubbing={settings.chooseDubbingVoice} />
             </div>
-            <div className={screen === "storage" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "storage"}>
+            <div className="screen" hidden={screen !== "storage"} inert={screen !== "storage"}>
               <StorageScreen
                 active={screen === "storage"}
                 dubbing={dubPercent !== null}
@@ -176,7 +176,7 @@ export function App() {
                 }}
               />
             </div>
-            <div className={screen === "settings" ? "animate-screen-enter h-full" : "h-full"} hidden={screen !== "settings"}>
+            <div className="screen" hidden={screen !== "settings"} inert={screen !== "settings"}>
               <SettingsScreen
                 tab={settingsTab ?? "appearance"}
                 onTab={(tab) => {

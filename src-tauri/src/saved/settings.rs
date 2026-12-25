@@ -20,6 +20,15 @@ pub enum TextSize {
     Large,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Motion {
+    /// Like the animation effects of Windows, which are off over Remote Desktop.
+    System,
+    Full,
+    Reduced,
+}
+
 /// `None` is what was never chosen.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,6 +38,7 @@ pub struct Settings {
     /// Id of the voice new dubbings start with.
     pub dubbing_voice: Option<String>,
     pub text_size: Option<TextSize>,
+    pub motion: Option<Motion>,
 }
 
 impl Store {
@@ -39,6 +49,7 @@ impl Store {
             auto_update_check: self.setting("autoUpdateCheck"),
             dubbing_voice: self.setting("dubbingVoice"),
             text_size: self.setting("textSize"),
+            motion: self.setting("motion"),
         }
     }
 
@@ -57,6 +68,9 @@ impl Store {
         }
         if let Some(size) = new.text_size {
             values.push(("textSize", json(serde_json::to_string(&size))?));
+        }
+        if let Some(motion) = new.motion {
+            values.push(("motion", json(serde_json::to_string(&motion))?));
         }
         self.with(|db| {
             let change = db.transaction()?;

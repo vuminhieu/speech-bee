@@ -68,7 +68,7 @@ src-tauri/src/          Phần Rust
 ├── ai_components/      So, tải, thay engine và mô hình; trả lại bản cũ khi lỗi
 ├── sidecar.rs          Mở, chờ và tắt chương trình chạy kèm; chúng tự tắt theo app
 ├── ffmpeg.rs           Xem video, lấy tiếng, đổi tốc độ
-├── dubbing/            Lồng tiếng video
+├── dubbing/            VietSub và Thuyết Minh: lồng tiếng, phụ đề video
 │   ├── commands.rs     Các lệnh của màn Lồng tiếng
 │   ├── library.rs      Danh sách bản lồng tiếng; mỗi lúc chỉ một việc chạy
 │   ├── project.rs, edit.rs   Hồ sơ trên đĩa; sửa gì thì phải làm lại bước nào
@@ -102,7 +102,7 @@ src-tauri/src/          Phần Rust
   - Kho hỏng được đổi tên thành `speech-bee.damaged-…` rồi tạo kho mới. Không mở được vì lý do khác thì app vẫn chạy, chỉ không lưu.
   - Xóa là ghi `deleted_at`. Tệp chỉ mất khi thông báo Hoàn tác đóng hoặc ở lần mở sau, và chỉ với dòng còn dấu đó.
   - Đừng viết mã dọn "WAV không có dòng": sau khi thay kho hỏng, đó là toàn bộ âm thanh của người dùng.
-- **Cách đọc từng từ** nằm ở `pronunciation/`, dùng cho cả Đọc văn bản và Lồng tiếng.
+- **Cách đọc từng từ** nằm ở `pronunciation/`, dùng cho cả Text to Speech lẫn VietSub và Thuyết Minh.
   - Từ có sẵn ở `built_in.json`; SQLite chỉ giữ từ người dùng thêm và chỗ họ sửa hoặc tắt, theo `id` của từ có sẵn. Đừng đổi `id` đã phát hành.
   - Trước khi thêm từ, xem phiên âm bằng `vieneu.exe g2p -t "…"`, thử cả trong câu: "AI" đứng riêng đọc khác khi ở trong câu.
   - Chỉ đổi chữ gửi cho engine. Đổi sau khi cắt văn bản, vì `text_chunks` cắt ở khoảng trắng và có thể cắt đôi `<en>…</en>`.

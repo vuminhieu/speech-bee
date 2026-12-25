@@ -32,7 +32,7 @@ fn tools_for(language: Language) -> &'static Tools {
 /// Fails when the models for this language are not all there.
 pub fn check_models(root: &DataRoot, language: Language) -> Result<(), String> {
     if language == Language::Chinese && !CHINESE_TOOLS.status(root.path()).missing.is_empty() {
-        return Err("Chưa tải mô hình cho video tiếng Trung. Hãy tải trong màn Lồng tiếng video rồi thử lại.".into());
+        return Err("Chưa tải mô hình cho video tiếng Trung. Hãy tải trong màn VietSub và Thuyết Minh rồi thử lại.".into());
     }
     Ok(())
 }

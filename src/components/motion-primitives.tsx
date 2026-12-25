@@ -1,12 +1,11 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-/** Crisp spring for sliding tab/nav indicators and segmented pills. */
+/** Unhurried spring for sliding tab/nav indicators and segmented pills. */
 export const SPRING_SNAPPY = {
   type: "spring" as const,
-  stiffness: 480,
-  damping: 36,
-  mass: 0.8,
+  visualDuration: 0.38,
+  bounce: 0.12,
 };
 
 /** Gentle spring for cards, panels, and floating action bars. */

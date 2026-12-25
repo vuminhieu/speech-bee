@@ -103,7 +103,7 @@ export function WordsPanel({ words: { list, error, load, save, use, remove }, vo
       >
         <div className="flex flex-col px-7 @min-[62rem]/screen:h-full">
           <p className="text-muted-foreground mb-4 max-w-[70ch]">
-            Dạy máy đọc tên riêng và từ viết tắt theo ý bạn. Dùng cho cả Đọc văn bản và Lồng tiếng video, từ lần đọc sau.
+            Dạy máy đọc tên riêng và từ viết tắt theo ý bạn. Dùng cho cả Text to Speech lẫn VietSub và Thuyết Minh, từ lần đọc sau.
           </p>
           {list?.notice && <p className="text-destructive mb-4 text-sm">{list.notice}</p>}
           {error && (
