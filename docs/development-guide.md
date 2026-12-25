@@ -42,6 +42,9 @@ src/                    Giao diện React
 ├── components/         Trang giấy nhập văn bản, bảng tổ ong, sóng âm, các bản đã đọc, form tạo giọng
 ├── components/ui/      Component shadcn/ui, sửa trực tiếp được
 ├── hooks/              Danh sách giọng, đọc và hủy, bản nháp, kéo thả tệp, nghe thử, cài đặt
+├── components/split-view.tsx  Hai khung với vạch kéo được, dùng ở mọi màn trừ phần Giao diện và Cập nhật
+├── lib/pane-width.ts   Giới hạn và cách đổi bề rộng khung; có test
+├── lib/honeycomb.ts    Số giọng trong một hàng tổ ong; có test
 ├── lib/playback.ts     Mỗi lúc chỉ phát một âm thanh
 ├── lib/dub-state.ts    Chữ và nút theo trạng thái bản lồng tiếng; có test
 ├── lib/dub-result.ts   Ba loại video, bước cần làm và thời gian dự kiến; có test
@@ -90,7 +93,7 @@ src-tauri/src/          Phần Rust
 - **Mở tệp** nhận tối đa 20 MB và 1 triệu ký tự. Loại tệp Word được nhận theo nội dung, không theo đuôi. Phông `.Vn*` (TCVN3) được đổi sang Unicode; phông VNI chỉ được cảnh báo.
 - **Bản nháp** đang nhập nằm trong `localStorage` của app, bấm Xóa thì mất theo.
 - **STT** chạy trong app. File dài được cắt thành đoạn tối đa 20 giây tại chỗ im lặng nhất.
-- **Văn bản của VietNote** qua hai bước: đổi chữ thành số ("hai không hai lăm" → "2025"), rồi mô hình dấu câu thêm `, . ?` và viết hoa. Dấu câu tính trên cả bản ghi nên câu nằm vắt qua hai đoạn vẫn liền. Bước này dùng `onnxruntime.dll` trong `engines/vieneu/runtime/`.
+- **Văn bản của VietNote** qua hai bước: đổi chữ thành số ("hai không hai lăm" → "2025"), rồi mô hình dấu câu thêm `, . ?` và viết hoa. Dấu câu tính trên cả bản ghi nên câu nằm vắt qua hai đoạn vẫn liền. Bước này dùng `onnxruntime.dll` trong `engines/vieneu/runtime/`. Mỗi tiến trình chỉ tạo được một `Environment`, nên app giữ nó lại cho những lần nạp mô hình sau.
 - **Âm thanh tạm** nằm trong thư mục cache của app và bị xóa ở lần mở sau. Bản đọc xong được chuyển ngay sang `readings/`; nghe thử giọng thì không.
 - **Một app một lúc:** `tauri-plugin-single-instance` phải được đăng ký đầu tiên. App thứ hai mà chạy tới `setup` sẽ xóa âm thanh của app thứ nhất.
 - **Dữ liệu đã lưu** nằm trong `speech-bee.db`, mã ở `saved/`.
@@ -103,7 +106,11 @@ src-tauri/src/          Phần Rust
   - Trước khi thêm từ, xem phiên âm bằng `vieneu.exe g2p -t "…"`, thử cả trong câu: "AI" đứng riêng đọc khác khi ở trong câu.
   - Chỉ đổi chữ gửi cho engine. Đổi sau khi cắt văn bản, vì `text_chunks` cắt ở khoảng trắng và có thể cắt đôi `<en>…</en>`.
   - Tên tệp trong `readings/` của bản lồng tiếng tính theo chữ đã đổi. `voice-readings.txt` ghi những tệp thật sự nằm trong `voice.wav`; `reads_other_words` so với nó để biết giọng còn theo cách cũ. Chỉ xem tệp có trên đĩa thì không đủ: đổi rồi đổi về như cũ, tệp cũ vẫn còn đó.
-- **Cài đặt** được đưa vào trang bằng `initialization_script` trước khi vẽ, để không nháy sai nền.
+- **Cài đặt** được đưa vào trang bằng `initialization_script` trước khi vẽ, để không nháy sai nền hay sai cỡ chữ.
+- **Bố cục** theo chỗ mà màn có, không theo cửa sổ, vì thanh bên thu gọn được. `<main>` là container `screen`; từ `62rem` trở lên (`@min-[62rem]/screen:`) thì hai khung nằm cạnh nhau. Đừng dùng `xl:` hay `max-w-…` để giới hạn cả một màn.
+  - `narrow` của `SplitView` cho biết khung phải đi đâu khi hẹp. Chỉ có một cây DOM cho mọi bề rộng, nên trạng thái và tiêu điểm không mất.
+  - Cỡ chữ đổi cỡ của phần tử gốc, nên kích thước phải viết bằng `rem`. Khi thêm màn, thử cả cỡ chữ lớn ở cửa sổ 1080×620.
+  - Bề rộng khung và thanh bên nằm trong `localStorage`; cỡ chữ nằm trong SQLite cùng các cài đặt khác.
 - **Giọng nhân bản** lưu ở `engines/vieneu/voices/`. Engine không có lệnh đổi tên, nên app sửa trường `name` trong tệp JSON và chép nguyên văn phần còn lại; engine đọc lại tệp mỗi lần liệt kê.
 - **Lựa chọn về giọng** (yêu thích, ẩn, tên mới của giọng có sẵn) nằm ở bảng `voices` trong SQLite, theo `id` của engine. `with_voice_choices` ghép chúng vào danh sách; kho hỏng thì vẫn đủ giọng với tên gốc. Luật giọng nào hiện ở đâu nằm trong `src/lib/voice-list.ts`.
 - **Lồng tiếng** chạy sáu bước: chép lời, dịch, đọc, tách lời, trộn tiếng, ghi video. Tiếng đã trộn (`dubbed.wav`) là tiếng nghe thử trong app và cũng là tiếng được ghi vào video. Bước đã xong được ghi trong `project.json`, nên tắt app rồi vẫn làm tiếp.
