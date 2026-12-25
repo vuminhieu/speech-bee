@@ -90,7 +90,8 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
         </div>
       </div>
       <div className="min-w-0 flex-1">
-        {reviewing ? (
+        {/* There are none when the user brought Vietnamese subtitles. */}
+        {!line.en ? null : reviewing ? (
           <DubLineField label={`Lời gốc câu ${number}`} field={original} lang={lang} quiet className="mb-1.5" />
         ) : (
           <p lang={lang} className="selectable text-muted-foreground mb-1 px-2.5 text-[0.8125rem] [overflow-wrap:anywhere]">

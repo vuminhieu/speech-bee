@@ -1,6 +1,7 @@
 /** Typed wrappers around the Rust commands in `src-tauri/src/dubbing/commands.rs`. */
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { Clip } from "@/lib/api";
+import type { SubtitleLook } from "@/lib/dub-look";
 
 /** What is spoken in the video. */
 export type DubbingLanguage = "english" | "chinese";
@@ -31,13 +32,22 @@ export interface DubbingSettings {
   adds: VideoAdds;
   /** Draws the subtitles into the picture. Means nothing without subtitles. */
   burnSubtitles: boolean;
+  /** How they look there. */
+  look: SubtitleLook;
+}
+
+/** Subtitles the user has. Without a path the one beside the video is used, if there is one. */
+export interface SubtitleSource {
+  path: string | null;
+  /** Otherwise in the language of the video. */
+  vietnamese: boolean;
 }
 
 export interface DubLine {
   /** Seconds from the start of the video. */
   start: number;
   end: number;
-  /** What is said, in the language of the video. */
+  /** What is said, in the language of the video. Empty when the user brought Vietnamese subtitles. */
   en: string;
   /** The full translation. */
   vi: string;
@@ -203,8 +213,13 @@ export const listDubbings = () => invoke<DubbingSummary[]>("list_dubbings");
 /** Fails when the video cannot be dubbed, and says why. */
 export const lookAtVideo = (video: string) => invoke<VideoLook>("look_at_video", { video });
 /** With `stopForReview` the work stops after the translation, until it is approved. */
-export const createDubbing = (video: string, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean) =>
-  invoke<Dubbing>("create_dubbing", { video, language, settings, stopForReview });
+export const createDubbing = (video: string, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, subtitles: SubtitleSource | null) =>
+  invoke<Dubbing>("create_dubbing", { video, language, settings, stopForReview, subtitles });
+export const subtitlesBeside = (video: string, language: DubbingLanguage, vietnamese: boolean) =>
+  invoke<string | null>("subtitles_beside", { video, language, vietnamese });
+/** Resolves to the path of a picture: a frame of the video with this subtitle, as the finished video would have it. */
+export const drawSubtitleSample = (video: string, look: SubtitleLook, seconds: number, text: string) =>
+  invoke<string>("draw_subtitle_sample", { video, look, seconds, text });
 /** Forgets all lines. The next run listens again and stops after the translation. */
 export const changeDubbingLanguage = (id: string, language: DubbingLanguage, settings: DubbingSettings) =>
   invoke<Dubbing>("change_dubbing_language", { id, language, settings });

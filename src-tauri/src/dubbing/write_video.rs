@@ -1,6 +1,6 @@
 //! Writes the finished video. The picture is copied, never encoded again.
 
-use super::job::Job;
+use super::{job::Job, look::Look};
 use crate::ffmpeg::{Container, Ffmpeg, Video};
 use std::{ffi::OsString, path::Path};
 
@@ -12,6 +12,8 @@ pub struct Parts<'a> {
     pub subtitles: Option<&'a Path>,
     /// Draws the subtitles into the picture. Only then the picture is encoded again.
     pub burn: bool,
+    /// How they look then.
+    pub look: Look,
     /// For a file that is removed again.
     pub folder: &'a Path,
 }
@@ -57,9 +59,29 @@ pub fn check_copy(ffmpeg: &Ffmpeg, video: &Video, folder: &Path) -> Result<(), S
 const TO_USUAL_COLOURS: &str =
     "libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p:gamut_mode=relative:tonemapping=bt.2390";
 
+fn usual_colours(video: &Video) -> Option<String> {
+    video.is_hdr.then(|| TO_USUAL_COLOURS.to_owned())
+}
+
+/// Writes the frame at `seconds` as a JPEG, looking like the finished video would with `text` as a subtitle.
+pub fn draw_sample(ffmpeg: &Ffmpeg, video: &Video, look: &Look, seconds: f64, text: &str, out: &Path) -> Result<(), String> {
+    let folder = std::env::temp_dir();
+    let name = format!("speech-bee-{}.srt", uuid::Uuid::new_v4().simple());
+    let subtitles = folder.join(&name);
+    let cue = super::subtitles::to_srt(&[super::subtitles::Cue { start: 0.0, end: 10.0, text: text.to_owned() }]);
+    std::fs::write(&subtitles, cue).map_err(|e| format!("Không ghi được {}: {e}", subtitles.display()))?;
+    let filters: Vec<_> = usual_colours(video).into_iter().chain(look.filters(&name)).chain(["scale=960:-2".to_owned()]).collect();
+    let mut args: Vec<OsString> = vec!["-ss".into(), format!("{:.2}", seconds.clamp(0.0, (video.seconds - 0.5).max(0.0))).into(), "-i".into(), video.path.clone().into()];
+    args.extend(["-map".into(), "0:V:0".into(), "-frames:v".into(), "1".into(), "-filter:v:0".into(), filters.join(",").into()]);
+    args.extend("-c:v mjpeg -q:v 3 -f mjpeg".split(' ').map(Into::into));
+    let drawn = ffmpeg.run_in(Some(&folder), &args, 1.0, out, &Job::default(), |_| {});
+    let _ = std::fs::remove_file(&subtitles);
+    drawn
+}
+
 /// Options that encode the picture again, after `filters`.
-fn encode(video: &Video, filters: &[&str]) -> Vec<OsString> {
-    let filters: Vec<_> = video.is_hdr.then_some(TO_USUAL_COLOURS).into_iter().chain(filters.iter().copied()).collect();
+fn encode(video: &Video, filters: Vec<String>) -> Vec<OsString> {
+    let filters: Vec<_> = usual_colours(video).into_iter().chain(filters).collect();
     let mut args = Vec::new();
     if !filters.is_empty() {
         args.extend(["-filter:v:0".into(), filters.join(",").into()]);
@@ -77,7 +99,7 @@ pub fn check_drawing(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) -
     let trial = folder.join(format!("trial-{}", uuid::Uuid::new_v4().simple()));
     let mut args = vec!["-i".into(), video.path.clone().into()];
     args.extend("-map 0:V:0 -frames:v 1".split(' ').map(Into::into));
-    args.extend(encode(video, &[]));
+    args.extend(encode(video, Vec::new()));
     args.extend(["-f", video.container.format()].map(Into::into));
     let drawn = ffmpeg.run(&args, 0.1, &trial, job, |_| {});
     let _ = std::fs::remove_file(&trial);
@@ -138,7 +160,7 @@ pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_sha
     if let Some(subtitles) = burn {
         // A bare name, read from the folder ffmpeg runs in: full paths would need three kinds of quoting here.
         let name = subtitles.file_name().unwrap_or_default().to_string_lossy();
-        args.extend(encode(video, &[&format!("subtitles={name}")]));
+        args.extend(encode(video, parts.look.filters(&name)));
     }
     args.extend(["-f", video.container.format()].map(Into::into));
     ffmpeg.run_in(Some(folder), &args, video.seconds, out, job, on_share)

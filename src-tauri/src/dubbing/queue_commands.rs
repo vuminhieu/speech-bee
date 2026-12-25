@@ -7,6 +7,7 @@ use super::{
     project::{Language, Project, Step},
     queue_worker::{entries, tell, view, Queue, QueueView},
     studio::Studio,
+    subtitle_file::SubtitleFile,
     tools::check_models,
     write_video::is_same_file,
 };
@@ -91,9 +92,10 @@ pub struct Added {
 }
 
 /// Makes a project for each video, all with the same settings, puts them at the end of the queue and lets it go on.
+/// `subtitles` are looked for beside each video.
 /// With `after_first` the others are only translated when the user approved the first one.
 #[tauri::command]
-pub async fn add_to_dubbing_queue(app: AppHandle, videos: Vec<PathBuf>, language: Language, settings: Settings, stop_for_review: bool, after_first: bool) -> Result<Added, String> {
+pub async fn add_to_dubbing_queue(app: AppHandle, videos: Vec<PathBuf>, language: Language, settings: Settings, stop_for_review: bool, after_first: bool, subtitles: Option<SubtitleFile>) -> Result<Added, String> {
     blocking(move || {
         check_models(&app.state::<DataRoot>(), language)?;
         let (store, library, queue) = (app.state::<Store>(), app.state::<Library>(), app.state::<Queue>());
@@ -106,7 +108,7 @@ pub async fn add_to_dubbing_queue(app: AppHandle, videos: Vec<PathBuf>, language
             let made = if is_known {
                 Err("Video này đã có trong hàng đợi.".to_owned())
             } else {
-                make_project(&app, video.clone(), language, settings.clone(), stop_for_review)
+                make_project(&app, video.clone(), language, settings.clone(), stop_for_review, subtitles.clone())
             };
             match made.and_then(|project| store.add_to_queue(&project.id, added.ids.first().filter(|_| after_first && stop_for_review).map(String::as_str)).map(|()| project.id)) {
                 Ok(id) => {

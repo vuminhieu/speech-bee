@@ -4,6 +4,7 @@ use super::{
     exports::{mark, Export, WRITTEN_SUBTITLES},
     job::Job,
     llama_server::LlamaServer,
+    look::Look,
     project::{Adds, Language, Project, Source, Step},
     remembered_answers::Remembered,
     read_lines::{ReadLines, Reader, READINGS, VOICE_TRACK},
@@ -15,7 +16,7 @@ use super::{
     transcribe_chinese::transcribe_chinese,
     tools::check_models,
     translate::translate,
-    write_video::{check_copy, check_drawing, write_video, Parts},
+    write_video::{check_copy, check_drawing, draw_sample, write_video, Parts},
 };
 use crate::{
     ffmpeg::{Ffmpeg, Video},
@@ -80,6 +81,11 @@ impl Studio {
         // Nice to have, no more.
         let _ = self.ffmpeg.picture(&video, picture);
         Ok(video)
+    }
+
+    /// Shows how subtitles will look, on a frame of the video.
+    pub fn draw_sample(&self, video: &Path, look: &Look, seconds: f64, text: &str, out: &Path) -> Result<(), String> {
+        draw_sample(&self.ffmpeg, &self.probe(video)?, look, seconds, text, out)
     }
 
     /// Fails when the finished video needs subtitles drawn into it, and this computer cannot do that.
@@ -300,7 +306,7 @@ impl Studio {
         fs::write(&new_subtitles, &text).map_err(|e| format!("Không ghi được {}: {e}", new_subtitles.display()))?;
         // ffmpeg does not open an empty one.
         let subtitles = Some(&*new_subtitles).filter(|_| !cues.is_empty());
-        let parts = Parts { video: &video, sound: adds.voice().then_some(&*dubbed), subtitles, burn: project.burn_subtitles, folder: &folder };
+        let parts = Parts { video: &video, sound: adds.voice().then_some(&*dubbed), subtitles, burn: project.burn_subtitles, look: project.look, folder: &folder };
         let written = write_video(&self.ffmpeg, &parts, &out, job, on_share);
         let _ = fs::remove_file(&new_subtitles);
         written?;

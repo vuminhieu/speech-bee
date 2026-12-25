@@ -1,6 +1,9 @@
 //! What the user changes in a project, and which steps that makes necessary again.
 
-use super::project::{Adds, Kind, Language, Line, Name, OriginalVoice, Project, Step};
+use super::{
+    look::Look,
+    project::{Adds, Kind, Language, Line, Name, OriginalVoice, Project, Step},
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]
@@ -23,6 +26,8 @@ pub struct Settings {
     pub original_voice: OriginalVoice,
     pub adds: Adds,
     pub burn_subtitles: bool,
+    #[serde(default)]
+    pub look: Look,
 }
 
 impl Project {
@@ -88,6 +93,10 @@ impl Project {
             self.undo(&[Step::Mix, Step::Write]);
         }
         self.change_result(settings.adds, settings.burn_subtitles);
+        if self.look != settings.look && self.draws_subtitles() {
+            self.undo(&[Step::Write]);
+        }
+        self.look = settings.look;
         (self.kind, self.notes, self.names) = (settings.kind, settings.notes, settings.names);
         (self.voice, self.original_voice) = (settings.voice, settings.original_voice);
         if translate_again {
@@ -123,7 +132,7 @@ mod tests {
     }
 
     fn settings(project: &Project) -> Settings {
-        Settings { kind: project.kind, notes: project.notes.clone(), names: project.names.clone(), voice: project.voice.clone(), original_voice: project.original_voice, adds: project.adds, burn_subtitles: project.burn_subtitles }
+        Settings { kind: project.kind, notes: project.notes.clone(), names: project.names.clone(), voice: project.voice.clone(), original_voice: project.original_voice, adds: project.adds, burn_subtitles: project.burn_subtitles, look: project.look }
     }
 
     #[test]
@@ -176,6 +185,15 @@ mod tests {
         assert_eq!((project.next_step(), project.lines[0].vi.as_str()), (Some(Step::Read), "một"));
         assert_eq!(project.lines[0].spoken, None);
         let mut project = finished_project();
+        // How subtitles look only matters where they are drawn.
+        let look = Look { size: 24, ..Look::default() };
+        let mut drawn = finished_project();
+        drawn.burn_subtitles = true;
+        drawn.change_settings(Settings { look, ..settings(&drawn) }, false);
+        assert_eq!((drawn.next_step(), drawn.look), (Some(Step::Write), look));
+        let mut layer = finished_project();
+        layer.change_settings(Settings { look, ..settings(&layer) }, false);
+        assert_eq!((layer.next_step(), layer.look), (None, look));
         project.change_settings(Settings { original_voice: OriginalVoice::Removed, ..settings(&project) }, false);
         assert_eq!(project.next_step(), Some(Step::Mix));
         // Nothing changed, nothing to do.

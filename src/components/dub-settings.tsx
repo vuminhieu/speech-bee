@@ -32,18 +32,20 @@ interface Props {
   language: DubbingLanguage | null;
   settings: DubbingSettings;
   voices: Voice[];
+  /** The video subtitles are tried out on. */
+  sample: { video: string; seconds: number | null } | null;
   /** Gets only what changed. */
   onChange: (part: Partial<DubbingSettings>) => void;
 }
 
 /** Everything the user decides about a dubbing besides its lines. */
-export function DubSettings({ language, settings, voices, onChange }: Props) {
+export function DubSettings({ language, settings, voices, sample, onChange }: Props) {
   const id = useId();
   const { preview, toggle } = useVoicePreview();
   const voice = voices.find((voice) => voice.id === settings.voice);
   return (
     <div className="grid gap-5 short:gap-4">
-      <DubResult value={settings} onChange={onChange} />
+      <DubResult value={settings} onChange={onChange} sample={sample ? { ...sample, look: settings.look, onLook: (look) => onChange({ look }) } : undefined} />
       <SegmentedChoice label="Loại video" options={KINDS} value={settings.kind} onChange={(kind) => onChange({ kind })} />
       <div hidden={!hasVoice(settings.adds)}>
         <Label htmlFor={`${id}-voice`} className="mb-1.5">

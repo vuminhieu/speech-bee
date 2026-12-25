@@ -1,6 +1,6 @@
 //! One video being dubbed, kept on disk so that the work can go on after the app was closed.
 
-use super::{exports::Export, fit::Placed, write_video::is_same_file};
+use super::{exports::Export, fit::Placed, look::Look, write_video::is_same_file};
 use crate::ffmpeg::Video;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -164,12 +164,13 @@ impl Line {
 
     /// Still has to be translated. Lines the user emptied and those that could not be translated do not.
     pub fn needs_translation(&self) -> bool {
-        self.vi.is_empty() && !self.skip && !self.edited
+        self.vi.is_empty() && !self.skip && !self.edited && !self.en.is_empty()
     }
 
     /// Lets it be translated again, unless the user wrote the translation or left the line out.
     pub fn forget_translation(&mut self) {
-        if !self.edited && (!self.skip || self.vi.is_empty()) {
+        // Without the original words there is nothing to translate: the user brought the translation.
+        if !self.en.is_empty() && !self.edited && (!self.skip || self.vi.is_empty()) {
             // Skipped because it could not be translated: worth another try.
             self.skip = false;
             self.vi.clear();
@@ -205,6 +206,9 @@ pub struct Project {
     /// Draws the subtitles into the picture, which then has to be encoded again. Without subtitles it means nothing.
     #[serde(default)]
     pub burn_subtitles: bool,
+    /// How they look there.
+    #[serde(default)]
+    pub look: Look,
     /// The videos that were really written, unlike `output`.
     #[serde(default)]
     pub exports: Vec<Export>,
@@ -254,6 +258,7 @@ impl Project {
             output: None,
             adds: Adds::Both,
             burn_subtitles: false,
+            look: Look::default(),
             exports: Vec::new(),
             trimmed: false,
             lines: Vec::new(),

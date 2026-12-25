@@ -153,6 +153,8 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Hình không bị cắt. Khi có giọng Việt, tệp chỉ có một luồng tiếng là bản tiếng Việt, vì Windows Media Player phát nhầm tiếng gốc khi có hai luồng.
 - Mặc định phụ đề được **in vào hình** để luôn hiện khi đăng lên mạng; hình phải nén lại và không có tệp `.srt`. Chọn **Lớp rời** để giữ nguyên hình gốc, không nén lại, kèm tệp `.srt` bật tắt được.
 - **Dừng để duyệt bản dịch** trước khi đọc hoặc ghi phụ đề: sửa câu Việt, hoặc sửa câu gốc máy nghe sai rồi dịch lại một lượt những câu đó. Câu có thể quá dài được đánh dấu. Bỏ chọn trước khi bắt đầu nếu muốn chạy một mạch.
+- **Kiểu chữ và che chữ có sẵn:** chọn cỡ, màu, viền hoặc nền, và độ cao của phụ đề in vào hình. Khoanh vùng có phụ đề gốc để làm mờ hoặc phủ đen; phụ đề Việt nằm vào đó. Hình xem trước giống hệt video ra. Vùng che có mặt suốt video.
+- **Có sẵn tệp `.srt` hoặc `.vtt`** thì khỏi phải nghe: tệp tiếng gốc thì máy chỉ dịch, tệp tiếng Việt thì máy chỉ đọc và ghi video. Tệp cùng tên nằm cạnh video được tự tìm ra, kể cả khi thêm nhiều tập một lúc.
 - Video HDR in phụ đề thì được đổi về màu thường, để màu đúng ở mọi nơi. Chọn **Lớp rời** thì giữ nguyên HDR.
 - Trong lúc bạn duyệt, máy **đọc sẵn** giọng Việt. Duyệt xong chỉ đọc lại những câu bạn vừa sửa, nên có video nhanh hơn nhiều.
 - Thấy tiến độ theo phần trăm và thời gian còn lại; ở tab khác hay thu nhỏ ứng dụng vẫn thấy.
@@ -226,7 +228,7 @@ Khi có bản mới, một khung nhỏ hiện ở góc dưới. Bấm **Cập nh
 - Chưa hủy được khi đang tạo giọng hoặc chép lời.
 - Chép lời nạp cả tệp âm thanh vào RAM, khoảng 700 MB cho mỗi giờ ở 48 kHz.
 - Dấu câu do VietNote thêm đôi khi sai, nhất là dấu phẩy.
-- Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Chữ in trong hình không được dịch, và phụ đề Việt có thể đè lên phụ đề Trung in sẵn.
+- Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Chữ in trong hình không được dịch. Phụ đề Trung in sẵn thì che được khi chọn **In vào hình**.
 - Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, hãy ghi chú nhân vật. Tên riêng có thể chép sai. Chỉ có một giọng cho cả video.
 - Phụ đề có sẵn trong tệp MP4, MOV không được giữ khi chọn **Lồng tiếng** hoặc in phụ đề vào hình, vì trình phát sẽ tự bật nó.
 
