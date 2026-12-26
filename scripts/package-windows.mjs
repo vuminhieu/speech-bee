@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { components, engine, installedEngineVersion, isPinned, root } from "./ai-components.mjs";
 import { isSignedFor, readVersions, releaseNotes, versionProblem } from "./release-checks.mjs";
 import { readSigningPassword, runTauri, signingKey, signingPasswordFile } from "./tauri.mjs";
+import { checkShippedPrograms, VISUAL_CPP } from "./windows-libraries.mjs";
 
 const tauriDir = join(root, "src-tauri");
 
@@ -37,7 +38,7 @@ for (const folder of ["app", "engine"]) {
   const target = join(tauriDir, "vc-runtime", folder);
   rmSync(target, { recursive: true, force: true });
   mkdirSync(target, { recursive: true });
-  for (const dll of ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"]) {
+  for (const dll of VISUAL_CPP) {
     copyFileSync(join(redist, dll), join(target, dll));
   }
 }
@@ -90,6 +91,18 @@ function bundle(name, config, env) {
 process.chdir(root);
 mkdirSync(releaseDir, { recursive: true });
 if (runTauri(["build", "--no-bundle", ...sharedConfig]) !== 0) fail("Build thất bại, xem lỗi ở trên.");
+
+const { problems, skipped } = checkShippedPrograms({
+  engines: join(root, "engines"),
+  program: join(tauriDir, "target", "release", "speech-bee.exe"),
+  runtime: join(tauriDir, "vc-runtime", "app"),
+});
+if (problems.length) {
+  fail(`Máy mới cài sẽ thiếu thư viện:\n${problems.map((problem) => `  ${problem}`).join("\n")}\nKèm thư viện đó vào bộ cài. Nếu nó có sẵn trong mọi Windows 10 và 11 thì thêm vào scripts/windows-libraries.mjs.`);
+}
+console.log("Đủ thư viện cho máy mới.");
+if (skipped.length) console.log(`Chưa soi ${skipped.join(", ")} vì máy này chưa tải. Tải bằng: npm run download-dubbing`);
+
 bundle(`SpeechBee-${version}-setup.exe`, "src-tauri/tauri.models.conf.json");
 
 if (unsigned) {
