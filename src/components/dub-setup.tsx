@@ -11,6 +11,7 @@ import { DubSample, type ShownVideo } from "@/components/dub-sample";
 import { DubTranslationOptions, DubVoiceOptions, OPTION_GROUPS } from "@/components/dub-settings";
 import { DubSubtitleFile } from "@/components/dub-subtitle-file";
 import { DubVideos } from "@/components/dub-videos";
+import { DubWaiting } from "@/components/dub-waiting";
 import { LookChoices } from "@/components/dub-look";
 import { OptionSection } from "@/components/option-section";
 import { SegmentedChoice } from "@/components/segmented-choice";
@@ -24,7 +25,7 @@ import { useGoHome } from "@/hooks/use-go-home";
 import type { Voices } from "@/hooks/use-voices";
 import { DUB_PICTURE_HEIGHT } from "@/lib/dub-layout";
 import { lookToKeep } from "@/lib/dub-look";
-import { hasWork, inOrder } from "@/lib/dub-queue";
+import { hasWork, inOrder, toReview } from "@/lib/dub-queue";
 import { videosIn } from "@/lib/dub-queue-api";
 import { hasSubtitles, hasVoice, workSeconds } from "@/lib/dub-result";
 import { describeSubtitleFile, describeSubtitles, describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
@@ -197,6 +198,8 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   const name = many ? `${videos.length} video` : videos.length === 1 ? baseName(videos[0]) : "";
 
   if (isHome) {
+    // Nothing else is there yet, so there is room to explain.
+    const isNew = dubbing.list.length === 0 && queue.queue.items.length === 0;
     return (
       <div className="flex min-h-0 flex-1 flex-col" hidden={hidden}>
         <header className="flex min-h-19 items-center px-7 pt-6 pb-4">
@@ -209,7 +212,8 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
               {...picker}
               label="Chọn hoặc kéo video tiếng Anh, tiếng Trung vào cửa sổ"
               hint="MP4, MOV, MKV, WebM. Chọn được nhiều tập một lúc, hoặc kéo cả thư mục."
-              className="min-h-48 flex-col justify-center text-center short:min-h-32"
+              band={isNew ? undefined : "Chọn video"}
+              className={isNew ? "min-h-48 flex-col justify-center text-center short:min-h-32" : undefined}
             />
             {videos.length > 0 && (
               <div className="bg-accent/50 mt-3 flex items-center gap-3 rounded-xl px-4 py-2.5">
@@ -231,6 +235,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
               </div>
             )}
           </section>
+          <DubWaiting videos={toReview(queue.queue, queue.progress, dubbing.list)} disabled={creating} onOpen={(id) => void dubbing.open(id)} />
           <DubQueuePanel state={queue} disabled={creating} onOpen={(id) => void dubbing.open(id)} />
           <DubRecent
             list={dubbing.list.filter((item) => !queue.queue.items.some((queued) => queued.id === item.id))}

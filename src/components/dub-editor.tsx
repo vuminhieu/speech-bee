@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { DubExport } from "@/components/dub-export";
+import { DubLineFocus } from "@/components/dub-line-focus";
 import { DubLineTools } from "@/components/dub-line-tools";
 import { DubLineRow } from "@/components/dub-line-row";
 import { DubOptions } from "@/components/dub-options";
@@ -69,6 +70,8 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
   const player = useRef<PlayerHandle>(null);
   const [playable, setPlayable] = useState(true);
   const [now, setNow] = useState(-1);
+  /** The line shown large below the picture: the one last clicked, else the one that is played. */
+  const [chosen, setChosen] = useState({ index: 0, typing: false });
   const [chosenFilter, setFilter] = useState<LineFilter>("all");
   /** The line that had the cursor last. It stays when a change takes it out of the filter, because the user may still type in it. */
   const [held, setHeld] = useState<string | null>(null);
@@ -119,10 +122,21 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
 
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    // Not while the user types somewhere in the list.
-    if (list.current?.contains(document.activeElement)) return;
-    document.getElementById(`dub-line-${now}`)?.scrollIntoView({ block: "nearest" });
+    // Not while the user types.
+    if (now >= 0 && !(document.activeElement instanceof HTMLTextAreaElement)) setChosen({ index: now, typing: false });
   }, [now]);
+  // Lines can be joined.
+  const focused = Math.min(chosen.index, lines.length - 1);
+  useEffect(() => {
+    // What the user works on in the list is in sight already.
+    if (list.current?.contains(document.activeElement)) return;
+    document.getElementById(`dub-line-${focused}`)?.scrollIntoView({ block: "nearest" });
+  }, [focused]);
+  const following = lines.findIndex((line, index) => index > focused && passes(line, filter, tooLong[index]));
+  const chooseRow = (target: EventTarget) => {
+    const row = target instanceof Element ? target.closest("li")?.id.match(/^dub-line-(\d+)$/) : null;
+    if (row) setChosen({ index: Number(row[1]), typing: false });
+  };
 
   const openSettings = () => {
     setOpened((times) => times + 1);
@@ -260,7 +274,10 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                       </Button>
                     </div>
                   )}
-                  <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
+                  <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onClick={(e) => chooseRow(e.target)} onFocus={(e) => {
+                    setHeld(e.target.closest("li")?.id ?? null);
+                    chooseRow(e.target);
+                  }}>
                     {lines.map(
                       (line, index) =>
                         (passes(line, filter, tooLong[index]) || held === `dub-line-${index}`) && (
@@ -269,7 +286,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                             key={index}
                             index={index}
                             line={line}
-                            current={index === now}
+                            current={index === focused}
                             reviewing={reviewing}
                             readAloud={readAloud}
                             tooLong={tooLong[index]}
@@ -294,6 +311,27 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                 <DubPlayer ref={player} project={project} lines={lines} onTime={showTime} onFail={fail} />
               ) : (
                 <p className="text-muted-foreground text-sm">Không phát được video này trong ứng dụng. Bạn vẫn sửa lời và xuất như thường.</p>
+              )}
+              {lines[focused] && (
+                <div onInput={() => setTyped(true)}>
+                  <DubLineFocus
+                    // The start tells lines apart when others before them were split or joined.
+                    key={`${focused} ${lines[focused].start}`}
+                    index={focused}
+                    line={lines[focused]}
+                    language={language}
+                    readAloud={readAloud}
+                    voices={voices}
+                    usualVoice={voice}
+                    preview={preview?.key === focused ? preview.phase : null}
+                    takesFocus={chosen.typing}
+                    onChange={change}
+                    onPreview={listen}
+                    onSeek={seek}
+                    onTools={setTools}
+                    onNext={following < 0 ? undefined : () => setChosen({ index: following, typing: true })}
+                  />
+                </div>
               )}
               {isThere && project.output && (
                 <div className="mt-4 flex items-center gap-3 rounded-xl border py-2 pr-2 pl-3.5">

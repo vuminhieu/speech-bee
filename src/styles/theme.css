@@ -47,6 +47,8 @@
 
   /* The frame of the window with the sidebar. White text has at least 6:1 everywhere on it. */
   --shell: radial-gradient(90% 45% at 0% 100%, #3d2fd0, transparent 70%), linear-gradient(170deg, #2f43fa, #2436d8 38%, #141d78 72%, #0a0e38);
+  /* The band that invites to choose a video. */
+  --hero: radial-gradient(60% 160% at 8% 110%, #4d38e6, transparent 60%), linear-gradient(100deg, #2f43fa, #2638dd 45%, #141d78);
   --shell-active: #ffffff;
   --shell-active-foreground: #1c2bb8;
 

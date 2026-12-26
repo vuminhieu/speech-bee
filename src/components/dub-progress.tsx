@@ -62,7 +62,7 @@ export function DubProgress({ running, picture, waitsForQueue, onCancel }: Props
             <li key={step.id} aria-current={index === now ? "step" : undefined} className={cn("flex items-center gap-3.5", index !== now && "text-muted-foreground")}>
               <span
                 className={cn(
-                  "hexagon grid h-8.5 w-7.5 shrink-0 place-items-center text-sm font-semibold transition-transform duration-200",
+                  "grid size-8.5 shrink-0 place-items-center rounded-full text-sm font-semibold transition-transform duration-200",
                   index === now
                     ? "bg-primary text-primary-foreground scale-105 shadow-(--shadow-primary)"
                     : index < now

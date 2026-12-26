@@ -163,6 +163,8 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức (mặc định là **Vừa**), hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
 - Sửa lời từng câu ngay trong ô chữ (Enter để lưu và sang câu sau, Esc để bỏ chữ vừa gõ), nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
+- Câu bạn bấm hoặc câu đang phát hiện cỡ lớn ngay dưới video: sửa lời, xem lại đoạn đó, nghe thử và đổi giọng tại chỗ. Enter ở đây cũng sang câu sau.
+- Có bản dịch chờ duyệt thì dải vàng ở đầu trang dẫn thẳng tới đó.
 - Làm phim nhiều tập: lưu tên riêng và ghi chú thành một bộ bằng nút **Bộ tên đã lưu**, rồi dùng lại cho tập sau.
 - Trong hàng đợi, đổi thứ tự, tạm dừng và chạy tiếp lúc nào cũng được. Tập bị lỗi được bỏ qua kèm lý do, có nút **Thử lại**. Mở lại ứng dụng thì hàng đứng yên tới khi bấm **Chạy tiếp**.
 - Duyệt một tập có tên riêng mới thì ứng dụng hỏi có dùng cho các tập chưa duyệt không. Tập đã dịch được dịch lại, câu bạn đã sửa giữ nguyên.

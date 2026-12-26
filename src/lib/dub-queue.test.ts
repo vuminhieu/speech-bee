@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canOpen, hasWork, inOrder, itemState, moved, nextToReview, queueShare } from "./dub-queue.ts";
+import { canOpen, hasWork, inOrder, itemState, moved, nextToReview, queueShare, toReview } from "./dub-queue.ts";
 import type { DubQueue, QueueItem } from "./dub-queue-api.ts";
+import type { DubbingSummary } from "./dubbing-api.ts";
 
 const item = (id: string, part: Partial<QueueItem> = {}): QueueItem => ({
   id, title: id, language: "chinese", nextStep: "listen", waitsForReview: false, held: false, exported: false, seconds: 60, picture: null, leftOut: null, ...part,
@@ -51,4 +52,13 @@ test("the share counts whole videos and the running one", () => {
 
 test("videos move one place", () => {
   assert.deepEqual([moved(["a", "b", "c"], "b", -1), moved(["a", "b", "c"], "b", 1), moved(["a", "b"], "a", -1)], [["b", "a", "c"], ["a", "c", "b"], ["a", "b"]]);
+});
+
+test("translations of the queue are approved first, each video once", () => {
+  const listed = (id: string, waitsForReview = true) => ({ id, waitsForReview, exported: false, problem: null }) as DubbingSummary;
+  const list = ["alone", "c", "busy", "a"].map((id) => listed(id)).concat(listed("open", false));
+  const all = queue([item("a", waiting), item("busy", waiting), item("b"), item("c", waiting), item("gone", waiting)], { current: "busy" });
+  // The last step of "busy" is still being finished.
+  assert.deepEqual(toReview(all, { id: "busy", step: "translate", share: 1 }, list).map(({ id }) => id), ["a", "c", "alone"]);
+  assert.deepEqual(toReview(queue([]), null, []), []);
 });

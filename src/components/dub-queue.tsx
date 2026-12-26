@@ -78,7 +78,7 @@ export function DubQueuePanel({ state, disabled, onOpen }: Props) {
                   </p>
                 </div>
                 {item.waitsForReview && item.leftOut === null && (
-                  <Button size="sm" disabled={!opens} onClick={() => onOpen(item.id)} aria-label={`Duyệt ${item.title}`}>
+                  <Button variant="outline" size="sm" disabled={!opens} onClick={() => onOpen(item.id)} aria-label={`Duyệt ${item.title}`}>
                     Duyệt
                   </Button>
                 )}
