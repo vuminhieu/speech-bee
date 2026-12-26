@@ -2,6 +2,11 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.8.1
+
+- Từ bản này, trước khi một bản mới thay đổi cách lưu dữ liệu, ứng dụng tự giữ lại một bản sao của danh sách đã lưu.
+- Ứng dụng ghi nhật ký khi gặp lỗi hoặc bị tắt đột ngột, để dễ tìm nguyên nhân. Nhật ký chỉ nằm trên máy bạn, không gửi đi đâu.
+
 ## 0.8.0
 
 - Đặt tên video ngay khi đưa vào. Tệp mới mang tên đó, video gốc không bao giờ bị đổi tên.
