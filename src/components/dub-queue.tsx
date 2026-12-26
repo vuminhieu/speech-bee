@@ -1,29 +1,36 @@
 import { ArrowClockwiseIcon, ArrowDownIcon, ArrowUpIcon, CheckIcon, FilmSlateIcon, FolderOpenIcon, PauseIcon, PlayIcon, SpinnerIcon, WarningIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { toast } from "sonner";
+import { DubQueueFilm } from "@/components/dub-queue-film";
 import { StudioProgress } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import type { DubbingQueueState } from "@/hooks/use-dubbing-queue";
-import { canOpen, hasWork, itemState, type QueueTone } from "@/lib/dub-queue";
-import { fileUrl, showDubbedVideo } from "@/lib/dubbing-api";
+import { canOpen, grouped, hasWork, itemState, type QueueTone } from "@/lib/dub-queue";
+import { type DubbingSummary, fileUrl, showDubbedVideo } from "@/lib/dubbing-api";
+import type { Film } from "@/lib/film-api";
+import { episodesOfFilm } from "@/lib/films";
 import { clock, errorMessage } from "@/lib/format";
 
 const TONES: Record<QueueTone, string> = { running: "text-ring", ready: "text-warning", done: "text-success", failed: "text-destructive", idle: "text-muted-foreground" };
 
 interface Props {
   state: DubbingQueueState;
+  films: Film[];
+  list: DubbingSummary[];
   disabled: boolean;
   onOpen: (id: string) => void;
+  onFilm: (id: string) => void;
 }
 
 /** The videos that are made one after the other. */
-export function DubQueuePanel({ state, disabled, onOpen }: Props) {
+export function DubQueuePanel({ state, films, list, disabled, onOpen, onFilm }: Props) {
   const { queue, progress } = state;
   const { items, active, stopped, current } = queue;
   if (items.length === 0) return null;
   const done = items.filter((item) => item.exported).length;
   const waiting = items.filter((item) => item.waitsForReview && item.leftOut === null).length;
   const left = hasWork(queue);
+  const groups = grouped(items);
   return (
     <section aria-label="Hàng đợi" className="mb-8">
       <div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -54,7 +61,24 @@ export function DubQueuePanel({ state, disabled, onOpen }: Props) {
         </p>
       )}
       <ol className="grid gap-1.5">
-        {items.map((item, index) => {
+        {groups.map(({ film, items }, index) => {
+          const [item] = items;
+          if (film !== null) {
+            return (
+              <DubQueueFilm
+                key={film}
+                name={films.find(({ id }) => id === film)?.name ?? item.film?.name ?? ""}
+                rows={episodesOfFilm(film, list, queue, progress)}
+                queued={items.length}
+                disabled={disabled}
+                isFirst={index === 0}
+                isLast={index === groups.length - 1}
+                onOpen={() => onFilm(film)}
+                onMove={(by) => state.move(index, by)}
+                onRemove={() => state.remove(...items.map(({ id }) => id))}
+              />
+            );
+          }
           const { text, tone } = itemState(item, queue, progress);
           const running = tone === "running";
           const opens = canOpen(item, queue, progress) && !disabled;
@@ -98,13 +122,13 @@ export function DubQueuePanel({ state, disabled, onOpen }: Props) {
                   </Button>
                 )}
                 <div className="flex shrink-0">
-                  <Button variant="ghost" size="icon-sm" aria-label={`Đưa ${item.title} lên trước`} title="Lên trước" disabled={index === 0} onClick={() => state.move(item.id, -1)}>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Đưa ${item.title} lên trước`} title="Lên trước" disabled={index === 0} onClick={() => state.move(index, -1)}>
                     <ArrowUpIcon />
                   </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Đưa ${item.title} ra sau`} title="Ra sau" disabled={index === items.length - 1} onClick={() => state.move(item.id, 1)}>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Đưa ${item.title} ra sau`} title="Ra sau" disabled={index === groups.length - 1} onClick={() => state.move(index, 1)}>
                     <ArrowDownIcon />
                   </Button>
-                  <Button variant="ghost" size="icon-sm" aria-label={`Bỏ ${item.title} khỏi hàng đợi`} title="Bỏ khỏi hàng đợi. Phần đã làm vẫn còn trong “Làm gần đây”." onClick={() => state.remove(item.id)}>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Bỏ ${item.title} khỏi hàng đợi`} title="Bỏ khỏi hàng đợi. Phần đã làm vẫn còn trong “Đã làm”." onClick={() => state.remove(item.id)}>
                     <XIcon />
                   </Button>
                 </div>

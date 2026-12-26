@@ -55,6 +55,10 @@ src/                    Giao diện React
 ├── lib/storage-items.ts  Lọc, sắp, chọn trên màn Dung lượng; có test
 ├── lib/settings.ts     Lựa chọn lúc mở app, chuyển lựa chọn của bản cũ; có test
 ├── lib/word-list.ts    Tìm trong bảng cách đọc; có test
+├── lib/video-names.ts  Tên tệp và tên tập; cùng quy tắc với `video_names.rs`, chung ca kiểm `video-names.json`
+├── lib/episode-numbers.ts  Đọc số tập và tên phim từ tên tệp; có test
+├── lib/new-film.ts     Đặt tên và số tập khi thêm video; có test
+├── lib/films.ts        Các tập của một phim, trạng thái và việc làm được; có test
 ├── lib/dub-lines.ts    Câu cần xem, tìm và thay; có test
 └── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, dữ liệu đã lưu ở saved-api.ts, cài đặt ở settings-api.ts
 src-tauri/src/          Phần Rust
@@ -66,7 +70,7 @@ src-tauri/src/          Phần Rust
 ├── stt.rs              Nhận dạng bằng sherpa-onnx
 ├── vietnote_text/      Dấu câu, viết hoa, chữ số cho VietNote
 ├── pronunciation/      Bảng cách đọc: từ có sẵn, ghép với từ của người dùng, đổi chữ
-├── saved/              Bản đọc, bản chép lời, cách đọc, bộ tên, bản giữ thêm của giọng tự tạo, lựa chọn về giọng và cài đặt trong SQLite; xóa, hoàn tác, sửa kho hỏng
+├── saved/              Bản đọc, bản chép lời, cách đọc, bộ tên, phim, bản giữ thêm của giọng tự tạo, lựa chọn về giọng và cài đặt trong SQLite; xóa, hoàn tác, sửa kho hỏng
 ├── storage.rs          Mỗi thứ chiếm bao nhiêu, cho màn Dung lượng
 ├── updates.rs          Các lệnh của phần Cập nhật
 ├── ai_components/      So, tải, thay engine và mô hình; trả lại bản cũ khi lỗi
@@ -76,6 +80,8 @@ src-tauri/src/          Phần Rust
 │   ├── commands.rs     Các lệnh của màn Lồng tiếng
 │   ├── library.rs      Danh sách bản lồng tiếng; mỗi lúc chỉ một việc chạy
 │   ├── project.rs, edit.rs   Hồ sơ trên đĩa; sửa gì thì phải làm lại bước nào
+│   ├── film.rs, film_commands.rs   Phim nhiều tập: tên, số tập, nơi lưu, dựng lại khi mất kho
+│   ├── video_names.rs, remake.rs   Tên và chỗ của tệp ghi ra, lần đầu và những lần sau
 │   ├── exports.rs      Video nào do app ghi và được phép vào Thùng rác
 │   ├── studio.rs       Chạy lần lượt các bước, làm tiếp từ chỗ dừng
 │   ├── transcribe.rs, sentences.rs   Chép lời tiếng Anh, gom thành câu
@@ -138,6 +144,10 @@ src-tauri/src/          Phần Rust
     - Việc người dùng bấm chờ hết bước hàng đang làm (`Library::begin`). Nút hủy thường không đụng tới hàng.
     - Lỗi của một tập thì bỏ qua tập đó. Thiếu mô hình, hết chỗ, hoặc hai tập liền nhau lỗi y hệt thì dừng cả hàng.
     - Giao diện nghe hai sự kiện `dubbing-queue` (cả hàng) và `dubbing-queue-progress`.
+  - **Phim** (`film.rs`, bảng `films`): tên phim nằm trong SQLite, mỗi `project.json` giữ bản sao ở `film`. Đổi tên thì sửa SQLite trước, rồi tới bản sao. Tập đang chạy không sửa được, nên `run::work` lấy lại bản sao lúc bắt đầu, ngay trước bước ghi và lúc xong; `match_films` làm nốt khi mở app, và dựng lại phim nếu kho mất.
+    - Mọi thay đổi về tên đi qua `Project::call_anew`. Hàm này quên nơi ghi chọn theo tên cũ, và không được chỉ về video đã có: bước ghi sẽ đè lên nó.
+    - `renamed` nghĩa là tệp mới nhất còn mang tên cũ, nên tệp mới sau sẽ lấy tên mới. Tên người dùng chọn trong hộp thoại lưu thì giữ.
+    - Phim không còn tập nào vẫn được giữ, vì tùy chọn của nó dùng cho tập sau.
   - `StayAwake` giữ máy không tự ngủ khi `run::work` hoặc đọc sẵn của hàng đang chạy. Nó thuộc về luồng tạo ra nó.
   - **Đọc sẵn** (`Studio::read_ahead`) chạy bước đọc trên một bản sao khi bản dịch chờ duyệt. Nó chỉ để lại tệp đặt tên theo nội dung: giọng trong `readings/`, câu viết gọn trong `answers/`, và `background.wav`. Không được ghi `project.json` hay `voice.wav`. Mọi việc khác dừng được nó; việc nào xóa tệp của video thì dùng `change_files`.
   - Đổi mô hình dịch hoặc thông số của nó thì tăng `ANSWER_VERSION` trong `remembered_answers.rs`, nếu không câu viết gọn cũ vẫn được dùng.

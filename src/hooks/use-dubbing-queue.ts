@@ -4,6 +4,8 @@ import {
   addToDubbingQueue,
   dubbingQueue,
   type DubQueue,
+  type ForFilm,
+  type NewVideo,
   onDubbingQueue,
   onQueueProgress,
   orderDubbingQueue,
@@ -13,7 +15,7 @@ import {
   retryInDubbingQueue,
   startDubbingQueue,
 } from "@/lib/dub-queue-api";
-import { moved } from "@/lib/dub-queue";
+import { movedGroup } from "@/lib/dub-queue";
 import type { DubbingLanguage, DubbingSettings, SubtitleSource } from "@/lib/dubbing-api";
 import { errorMessage, fileName } from "@/lib/format";
 
@@ -52,26 +54,27 @@ export function useDubbingQueue(onDone: () => void) {
     queue,
     progress,
     adding,
-    /** Resolves to whether at least one was added. */
-    add: async (videos: string[], language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, afterFirst: boolean, subtitles: SubtitleSource | null) => {
+    /** Resolves to the ids of those that were added. */
+    add: async (videos: NewVideo[], film: ForFilm | null, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, afterFirst: boolean, subtitles: SubtitleSource | null) => {
       setAdding(true);
       try {
-        const { ids, refused, lacksSpace } = await addToDubbingQueue(videos, language, settings, stopForReview, afterFirst, subtitles);
+        const { ids, refused, lacksSpace } = await addToDubbingQueue(videos, film, language, settings, stopForReview, afterFirst, subtitles);
         if (ids.length > 0) toast.success(ids.length === 1 ? "Đã thêm 1 video vào hàng đợi" : `Đã thêm ${ids.length} video vào hàng đợi`);
         for (const { video, reason } of refused) toast.error(`${fileName(video)}: ${reason}`, { duration: 15_000 });
         if (lacksSpace) toast.warning(`Có thể không đủ chỗ cho cả hàng đợi. ${lacksSpace}`, { duration: 20_000 });
-        return ids.length > 0;
+        return ids;
       } catch (e) {
         toast.error(errorMessage(e));
-        return false;
+        return [];
       } finally {
         setAdding(false);
       }
     },
     start: () => tell(startDubbingQueue()),
     pause: () => tell(pauseDubbingQueue()),
-    move: (id: string, by: -1 | 1) => tell(orderDubbingQueue(moved(queue.items.map((item) => item.id), id, by))),
-    remove: (id: string) => tell(removeFromDubbingQueue(id)),
+    /** `index` counts a film as one. */
+    move: (index: number, by: -1 | 1) => tell(orderDubbingQueue(movedGroup(queue.items, index, by))),
+    remove: (...ids: string[]) => tell(Promise.all(ids.map(removeFromDubbingQueue))),
     /** Those that have their video. They stay among the recent ones. */
     clearDone: () => tell(Promise.all(queue.items.filter((item) => item.exported).map((item) => removeFromDubbingQueue(item.id)))),
     retry: (id: string) => tell(retryInDubbingQueue(id)),

@@ -1,11 +1,12 @@
 /** Typed wrappers around the Rust commands in `src-tauri/src/dubbing/queue_commands.rs`. */
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { DubbingLanguage, DubbingSettings, DubbingStep, SubtitleSource } from "@/lib/dubbing-api";
+import type { DubbingLanguage, DubbingSettings, DubbingStep, EpisodeOf, SubtitleSource } from "@/lib/dubbing-api";
 
 export interface QueueItem {
   id: string;
   title: string;
+  film: EpisodeOf | null;
   language: DubbingLanguage;
   nextStep: DubbingStep | null;
   waitsForReview: boolean;
@@ -38,6 +39,17 @@ export interface QueueProgress {
   share: number;
 }
 
+export interface NewVideo {
+  path: string;
+  /** Null for the one of the file. Means nothing for an episode. */
+  name: string | null;
+  /** See `episodeFrom`. Needed in a film. */
+  episode: string | null;
+}
+
+/** The name of a new film, or the id of one that is there. */
+export type ForFilm = { new: string } | { known: string };
+
 export interface AddedToQueue {
   ids: string[];
   refused: { video: string; reason: string }[];
@@ -46,8 +58,8 @@ export interface AddedToQueue {
 
 export const dubbingQueue = () => invoke<DubQueue>("dubbing_queue");
 /** Each video is looked at first, so this takes a second or two for each. */
-export const addToDubbingQueue = (videos: string[], language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, afterFirst: boolean, subtitles: SubtitleSource | null) =>
-  invoke<AddedToQueue>("add_to_dubbing_queue", { videos, language, settings, stopForReview, afterFirst, subtitles });
+export const addToDubbingQueue = (videos: NewVideo[], film: ForFilm | null, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, afterFirst: boolean, subtitles: SubtitleSource | null) =>
+  invoke<AddedToQueue>("add_to_dubbing_queue", { videos, film, language, settings, stopForReview, afterFirst, subtitles });
 export const startDubbingQueue = () => invoke<void>("start_dubbing_queue");
 export const pauseDubbingQueue = () => invoke<void>("pause_dubbing_queue");
 export const orderDubbingQueue = (ids: string[]) => invoke<void>("order_dubbing_queue", { ids });
@@ -56,7 +68,12 @@ export const removeFromDubbingQueue = (id: string) => invoke<void>("remove_from_
 export const retryInDubbingQueue = (id: string) => invoke<void>("retry_in_dubbing_queue", { id });
 /** The videos among these files and right inside these folders. `skipped`: others that cannot be used, and folders with videos inside a folder. */
 export const videosIn = (paths: string[]) => invoke<{ videos: string[]; skipped: string[] }>("videos_in", { paths });
-export const countWithoutNames = (id: string) => invoke<number>("count_without_names", { id });
+/** Who could use the names of a dubbing: `videos` that are not approved, and episodes its film gets `later`. */
+export interface WithoutNames {
+  videos: number;
+  later: boolean;
+}
+export const countWithoutNames = (id: string) => invoke<WithoutNames>("count_without_names", { id });
 /** One that is being worked on gets them when its step is over. */
 export const shareNames = (id: string) => invoke<void>("share_names", { id });
 

@@ -120,7 +120,7 @@ Bấm nút phát ở mỗi giọng để nghe thử, bấm ngôi sao để đưa
 
 Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), khoảng 14 GB.
 
-**Bước 1. Đưa video vào và chọn tiếng gốc.** Kéo video vào cửa sổ, chọn **Tiếng Anh** hoặc **Tiếng Trung**, xem lại các mục bên phải nếu cần, rồi bấm **Bắt đầu lồng tiếng**. Mỗi mục đóng lại vẫn ghi bạn đang chọn gì, và phụ đề in vào hình hiện ngay trên khung hình bên trái.
+**Bước 1. Đưa video vào và chọn tiếng gốc.** Kéo video vào cửa sổ, chọn **Tiếng Anh** hoặc **Tiếng Trung**, đổi tên ở đầu trang nếu muốn, xem lại các mục bên phải nếu cần, rồi bấm **Bắt đầu lồng tiếng**. Mỗi mục đóng lại vẫn ghi bạn đang chọn gì, và phụ đề in vào hình hiện ngay trên khung hình bên trái.
 
 ![Kéo video vào, chọn tiếng gốc rồi bắt đầu](docs/images/long-tieng-bat-dau.gif)
 
@@ -136,12 +136,14 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 
 ![Chọn Tiếng Trung làm tiếng gốc của video](docs/images/long-tieng-tieng-trung.png)
 
-**Phim bộ** thì chọn nhiều tập một lúc, hoặc kéo cả thư mục vào. Tệp loại khác như `.avi` và thư mục con bị bỏ qua, ứng dụng sẽ báo tên. Các tập vào **Hàng đợi** và được làm lần lượt:
+**Phim bộ** thì chọn nhiều tập một lúc, bấm **Chọn thư mục**, hoặc kéo cả thư mục vào. Tệp loại khác như `.avi` và thư mục con bị bỏ qua, ứng dụng sẽ báo tên. Các tập vào **Hàng đợi** và được làm lần lượt:
 
-1. Chọn tiếng gốc, giọng và **Bộ tên đã lưu** dùng chung, rồi bấm **Thêm … video vào hàng đợi**.
+1. Ghi **Tên phim** và xem lại số tập. Ứng dụng đọc số từ tên tệp; ô vàng là tập chưa rõ hoặc trùng số, cần bạn điền. Cột **Tệp mới** cho thấy trước tên sẽ ghi ra. Chọn tiếng gốc, giọng, tên riêng dùng chung, rồi bấm **Thêm … tập vào hàng đợi**.
 2. Máy chép lời và dịch hết các tập, để chạy qua đêm được. Máy tính không tự ngủ khi đang làm.
-3. Tập nào ghi **Chờ duyệt bản dịch** thì bấm **Duyệt** để xem và sửa, kể cả khi tập khác đang chạy.
-4. Duyệt xong, hàng đợi tự đọc và ghi video của tập đó trước, rồi làm tiếp các tập còn lại.
+3. Ở trang của phim, bấm **Duyệt từ tập …** để xem và sửa, kể cả khi tập khác đang chạy. Duyệt xong một tập thì tập chờ duyệt kế tiếp tự mở.
+4. Duyệt xong, hàng đợi tự đọc và ghi video của tập đó trước, rồi làm tiếp các tập còn lại. Video mới nằm trong thư mục con mang tên phim, cạnh các tập gốc.
+
+Có tập mới thì mở phim, bấm **Thêm tập**, hoặc thả lại thư mục: các tập đã có tự được bỏ ra, còn tùy chọn thì lấy theo phim.
 
 <details>
 <summary><b>Mọi tùy chọn khi lồng tiếng</b></summary>
@@ -159,15 +161,19 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Video HDR in phụ đề thì được đổi về màu thường, để màu đúng ở mọi nơi. Chọn **Lớp rời** thì giữ nguyên HDR.
 - Trong lúc bạn duyệt, máy **đọc sẵn** giọng Việt. Duyệt xong chỉ đọc lại những câu bạn vừa sửa, nên có video nhanh hơn nhiều.
 - Thấy tiến độ theo phần trăm và thời gian còn lại; ở tab khác hay thu nhỏ ứng dụng vẫn thấy.
-- Xong là có tệp ngay cạnh video gốc, tên `… (tiếng Việt).mp4`, `… (vietsub).mp4` hoặc `… (lồng tiếng).mp4`, không ghi đè tệp có sẵn. Bấm để mở thư mục, xem video, hoặc lưu thêm bản ở nơi khác.
+- Xong là có tệp ngay cạnh video gốc, tập phim thì trong thư mục con của phim, tên `… (tiếng Việt).mp4`, `… (vietsub).mp4` hoặc `… (lồng tiếng).mp4`, không ghi đè tệp có sẵn. Bấm để mở thư mục, xem video, hoặc lưu thêm bản ở nơi khác.
 - Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức (mặc định là **Vừa**), hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
 - Sửa lời từng câu ngay trong ô chữ (Enter để lưu và sang câu sau, Esc để bỏ chữ vừa gõ), nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
 - Câu bạn bấm hoặc câu đang phát hiện cỡ lớn ngay dưới video: sửa lời, xem lại đoạn đó, nghe thử và đổi giọng tại chỗ. Enter ở đây cũng sang câu sau.
 - Có bản dịch chờ duyệt thì dải vàng ở đầu trang dẫn thẳng tới đó.
-- Làm phim nhiều tập: lưu tên riêng và ghi chú thành một bộ bằng nút **Bộ tên đã lưu**, rồi dùng lại cho tập sau.
+- **Trang của phim** có mọi tập theo số, và các lựa chọn dùng chung cho tập thêm sau: kiểu phụ đề, giọng, tên riêng, nơi lưu. Nút **⋯** ở mỗi tập để làm trước, đổi số tập, dọn tệp nặng hoặc xóa.
+- Một tệp có hai tập thì ghi số là `7-8`, tập phụ thì `7.5`. Phim chia nhiều phần thì mỗi phần là một phim riêng.
+- **Bỏ nhóm phim** đưa các tập về thành video riêng. **Xóa phim** xóa mọi tập; video gốc luôn còn.
+- Những video không cùng một phim thì chọn **Các video riêng** và đặt tên từng cái.
+- **Bộ tên đã lưu** giữ tên riêng và ghi chú để dùng cho video khác, ngoài phim đang làm.
 - Trong hàng đợi, đổi thứ tự, tạm dừng và chạy tiếp lúc nào cũng được. Tập bị lỗi được bỏ qua kèm lý do, có nút **Thử lại**. Mở lại ứng dụng thì hàng đứng yên tới khi bấm **Chạy tiếp**.
-- Duyệt một tập có tên riêng mới thì ứng dụng hỏi có dùng cho các tập chưa duyệt không. Tập đã dịch được dịch lại, câu bạn đã sửa giữ nguyên.
+- Duyệt một tập có tên riêng mới thì ứng dụng hỏi có dùng cho các tập chưa duyệt và tập thêm sau của phim đó không. Tập đã dịch được dịch lại, câu bạn đã sửa giữ nguyên.
 - Bật **Chờ duyệt tập đầu rồi mới dịch các tập sau** khi phim chưa có bộ tên.
 - Video mới bắt đầu với các tùy chọn của lần trước. Tiếng gốc và ô **Dừng để duyệt bản dịch** thì không, để không làm nhầm cả video.
 - Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì mở **Tùy chọn**, mục **Nguồn lời**, chọn **Nghe lại**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
@@ -182,9 +188,9 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Sửa lời, đổi giọng hay tùy chọn sau khi đã có video thì hiện nút **Tạo lại video**: AI chỉ đọc lại câu đã sửa, rồi ghi video mới. Mỗi lần được chọn **Lưu thành tệp mới** (bản cũ giữ nguyên) hoặc **Ghi đè bản cũ**.
 - Dừng hoặc tắt ứng dụng lúc nào cũng được, lần sau làm tiếp.
 - **Dọn tệp nặng** của bản đã xuất, lấy lại khoảng 75 đến 80% dung lượng mà vẫn sửa và xuất lại được.
-- Tìm video đã làm theo tên, hoặc lọc theo **Chờ duyệt**, **Đang dở**, **Đã xong**.
+- Tìm phim và video đã làm theo tên, hoặc lọc theo **Phim**, **Video lẻ**, **Chờ duyệt**, **Đang dở**, **Đã xong**.
 - Mũi tên quay lại ở màn chuẩn bị đưa về trang đầu mà vẫn giữ video và lựa chọn. Bấm **Tiếp tục** để làm tiếp.
-- Đổi tên bản lồng tiếng, tên tệp video giữ nguyên.
+- Đổi tên video hoặc phim bằng bút chì: tệp ghi từ lúc đó dùng tên mới, tệp đã có giữ nguyên tên. Ký tự Windows không cho phép như `:` và `?` được bỏ khỏi tên tệp.
 - Xóa bản lồng tiếng, có ô chọn chuyển cả video đã xuất vào Thùng rác. Video gốc không bao giờ bị xóa.
 
 </details>
@@ -354,7 +360,7 @@ Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `mo
 | Giọng đã tạo | `engines/vieneu/voices/`, thêm một bản trong `speech-bee.db` |
 | Bản đọc | `%LOCALAPPDATA%\vn.speechbee.desktop\`: chữ trong `speech-bee.db`, âm thanh trong `readings\` |
 | Bản chép lời | `speech-bee.db` ở cùng thư mục |
-| Cài đặt, bảng cách đọc, bộ tên, giọng yêu thích, giọng ẩn, tên mới của giọng có sẵn | `speech-bee.db` ở cùng thư mục |
+| Phim và tùy chọn chung của phim, cài đặt, bảng cách đọc, bộ tên, giọng yêu thích, giọng ẩn, tên mới của giọng có sẵn | `speech-bee.db` ở cùng thư mục |
 | Bản lồng tiếng | `%LOCALAPPDATA%\vn.speechbee.desktop\dubbing\`, khoảng 4 GB cho phim 100 phút. Xóa hoặc dọn trong màn **VietSub và Thuyết Minh** hay **Dung lượng** |
 | Bản nháp đang nhập | Bộ nhớ cục bộ của ứng dụng |
 | Âm thanh nghe thử | Thư mục cache, bị xóa ở lần mở sau |

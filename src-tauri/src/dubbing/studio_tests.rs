@@ -105,6 +105,25 @@ fn a_video_without_a_chosen_place_is_put_next_to_the_original() {
     assert_eq!((project.output.as_ref(), project.next_step()), (Some(&out), None));
     assert!(studio.probe(&out).is_ok() && out.with_extension("srt").is_file());
     assert_eq!(fs::read_to_string(&there).unwrap(), "of the user");
+
+    // One with a name of its own. The original stays what it is.
+    let before = (fs::read(&video).unwrap(), fs::metadata(&video).unwrap().modified().unwrap());
+    let mut project = ready();
+    let name = project.name_from("Hố đen: là gì?").unwrap();
+    project.rename(name);
+    work(&mut project, Step::Write).unwrap();
+    let out = setup.folder.join("Hố đen là gì (tiếng Việt).mp4");
+    assert!(project.output.as_ref() == Some(&out) && studio.probe(&out).is_ok() && out.with_extension("srt").is_file());
+
+    // An episode goes into the folder of its film, which is made for it.
+    let mut project = ready();
+    let folder = setup.folder.join("Đường Về (tiếng Việt)");
+    project.film = Some(crate::dubbing::film::InFilm { id: "a".into(), name: "Đường Về".into(), episode: "7".parse().unwrap(), digits: 2, folder: folder.clone() });
+    assert!(studio.check_space(&project, Step::Write).is_ok() && !folder.exists());
+    work(&mut project, Step::Write).unwrap();
+    let out = folder.join("Đường Về - Tập 07 (tiếng Việt).mp4");
+    assert!(project.output.as_ref() == Some(&out) && studio.probe(&out).is_ok() && out.with_extension("srt").is_file());
+    assert!((fs::read(&video).unwrap(), fs::metadata(&video).unwrap().modified().unwrap()) == before);
 }
 
 #[test]

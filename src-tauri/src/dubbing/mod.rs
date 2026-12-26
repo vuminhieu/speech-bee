@@ -1,8 +1,10 @@
 //! Makes a Vietnamese version of an English or Chinese video.
 
 pub mod commands;
-mod edit;
+pub mod edit;
 pub mod exports;
+pub mod film;
+pub mod film_commands;
 mod fit;
 mod han;
 pub mod job;
@@ -35,4 +37,5 @@ pub mod transcribe;
 mod transcribe_chinese;
 pub mod translate;
 mod translate_prompt;
+mod video_names;
 mod write_video;

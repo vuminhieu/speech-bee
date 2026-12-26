@@ -40,7 +40,11 @@ function useFilePick({ active, disabled = false, onPick, onPickMany, extensions 
     const path = await open({ filters });
     if (path) pick(path);
   };
-  return { rejected, hovering, browse };
+  const browseFolders = async () => {
+    const paths = await open({ directory: true, multiple: true });
+    if (paths) onPickMany?.(paths);
+  };
+  return { rejected, hovering, browse, browseFolders };
 }
 
 /** The same in one small button, for a file that takes the place of another. */
@@ -59,12 +63,14 @@ interface Props extends PickProps {
   icon?: Icon;
   /** A low blue band, where the user already knows what it is for. What its button says. */
   band?: string;
+  /** Also offers to choose whole folders. Needs `onPickMany`. */
+  folders?: boolean;
   className?: string;
 }
 
-export function AudioFilePicker({ label, hint, icon: FileIcon = FileAudioIcon, band, className, ...pick }: Props) {
-  const { rejected, hovering, browse } = useFilePick(pick);
-  return (
+export function AudioFilePicker({ label, hint, icon: FileIcon = FileAudioIcon, band, folders = false, className, ...pick }: Props) {
+  const { rejected, hovering, browse, browseFolders } = useFilePick(pick);
+  const picker = (
     <button
       type="button"
       disabled={pick.disabled}
@@ -73,6 +79,7 @@ export function AudioFilePicker({ label, hint, icon: FileIcon = FileAudioIcon, b
         "group bg-background/60 border-border hover:border-ring/70 hover:bg-accent/35 focus-visible:ring-ring/50 flex w-full cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed px-5 py-5 text-left transition-[background-color,border-color,transform,box-shadow] duration-200 outline-none focus-visible:ring-3 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50",
         // The ring lies outside the band, where white would not be seen.
         band && "on-shell focus-visible:ring-primary/50 border-solid border-transparent bg-(image:--hero) bg-origin-border",
+        band && folders && "pr-44",
         hovering && "border-ring bg-accent/80 scale-[1.01] shadow-(--shadow-elevated)",
         className,
       )}
@@ -97,5 +104,23 @@ export function AudioFilePicker({ label, hint, icon: FileIcon = FileAudioIcon, b
       </span>
       {band && <span className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-medium text-[#1c2bb8]">{band}</span>}
     </button>
+  );
+  if (!folders) return picker;
+  // A button cannot be inside another one, so it lies over the band.
+  return (
+    <div className="relative">
+      {picker}
+      <button
+        type="button"
+        disabled={pick.disabled}
+        onClick={() => void browseFolders()}
+        className={cn(
+          "focus-visible:ring-ring/50 cursor-pointer rounded-full px-4 py-2 text-sm font-medium outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50",
+          band ? "absolute top-1/2 right-5 -translate-y-1/2 bg-white text-[#1c2bb8] hover:bg-white/90" : "bg-secondary text-secondary-foreground hover:bg-accent mx-auto mt-3 block",
+        )}
+      >
+        Chọn thư mục
+      </button>
+    </div>
   );
 }

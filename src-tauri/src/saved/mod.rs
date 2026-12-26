@@ -4,6 +4,7 @@
 
 pub mod commands;
 pub mod dubbing_queue;
+pub mod films;
 pub mod name_sets;
 mod own_voices;
 pub mod readings;
@@ -92,6 +93,17 @@ const STEPS: &[&str] = &[
 ",
     "
     CREATE TABLE dubbing_queue (id TEXT PRIMARY KEY, place INTEGER NOT NULL, problem TEXT, after TEXT);
+",
+    "
+    CREATE TABLE films (
+        id TEXT PRIMARY KEY,
+        created_at INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        language TEXT NOT NULL,
+        settings TEXT NOT NULL,
+        digits INTEGER NOT NULL,
+        folder TEXT NOT NULL
+    );
 ",
 ];
 

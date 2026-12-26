@@ -1,0 +1,68 @@
+{
+  "safe": [
+    { "typed": "Đường Về", "safe": "Đường Về" },
+    { "typed": "  Đường \t Về  ", "safe": "Đường Về" },
+    { "typed": "Phim: \"Hay\" / 1?", "safe": "Phim Hay 1" },
+    { "typed": "a<b>c|d*e\\f", "safe": "a b c d e f" },
+    { "typed": "a\u0000b\u0085c\u00a0d", "safe": "a b c d" },
+    { "typed": "Mr. Robot...", "safe": "Mr. Robot" },
+    { "typed": "Hết. . ?", "safe": "Hết" },
+    { "typed": ".hack", "safe": ".hack" },
+    { "typed": "\u0110u\u031bo\u031b\u0300ng Ve\u0302\u0300", "safe": "\u0110\u01b0\u1eddng V\u1ec1" },
+    { "typed": "长安三万里", "safe": "长安三万里" },
+    { "typed": "CON", "safe": "CON_" },
+    { "typed": "con.phần 1", "safe": "con_.phần 1" },
+    { "typed": "LPT9 .x", "safe": "LPT9_ .x" },
+    { "typed": "COM\u00b9", "safe": "COM\u00b9_" },
+    { "typed": "Console", "safe": "Console" },
+    { "typed": "COM10", "safe": "COM10" },
+    { "typed": "???", "safe": null },
+    { "typed": " . . ", "safe": null },
+    { "typed": "", "safe": null }
+  ],
+  "episodes": [
+    { "typed": "7", "episode": "7" },
+    { "typed": " 007 ", "episode": "7" },
+    { "typed": "0", "episode": "0" },
+    { "typed": "00", "episode": "0" },
+    { "typed": "1024", "episode": "1024" },
+    { "typed": "07-08", "episode": "7-8" },
+    { "typed": "7.5", "episode": "7.5" },
+    { "typed": "07.0", "episode": "7" },
+    { "typed": "8-7", "episode": null },
+    { "typed": "7-7", "episode": null },
+    { "typed": "7-", "episode": null },
+    { "typed": "-7", "episode": null },
+    { "typed": "7-8-9", "episode": null },
+    { "typed": "7.5-8", "episode": null },
+    { "typed": "12345", "episode": null },
+    { "typed": "7a", "episode": null },
+    { "typed": "\u0667", "episode": null },
+    { "typed": "", "episode": null }
+  ],
+  "clashes": [
+    { "a": "7", "b": "7", "clash": true },
+    { "a": "7", "b": "8", "clash": false },
+    { "a": "7-8", "b": "8", "clash": true },
+    { "a": "7-9", "b": "8", "clash": true },
+    { "a": "7-8", "b": "8-9", "clash": true },
+    { "a": "7-8", "b": "9-10", "clash": false },
+    { "a": "7", "b": "7.5", "clash": false },
+    { "a": "7-8", "b": "7.5", "clash": false },
+    { "a": "7.5", "b": "7.5", "clash": true }
+  ],
+  "digits": [
+    { "episodes": [], "digits": 2 },
+    { "episodes": ["1", "9"], "digits": 2 },
+    { "episodes": ["1", "100"], "digits": 3 },
+    { "episodes": ["98", "99-100"], "digits": 3 },
+    { "episodes": ["7.555"], "digits": 2 }
+  ],
+  "titles": [
+    { "film": "Đường Về", "episode": "7", "digits": 2, "title": "Đường Về - Tập 07" },
+    { "film": "Đường Về", "episode": "7", "digits": 3, "title": "Đường Về - Tập 007" },
+    { "film": "Đường Về", "episode": "120", "digits": 2, "title": "Đường Về - Tập 120" },
+    { "film": "Đường Về", "episode": "7-8", "digits": 2, "title": "Đường Về - Tập 07-08" },
+    { "film": "Đường Về", "episode": "7.5", "digits": 2, "title": "Đường Về - Tập 07.5" }
+  ]
+}

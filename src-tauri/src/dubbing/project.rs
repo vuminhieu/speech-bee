@@ -1,6 +1,6 @@
 //! One video being dubbed, kept on disk so that the work can go on after the app was closed.
 
-use super::{exports::Export, fit::Placed, look::Look, write_video::is_same_file};
+use super::{exports::Export, film::InFilm, fit::Placed, look::Look, write_video::is_same_file};
 use crate::ffmpeg::Video;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -189,9 +189,15 @@ pub struct Project {
     version: u32,
     pub id: String,
     pub video: PathBuf,
-    /// Given by the user, and only shown in the app.
+    /// Given by the user. Videos that are written from then on have it too.
     #[serde(default)]
     pub name: Option<String>,
+    /// The last video still has the name from before, and the next new one gets the present one.
+    #[serde(default)]
+    pub renamed: bool,
+    /// It is an episode, and called like one. Then there is no `name`.
+    #[serde(default)]
+    pub film: Option<InFilm>,
     #[serde(default)]
     pub language: Language,
     pub kind: Kind,
@@ -255,6 +261,8 @@ impl Project {
             id: uuid::Uuid::new_v4().simple().to_string(),
             video,
             name: None,
+            renamed: false,
+            film: None,
             language: Language::English,
             kind,
             notes: String::new(),
@@ -336,6 +344,9 @@ impl Project {
 
     /// What the app calls it.
     pub fn title(&self) -> String {
+        if let Some(film) = &self.film {
+            return film.title();
+        }
         self.name.clone().unwrap_or_else(|| self.video.file_stem().unwrap_or_default().to_string_lossy().into_owned())
     }
 
@@ -377,6 +388,8 @@ impl Project {
 
     /// Call it only when the video was written to its end.
     pub fn remember_export(&mut self, export: Export) {
+        // One that was replaced kept its old name.
+        self.renamed &= self.exports.iter().any(|known| known.path == export.path);
         self.exports.retain(|known| known.path != export.path && !is_same_file(&known.path, &export.path));
         self.exports.push(export);
     }
@@ -409,14 +422,7 @@ impl Project {
     /// Takes over what another episode is called by: its names, and those of its own that it does not have. Lines are
     /// translated again unless the user wrote them. Returns whether anything changed.
     pub fn take_names(&mut self, names: &[Name], notes: &str) -> bool {
-        let own = self.names.iter().filter(|own| !names.iter().any(|name| name.name.trim() == own.name.trim())).cloned();
-        let names: Vec<_> = names.iter().cloned().chain(own).collect();
-        // Both may matter: what is said about this episode alone was written by the user too.
-        let notes = match (self.notes.trim(), notes.trim()) {
-            (own, new) if own.contains(new) => self.notes.clone(),
-            ("", new) => new.to_owned(),
-            (own, new) => format!("{new}\n{own}"),
-        };
+        let (names, notes) = with_names((&self.names, &self.notes), (names, notes));
         if names == self.names && notes == self.notes {
             return false;
         }
@@ -455,6 +461,20 @@ impl Project {
             self.undo(&[Step::Translate]);
         }
     }
+}
+
+/// `own` names and notes with those of another episode, which count more.
+pub fn with_names((own, own_notes): (&[Name], &str), (names, notes): (&[Name], &str)) -> (Vec<Name>, String) {
+    let others = own.iter().filter(|own| !names.iter().any(|name| name.name.trim() == own.name.trim())).cloned();
+    // The same ones in another order would look like a change.
+    let all = if names.iter().all(|name| own.contains(name)) { own.to_vec() } else { names.iter().cloned().chain(others).collect() };
+    // Both may matter: what is said about this episode alone was written by the user too.
+    let notes = match (own_notes.trim(), notes.trim()) {
+        (own, new) if own.contains(new) => own_notes.to_owned(),
+        ("", new) => new.to_owned(),
+        (own, new) => format!("{new}\n{own}"),
+    };
+    (all, notes)
 }
 
 #[cfg(test)]

@@ -1,6 +1,7 @@
 //! All dubbing projects on this computer, and the one that is being worked on.
 
 use super::{
+    film::InFilm,
     exports::{finished_videos, trash_videos, Deleted, FinishedVideos, Kept},
     job::Job,
     project::{Language, Project, Step},
@@ -38,6 +39,7 @@ pub struct Summary {
     pub id: String,
     pub video: PathBuf,
     pub title: String,
+    pub film: Option<InFilm>,
     /// When it was started, in milliseconds.
     pub created: u64,
     /// Everything in its folder.
@@ -310,6 +312,21 @@ impl Library {
         found.into_iter().map(|(_, summary)| summary).collect()
     }
 
+    /// All that can be opened, the one used last first.
+    pub fn projects(&self) -> Vec<Project> {
+        let folders = fs::read_dir(&self.projects).into_iter().flatten().flatten();
+        let mut found: Vec<_> = folders
+            .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, Project::open(&self.projects, entry.file_name().to_str()?).ok()?)))
+            .collect();
+        found.sort_by_key(|(changed, _)| std::cmp::Reverse(*changed));
+        found.into_iter().map(|(_, project)| project).collect()
+    }
+
+    /// Something other than reading ahead is done with it.
+    pub fn is_working_on(&self, id: &str) -> bool {
+        self.slot().as_ref().is_some_and(|work| work.by != By::Ahead && work.id == id)
+    }
+
     /// One of them, and when it was used last. `None` when it is gone.
     pub fn summary(&self, id: String) -> Option<(SystemTime, Summary)> {
         let folder = self.projects.join(&id);
@@ -333,6 +350,7 @@ impl Library {
                 translated: p.lines.iter().filter(|line| !line.vi.is_empty()).count(),
                 seconds: p.source.map(|source| source.seconds),
                 video: p.video,
+                film: p.film,
                 id,
                 picture,
                 problem: None,
@@ -341,6 +359,7 @@ impl Library {
                 title: id.clone(),
                 id,
                 video: PathBuf::new(),
+                film: None,
                 created,
                 bytes,
                 freeable: 0,

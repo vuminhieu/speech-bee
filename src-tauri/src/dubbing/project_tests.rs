@@ -220,3 +220,14 @@ fn names_of_another_episode_lead_to_a_new_translation_but_keep_what_the_user_wro
     assert!(project.take_names(&shared, "Của cả bộ.") && project.notes == "Của cả bộ.\nCủa tập này.");
     assert!(!project.take_names(&shared, "Của cả bộ."));
 }
+
+#[test]
+fn names_it_has_already_change_nothing() {
+    let name = |name: &str, heard: &str| Name { name: name.into(), heard: heard.into() };
+    let mut project = example();
+    project.names = vec![name("Lan", "兰"), name("Minh", "明")];
+    project.finish(Step::Translate);
+    assert!(!project.take_names(&[name("Minh", "明")], "") && project.is_finished(Step::Translate), "the order alone means nothing");
+    assert!(project.take_names(&[name("Hoa", "花"), name("Minh", "敏")], ""));
+    assert_eq!(project.names, [name("Hoa", "花"), name("Minh", "敏"), name("Lan", "兰")]);
+}

@@ -2,6 +2,18 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.8.0
+
+- Đặt tên video ngay khi đưa vào. Tệp mới mang tên đó, video gốc không bao giờ bị đổi tên.
+- Phim nhiều tập: chọn cả thư mục, ứng dụng tự nhận số tập và cho xem trước tên từng tệp, ví dụ Đường Về - Tập 01 (tiếng Việt).mp4. Tập nào không rõ số thì ứng dụng hỏi bạn.
+- Mỗi phim có trang riêng: tiến độ từng tập, duyệt liên tiếp từ tập này sang tập sau, đổi tên cả phim, kể cả khi máy đang làm.
+- Thêm tập mới vào phim cũ thì giọng, kiểu phụ đề và tên riêng có sẵn. Thả lại thư mục cũ, ứng dụng tự bỏ những tập đã có.
+- Video mới của một phim nằm trong thư mục con, ví dụ Đường Về (tiếng Việt), cạnh các tập gốc.
+- Hàng đợi và trang đầu gộp mỗi phim thành một dòng, một thẻ.
+- Tên riêng dùng chung giữa các tập không còn lẫn sang phim khác trong hàng đợi.
+- Video bạn đã đổi tên từ trước: lần tạo tệp mới sau sẽ dùng tên đó. Tệp đã có giữ nguyên tên.
+- Sau khi lên bản này thì không quay về bản cũ được, vì danh sách đã lưu có thêm phần mới.
+
 ## 0.7.1
 
 - Thả tệp phụ đề .srt, .vtt thẳng vào cửa sổ, riêng hoặc cùng với video. Ứng dụng tự nhận ra tiếng Việt hay tiếng gốc.

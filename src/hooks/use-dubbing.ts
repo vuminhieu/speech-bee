@@ -195,11 +195,11 @@ export function useDubbing() {
       );
     },
     edit: () => setFinished(false),
-    create: async (video: string, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, subtitles: SubtitleSource | null, onCreated: () => void) => {
+    create: async (video: string, name: string | null, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, subtitles: SubtitleSource | null, onCreated: () => void) => {
       lost.current = false;
       setError(null);
       try {
-        const dubbing = await createDubbing(video, language, settings, stopForReview, subtitles);
+        const dubbing = await createDubbing(video, name, language, settings, stopForReview, subtitles);
         show(dubbing);
         onCreated();
         await run(dubbing.id);
