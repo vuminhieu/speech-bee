@@ -10,10 +10,11 @@ const DialogDescription = DialogPrimitive.Description
 
 function DialogContent({
   className,
+  bodyClassName,
   title,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "title"> & { title: string }) {
+}: Omit<React.ComponentProps<typeof DialogPrimitive.Content>, "title"> & { title: string; bodyClassName?: string }) {
   // Opened by a button elsewhere, which gets the focus back.
   const opener = React.useRef(document.activeElement)
   return (
@@ -43,7 +44,7 @@ function DialogContent({
             </Button>
           </DialogPrimitive.Close>
         </div>
-        <div className="min-h-0 overflow-y-auto px-5 py-4">{children}</div>
+        <div className={cn("min-h-0 overflow-y-auto px-5 py-4", bodyClassName)}>{children}</div>
       </DialogPrimitive.Content>
     </DialogPrimitive.Portal>
   )

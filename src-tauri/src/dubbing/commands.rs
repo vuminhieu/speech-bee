@@ -12,6 +12,7 @@ use super::{
     run::{call_the_user, rest_later, work, DubbingProgress, Run},
     project::{Adds, Language, Project, Step},
     read_lines::reads_other_words,
+    redo::{self, Given, Redo},
     remake::{is_same_kind, last_video, new_place, same_place},
     subtitle_file::SubtitleFile,
     tools::check_models,
@@ -170,13 +171,8 @@ pub fn make_project(app: &AppHandle, video: PathBuf, language: Language, setting
         studio.check_drawing(&project, Step::Write, &Job::default())?;
         // Tells how long it is, before any work.
         studio.check_source(&mut project)?;
-        if let Some((file, path)) = subtitles.and_then(|file| file.find(&project.video, language).map(|path| (file, path))) {
-            let seconds = project.source.as_ref().map_or(f64::MAX, |source| source.seconds);
-            project.lines = file.read(&path, language, seconds)?;
-            project.finish(Step::Listen);
-            if file.vietnamese {
-                project.finish(Step::Translate);
-            }
+        if let Some(given) = Given::find(subtitles.as_ref(), &project, language)? {
+            given.put_into(&mut project);
         }
         project.save(projects)
     });
@@ -203,21 +199,40 @@ pub async fn edit_dubbing_line(app: AppHandle, id: String, edit: LineEdit) -> Re
 }
 
 #[tauri::command]
-pub async fn change_dubbing_settings(app: AppHandle, id: String, settings: Settings, translate_again: bool) -> Result<Dubbing, String> {
+pub async fn change_dubbing_settings(app: AppHandle, id: String, settings: Settings) -> Result<Dubbing, String> {
     let change = move |p: &mut Project| {
-        p.change_settings(settings, translate_again);
+        p.change_settings(settings, false);
         Ok(())
     };
     blocking(move || app.state::<Library>().change(&id, change).map(|project| shown(&app, project))).await
 }
 
-/// Forgets all lines, so that the next run listens for this language. The settings may hold names
-/// for it. Nothing is lost when its models are missing.
+/// Takes over other options and forgets what they make necessary again; the next run or `remake_dubbing` does the rest.
+/// Whatever would keep the video from being made is found out before anything is lost. `replace` tells that the video is
+/// going to take the place of the last one.
 #[tauri::command]
-pub async fn change_dubbing_language(app: AppHandle, id: String, language: Language, settings: Settings) -> Result<Dubbing, String> {
+pub async fn redo_dubbing(app: AppHandle, id: String, settings: Settings, redo: Redo, stop_for_review: bool, replace: bool) -> Result<Dubbing, String> {
     blocking(move || {
-        check_models(&app.state::<DataRoot>(), language)?;
-        app.state::<Library>().change_language(&id, language, Some(settings)).map(|project| shown(&app, project))
+        let (library, studio) = (app.state::<Library>(), app.state::<Studio>());
+        let given = |project: &Project| match &redo {
+            Redo::Words { language, subtitles } => Given::find(subtitles.as_ref(), project, *language),
+            _ => Ok(None),
+        };
+        let apply = |project: &mut Project| {
+            let given = given(project)?;
+            redo.apply(project, settings.clone(), stop_for_review, given)
+        };
+        let mut trial = Project::open(&library.projects, &id)?;
+        if let Redo::Words { language, .. } = &redo {
+            check_models(&app.state::<DataRoot>(), *language)?;
+        }
+        apply(&mut trial)?;
+        redo::check(&studio, &trial, &Job::default())?;
+        if replace {
+            same_place(&library.projects, &trial, &studio.probe(&trial.video)?)?;
+        }
+        let project = if redo.needs_new_sounds() { library.start_over(&id, apply)? } else { library.change(&id, apply)? };
+        Ok(shown(&app, project))
     })
     .await
 }

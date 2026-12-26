@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import {
   approveDubbing,
   cancelDubbing,
-  changeDubbingLanguage,
   changeDubbingLines,
   changeDubbingSettings,
   createDubbing,
@@ -23,6 +22,7 @@ import {
   moveDubbingVideo,
   openDubbing,
   readDubbingAgain,
+  redoDubbing,
   remakeDubbing,
   renameDubbing,
   runDubbing,
@@ -30,6 +30,8 @@ import {
   type SubtitleSource,
   type VideoAdds,
 } from "@/lib/dubbing-api";
+import type { Redo } from "@/lib/dub-redo";
+import { canRemake } from "@/lib/dub-state";
 import { keptText, trashedText } from "@/lib/deleted-text";
 import { errorMessage, fileSize } from "@/lib/format";
 import { stopPlayback } from "@/lib/playback";
@@ -165,6 +167,11 @@ export function useDubbing() {
     error,
     reload,
     run,
+    /** Goes on with what was stopped. A video that was made before gets the new one beside it, wherever that is. */
+    goOn: (id: string) => {
+      const project = newest.current;
+      return project?.approved && canRemake({ ...project, waitsForReview: false }) ? work((onProgress) => remakeDubbing(id, false, onProgress), id, VIDEO) : run(id);
+    },
     /** Only the sound, to listen to changes before the video is written again. */
     makeSound: (id: string) => work((onProgress) => runDubbing(id, false, onProgress), id, SOUND),
     /** Only the lines whose words are read differently now. */
@@ -249,18 +256,28 @@ export function useDubbing() {
       [update],
     ),
     editLine: (id: string, edit: LineEdit) => update(() => editDubbingLine(id, edit), true),
-    changeSettings: (id: string, settings: DubbingSettings) => update(() => changeDubbingSettings(id, settings, false), true),
-    translateAgain: (id: string, settings: DubbingSettings) =>
-      work(async (onProgress) => {
-        await changeDubbingSettings(id, settings, true);
-        return stopped.current ? null : runDubbing(id, false, onProgress);
-      }, id, TRANSLATION),
-    /** Everything from the beginning, in this language and with these names. */
-    listenAgain: (id: string, language: DubbingLanguage, settings: DubbingSettings) =>
-      work(async (onProgress) => {
-        await changeDubbingLanguage(id, language, settings);
-        return stopped.current ? null : runDubbing(id, false, onProgress);
-      }, id, TRANSLATION, settings.adds, language),
+    changeSettings: (id: string, settings: DubbingSettings) => update(() => changeDubbingSettings(id, settings), true),
+    /** Makes it again with these options: up to the video, or to a new translation that has to be approved. */
+    redo: (id: string, settings: DubbingSettings, redo: Redo, stopForReview: boolean, replace: boolean) => {
+      const stops = stopForReview && redo.from !== "video";
+      const before = newest.current;
+      const isRemake = before !== null && canRemake({ ...before, waitsForReview: false });
+      const language = redo.from === "words" ? redo.language : before?.language;
+      if (busy.current) return Promise.resolve(null);
+      // First, so that nothing the user chose is lost when the rest is refused.
+      void update(() => changeDubbingSettings(id, settings), true);
+      return work(
+        async (onProgress) => {
+          await redoDubbing(id, settings, redo, stops, isRemake && !stops && replace);
+          if (stopped.current) return null;
+          return isRemake && !stops ? remakeDubbing(id, replace, onProgress) : runDubbing(id, !stops, onProgress);
+        },
+        id,
+        stops ? TRANSLATION : VIDEO,
+        settings.adds,
+        language,
+      );
+    },
     moveVideo: (id: string, video: string) => update(() => moveDubbingVideo(id, video)),
     exportVideo: (id: string, adds: VideoAdds, burnSubtitles: boolean) => work((onProgress) => exportDubbing(id, adds, burnSubtitles, onProgress), id, VIDEO, adds),
     /** Resolves when everything the user typed so far was saved, or could not be. */

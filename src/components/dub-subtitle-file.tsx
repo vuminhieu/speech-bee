@@ -20,12 +20,11 @@ interface Props {
   onChange: (value: SubtitleSource | null) => void;
 }
 
-/** Subtitles the user already has, instead of listening or even instead of translating. */
-export function DubSubtitleFile({ video, language, value, onChange }: Props) {
-  const vietnamese = value?.vietnamese;
+/** Chooses the file. It looks for one beside the video first. */
+export function SubtitleFileButton({ video, language, value, onChange }: { video: string; language: DubbingLanguage; value: SubtitleSource; onChange: (value: SubtitleSource) => void }) {
+  const { vietnamese } = value;
   // Most have the same name as the video.
   useEffect(() => {
-    if (video === null || vietnamese === undefined) return;
     let left = false;
     void subtitlesBeside(video, language, vietnamese).then((path) => !left && path && onChange({ path, vietnamese }), () => {});
     return () => {
@@ -36,9 +35,18 @@ export function DubSubtitleFile({ video, language, value, onChange }: Props) {
 
   const browse = async () => {
     const path = await open({ filters: [{ name: "Phụ đề", extensions: ["srt", "vtt"] }] });
-    if (path && value) onChange({ ...value, path });
+    if (path) onChange({ ...value, path });
   };
 
+  return (
+    <Button variant="outline" size="sm" className="mt-2 max-w-full" onClick={() => void browse()}>
+      <FileTextIcon /> <span className="truncate">{value.path ? fileName(value.path) : "Chọn tệp .srt hoặc .vtt"}</span>
+    </Button>
+  );
+}
+
+/** Subtitles the user already has, instead of listening or even instead of translating. */
+export function DubSubtitleFile({ video, language, value, onChange }: Props) {
   return (
     <div>
       <SegmentedChoice
@@ -51,11 +59,7 @@ export function DubSubtitleFile({ video, language, value, onChange }: Props) {
         <p className="text-muted-foreground mt-1.5 text-sm">Có tệp .srt thì máy không phải nghe, và lời đúng hơn.</p>
       ) : (
         <>
-          {video !== null && (
-            <Button variant="outline" size="sm" className="mt-2 max-w-full" onClick={() => void browse()}>
-              <FileTextIcon /> <span className="truncate">{value.path ? fileName(value.path) : "Chọn tệp .srt hoặc .vtt"}</span>
-            </Button>
-          )}
+          {video !== null && <SubtitleFileButton video={video} language={language} value={value} onChange={onChange} />}
           <p className="text-muted-foreground mt-1.5 text-sm">
             {value.vietnamese ? "Máy không nghe và không dịch, chỉ đọc và ghi video." : `Máy không phải nghe, chỉ dịch từ ${languageName(language)}.`}
             {video === null && " Mỗi video dùng tệp cùng tên nằm cạnh nó; video nào không có thì máy nghe như thường."}

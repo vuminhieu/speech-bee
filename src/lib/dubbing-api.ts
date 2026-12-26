@@ -2,6 +2,7 @@
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { Clip } from "@/lib/api";
 import type { SubtitleLook } from "@/lib/dub-look";
+import type { Redo } from "@/lib/dub-redo";
 
 /** What is spoken in the video. */
 export type DubbingLanguage = "english" | "chinese";
@@ -101,6 +102,8 @@ export interface Dubbing extends DubbingSettings {
   exports: { path: string }[];
   /** Some lines were read before the user changed how their words are read. */
   outdatedWords: boolean;
+  /** The kind of video, names or notes were changed since, and the translator was not told. */
+  translationIsOld: boolean;
 }
 
 /** What is known of a video before it is dubbed. */
@@ -227,15 +230,14 @@ export const subtitlesBeside = (video: string, language: DubbingLanguage, vietna
 /** Resolves to the path of a picture: a frame of the video with this subtitle, as the finished video would have it. */
 export const drawSubtitleSample = (video: string, look: SubtitleLook, seconds: number, text: string) =>
   invoke<string>("draw_subtitle_sample", { video, look, seconds, text });
-/** Forgets all lines. The next run listens again and stops after the translation. */
-export const changeDubbingLanguage = (id: string, language: DubbingLanguage, settings: DubbingSettings) =>
-  invoke<Dubbing>("change_dubbing_language", { id, language, settings });
+/** Forgets what has to be made anew; running or remaking it does the rest. Fails before anything is lost when the video could not be made. */
+export const redoDubbing = (id: string, settings: DubbingSettings, redo: Redo, stopForReview: boolean, replace: boolean) =>
+  invoke<Dubbing>("redo_dubbing", { id, settings, redo, stopForReview, replace });
 export const openDubbing = (id: string) => invoke<Dubbing>("open_dubbing", { id });
 export const changeDubbingLines = (id: string, changes: LineChange[]) => invoke<Dubbing>("change_dubbing_lines", { id, changes });
 /** All lines after it get other numbers. */
 export const editDubbingLine = (id: string, edit: LineEdit) => invoke<Dubbing>("edit_dubbing_line", { id, edit });
-export const changeDubbingSettings = (id: string, settings: DubbingSettings, translateAgain: boolean) =>
-  invoke<Dubbing>("change_dubbing_settings", { id, settings, translateAgain });
+export const changeDubbingSettings = (id: string, settings: DubbingSettings) => invoke<Dubbing>("change_dubbing_settings", { id, settings });
 /** Fails while lines wait for a new translation. */
 export const approveDubbing = (id: string) => invoke<Dubbing>("approve_dubbing", { id });
 export const moveDubbingVideo = (id: string, video: string) => invoke<Dubbing>("move_dubbing_video", { id, video });

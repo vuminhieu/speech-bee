@@ -15,7 +15,7 @@ interface Props {
   value: Result;
   onChange: (part: Partial<Result>) => void;
   /** Leaves out how they look when it is missing. */
-  sample?: { video: string; seconds: number | null; look: SubtitleLook; onLook: (look: SubtitleLook) => void };
+  sample?: { video: string | null; seconds: number | null; look: SubtitleLook; onLook: (look: SubtitleLook) => void };
 }
 
 /** Voice, subtitles or both, and how the subtitles are put into the video. */

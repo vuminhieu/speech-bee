@@ -17,6 +17,7 @@ mod queue;
 pub mod queue_commands;
 pub mod queue_worker;
 mod read_lines;
+mod redo;
 mod remake;
 mod remembered_answers;
 pub mod remove_voice;

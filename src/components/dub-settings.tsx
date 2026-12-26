@@ -1,4 +1,5 @@
-import { useId } from "react";
+import { type Icon, MicrophoneIcon, SubtitlesIcon, TranslateIcon } from "@phosphor-icons/react";
+import { type ReactNode, useId } from "react";
 import { DubNameSets } from "@/components/dub-name-sets";
 import { DubNames } from "@/components/dub-names";
 import { DubResult } from "@/components/dub-result";
@@ -27,29 +28,29 @@ const ORIGINAL_VOICES: { id: OriginalVoice; name: string }[] = [
 const SELECT =
   "border-input focus-visible:border-ring focus-visible:ring-ring/50 bg-popover h-9 w-full min-w-0 rounded-lg border px-2 outline-none focus-visible:ring-3";
 
-interface Props {
-  /** What is spoken in the video. Null while that is not chosen yet. */
-  language: DubbingLanguage | null;
+/** The parts of the options, with the same names and signs wherever they are shown. */
+export const OPTION_GROUPS = {
+  subtitles: { name: "Video và phụ đề", icon: SubtitlesIcon },
+  voice: { name: "Giọng đọc", icon: MicrophoneIcon },
+  translation: { name: "Bản dịch", icon: TranslateIcon },
+} satisfies Record<string, { name: string; icon: Icon }>;
+
+interface PartProps {
   settings: DubbingSettings;
-  voices: Voice[];
-  /** The video subtitles are tried out on. */
-  sample: { video: string; seconds: number | null } | null;
   /** Gets only what changed. */
   onChange: (part: Partial<DubbingSettings>) => void;
 }
 
-/** Everything the user decides about a dubbing besides its lines. */
-export function DubSettings({ language, settings, voices, sample, onChange }: Props) {
+/** Who reads, and what is left of the original voice. */
+export function DubVoiceOptions({ settings, voices, onChange }: PartProps & { voices: Voice[] }) {
   const id = useId();
   const { preview, toggle } = useVoicePreview();
   const voice = voices.find((voice) => voice.id === settings.voice);
   return (
-    <div className="grid gap-5 short:gap-4">
-      <DubResult value={settings} onChange={onChange} sample={sample ? { ...sample, look: settings.look, onLook: (look) => onChange({ look }) } : undefined} />
-      <SegmentedChoice label="Loại video" options={KINDS} value={settings.kind} onChange={(kind) => onChange({ kind })} />
-      <div hidden={!hasVoice(settings.adds)}>
+    <>
+      <div>
         <Label htmlFor={`${id}-voice`} className="mb-1.5">
-          Giọng đọc
+          Người đọc
         </Label>
         <div className="flex items-center gap-2">
           <select id={`${id}-voice`} className={SELECT} value={settings.voice} onChange={(e) => onChange({ voice: e.target.value })}>
@@ -72,7 +73,7 @@ export function DubSettings({ language, settings, voices, sample, onChange }: Pr
           {voice && <VoicePreviewButton voice={voice} preview={preview} onToggle={(id, playing) => void toggle(id, playing)} />}
         </div>
       </div>
-      <div hidden={!hasVoice(settings.adds)}>
+      <div>
         <SegmentedChoice
           label="Lời gốc ở dưới giọng Việt"
           options={ORIGINAL_VOICES}
@@ -81,6 +82,16 @@ export function DubSettings({ language, settings, voices, sample, onChange }: Pr
         />
         <p className="text-muted-foreground mt-1.5 text-sm">Lời gốc luôn nhỏ hơn giọng Việt. Nhạc và tiếng động không đổi.</p>
       </div>
+    </>
+  );
+}
+
+/** What the translator is told. `language` is what is spoken in the video, null while that is not chosen yet. */
+export function DubTranslationOptions({ language, settings, onChange }: PartProps & { language: DubbingLanguage | null }) {
+  const id = useId();
+  return (
+    <>
+      <SegmentedChoice label="Loại video" options={KINDS} value={settings.kind} onChange={(kind) => onChange({ kind })} />
       <div>
         <DubNames language={language ?? "english"} names={settings.names} onChange={(names) => onChange({ names })} />
         {/* The names in a set are written for one language. */}
@@ -99,6 +110,43 @@ export function DubSettings({ language, settings, voices, sample, onChange }: Pr
         />
         <p className="text-muted-foreground mt-1.5 text-sm">Ghi ai là ai để xưng hô đúng, và cách dịch thuật ngữ.</p>
       </div>
+    </>
+  );
+}
+
+function Group({ group: { name, icon: Icon }, children }: { group: (typeof OPTION_GROUPS)[keyof typeof OPTION_GROUPS]; children: ReactNode }) {
+  return (
+    <section aria-label={name} className="border-t pt-4 first:border-t-0 first:pt-0">
+      <h2 className="mb-3 flex items-center gap-2 text-base font-semibold">
+        <Icon weight="fill" className="text-ring size-4.5" /> {name}
+      </h2>
+      <div className="grid gap-4">{children}</div>
+    </section>
+  );
+}
+
+interface Props extends PartProps {
+  language: DubbingLanguage | null;
+  voices: Voice[];
+  /** The video subtitles are tried out on. Null while none is chosen. */
+  sample: { video: string; seconds: number | null } | null;
+}
+
+/** Everything the user decides about a new dubbing, one part below the other. */
+export function DubSettings({ language, settings, voices, sample, onChange }: Props) {
+  return (
+    <div className="grid gap-5 short:gap-4">
+      <Group group={OPTION_GROUPS.subtitles}>
+        <DubResult value={settings} onChange={onChange} sample={{ video: sample?.video ?? null, seconds: sample?.seconds ?? null, look: settings.look, onLook: (look) => onChange({ look }) }} />
+      </Group>
+      {hasVoice(settings.adds) && (
+        <Group group={OPTION_GROUPS.voice}>
+          <DubVoiceOptions settings={settings} voices={voices} onChange={onChange} />
+        </Group>
+      )}
+      <Group group={OPTION_GROUPS.translation}>
+        <DubTranslationOptions language={language} settings={settings} onChange={onChange} />
+      </Group>
     </div>
   );
 }

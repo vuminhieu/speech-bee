@@ -4,26 +4,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { DubExport } from "@/components/dub-export";
-import { DubLanguageSwitch } from "@/components/dub-language-switch";
 import { DubLineTools } from "@/components/dub-line-tools";
 import { DubLineRow } from "@/components/dub-line-row";
+import { DubOptions } from "@/components/dub-options";
 import { DubPlayer, type PlayerHandle } from "@/components/dub-player";
 import { DubRemake } from "@/components/dub-remake";
 import { DubReplace } from "@/components/dub-replace";
-import { DubSettings } from "@/components/dub-settings";
 import { DubVoiceSelect } from "@/components/dub-voice-select";
 import { SplitView } from "@/components/split-view";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import type { DubbingState } from "@/hooks/use-dubbing";
 import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import { useClipPreview } from "@/hooks/use-clip-preview";
 import type { Voice } from "@/lib/api";
+import { isSame } from "@/lib/dub-redo";
 import { hasVoice } from "@/lib/dub-result";
 import { between } from "@/lib/dub-line-edit";
 import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
 import { aheadText, canRemake, soundNotice } from "@/lib/dub-state";
-import { type Dubbing, type DubbingSettings, type DubLine, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo } from "@/lib/dubbing-api";
+import { type Dubbing, type DubLine, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
 
@@ -49,6 +48,8 @@ interface Props {
   voices: Voice[];
   /** How far the translation was read before the approval. */
   ahead: ReadAhead | null;
+  /** What the user chose for new videos. */
+  stopForReview: boolean;
   /** For a video of the queue, which makes the rest by itself. */
   onApprove?: () => void;
 }
@@ -59,8 +60,8 @@ function sameVoice(picked: ReadonlySet<number>, lines: DubLine[]): string | null
   return others.every((voice) => voice === first) ? (first ?? null) : null;
 }
 
-export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead, onApprove }: Props) {
-  const { id, language, kind, notes, names, voice, originalVoice, adds, burnSubtitles, look, waitsForReview: reviewing } = project;
+export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead, stopForReview, onApprove }: Props) {
+  const { id, language, voice, adds, burnSubtitles, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
   const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
   const lines = useMemo(() => linesFor(adds, project.lines, videoSeconds), [adds, project.lines, videoSeconds]);
@@ -79,7 +80,8 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
   /** Lines that get another voice together. Null while none are being chosen. */
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
   const lastPicked = useRef(0);
-  const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice, adds, burnSubtitles, look });
+  /** Each time the options start from what is saved. */
+  const [opened, setOpened] = useState(0);
   const { preview, toggle } = useClipPreview();
   const filters = !readAloud ? SUBTITLE_FILTERS : reviewing ? REVIEW_FILTERS : FILTERS;
   const filter = filters.some(({ id }) => id === chosenFilter) ? chosenFilter : "all";
@@ -121,22 +123,9 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
     document.getElementById(`dub-line-${now}`)?.scrollIntoView({ block: "nearest" });
   }, [now]);
 
-  const changeSettings = (part: Partial<DubbingSettings>) => {
-    const next = { ...settings, ...part };
-    setSettings(next);
-    // Text is saved when the window closes, not for every letter. So is the result: looking at another one would already
-    // mark the finished video as old.
-    if (part.kind !== undefined || part.voice !== undefined || part.originalVoice !== undefined) void dubbing.changeSettings(id, { ...next, adds, burnSubtitles, look });
-  };
   const openSettings = () => {
-    // An export may have chosen another result.
-    setSettings((previous) => ({ ...previous, adds, burnSubtitles }));
+    setOpened((times) => times + 1);
     setOpen("settings");
-  };
-  const closeSettings = () => {
-    setOpen(null);
-    const isOther = settings.adds !== adds || settings.burnSubtitles !== burnSubtitles || JSON.stringify(settings.look) !== JSON.stringify(look);
-    if (isOther || settings.notes !== notes || settings.names !== names) void dubbing.changeSettings(id, settings);
   };
 
   const show = () => showDubbedVideo(id).catch((e) => toast.error(errorMessage(e)));
@@ -374,41 +363,23 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
         voices={voices}
         onRemake={(replace) => void dubbing.remake(id, replace)}
       />
-      <Dialog open={open === "settings"} onOpenChange={(isOpen) => !isOpen && closeSettings()}>
-        <DialogContent title="Tùy chọn">
-          <DialogDescription className="sr-only">Video nhận được, cách đọc và cách dịch</DialogDescription>
-          <DubSettings
-            language={language}
-            settings={settings}
-            voices={voices}
-            sample={project.videoFound ? { video: project.video, seconds: project.source?.seconds ?? null } : null}
-            onChange={changeSettings}
-          />
-          <Button
-            className="mt-5 w-full"
-            size="lg"
-            variant="outline"
-            disabled={!project.videoFound}
-            onClick={() => {
-              setOpen(null);
-              void dubbing.translateAgain(id, settings);
-            }}
-          >
-            <TranslateIcon /> Dịch lại theo tên và ghi chú
-          </Button>
-          <p className="text-muted-foreground mt-2 text-sm">Câu bạn đã tự sửa được giữ nguyên. Dịch xong sẽ dừng để bạn duyệt.</p>
-          <div className="mt-5 border-t pt-4">
-            <DubLanguageSwitch
-              project={project}
-              chineseTools={chineseTools}
-              onListen={(language) => {
-                setOpen(null);
-                void dubbing.listenAgain(id, language, settings);
-              }}
-            />
-          </div>
-        </DialogContent>
-      </Dialog>
+      <DubOptions
+        key={`options-${opened}`}
+        open={open === "settings"}
+        project={project}
+        voices={voices}
+        chineseTools={chineseTools}
+        stopForReview={stopForReview}
+        onClose={(settings) => {
+          setOpen(null);
+          if (!isSame(project, settings)) void dubbing.changeSettings(id, settings);
+        }}
+        onRedo={(settings, redo, stop, replace) => {
+          setOpen(null);
+          setTyped(false);
+          void dubbing.redo(id, settings, redo, stop, replace);
+        }}
+      />
     </>
   );
 }

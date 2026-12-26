@@ -222,6 +222,9 @@ pub struct Project {
     /// The translation may be read. Projects from before there was a review never wait for one.
     #[serde(default = "yes")]
     pub approved: bool,
+    /// The kind of video, names or notes were changed since, and the translator was not told.
+    #[serde(default)]
+    pub translation_is_old: bool,
     /// The video everything was made from.
     #[serde(default)]
     pub source: Option<Source>,
@@ -266,6 +269,7 @@ impl Project {
             trimmed: false,
             lines: Vec::new(),
             approved: true,
+            translation_is_old: false,
             source: None,
             finished: Vec::new(),
         }
@@ -338,6 +342,12 @@ impl Project {
     /// Whether subtitles become part of the picture, which is then encoded again.
     pub fn draws_subtitles(&self) -> bool {
         self.adds.subtitles() && self.burn_subtitles
+    }
+
+    /// What the translator is told. Names without letters are left out.
+    pub fn told<'a>(kind: Kind, names: &'a [Name], notes: &'a str) -> (Kind, Vec<(&'a str, &'a str)>, &'a str) {
+        let names = names.iter().map(|name| (name.name.trim(), name.heard.trim())).filter(|(name, _)| !name.is_empty());
+        (kind, names.collect(), notes.trim())
     }
 
     pub fn voice_of<'a>(&'a self, line: &'a Line) -> &'a str {
@@ -413,6 +423,7 @@ impl Project {
         (self.names, self.notes) = (names, notes);
         if self.is_finished(Step::Translate) || self.lines.iter().any(|line| !line.vi.is_empty()) {
             self.lines.iter_mut().for_each(Line::forget_translation);
+            self.translation_is_old = false;
             self.undo(&[Step::Translate, Step::Read, Step::Mix, Step::Write]);
         }
         true
