@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
+import { DubAddress } from "@/components/dub-address-dialog";
 import { DubExport } from "@/components/dub-export";
 import { DubLineFocus } from "@/components/dub-line-focus";
 import { DubLineTools } from "@/components/dub-line-tools";
@@ -81,7 +82,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
   const [replacing, setReplacing] = useState(false);
   /** The line whose rarely needed tools are open. */
   const [tools, setTools] = useState<number | null>(null);
-  /** Lines that get another voice together. Null while none are being chosen. */
+  /** Lines of one character, which get another voice or form of address together. Null while none are being chosen. */
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
   const lastPicked = useRef(0);
   /** Each time the options start from what is saved. */
@@ -99,6 +100,8 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
 
   const seek = useCallback((seconds: number) => player.current?.play(seconds), []);
   const change = useCallback((lineChange: LineChange) => changeLines(id, () => [lineChange]), [changeLines, id]);
+  /** What is replaced is what is read, so it is looked for in the lines as they are shown. */
+  const replaceIn = (changesFor: (lines: DubLine[]) => LineChange[]) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)));
   const listen = useCallback((index: number, text: string, own: string | null) => void toggle(index, () => previewDubbingLine(text, own ?? voice)), [toggle, voice]);
   const pick = useCallback((index: number, range: boolean) => {
     const from = lastPicked.current;
@@ -238,23 +241,22 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                       }}
                     />
                     <div className="ml-auto flex shrink-0">
-                      {readAloud && (
-                        <Button variant="ghost" size="sm" className={cn(picked && "bg-accent text-accent-foreground")} title="Nhiều giọng: cho từng nhân vật một giọng" aria-label="Nhiều giọng" aria-expanded={picked !== null} onClick={() => setPicked(picked ? null : new Set())}>
-                          <UsersIcon /> <span className="hidden @min-[38rem]/lines:inline">Nhiều giọng</span>
-                        </Button>
-                      )}
+                      <Button variant="ghost" size="sm" className={cn(picked && "bg-accent text-accent-foreground")} title={readAloud ? "Theo nhân vật: đổi giọng hoặc xưng hô cho nhiều câu" : "Theo nhân vật: đổi xưng hô cho nhiều câu"} aria-label="Theo nhân vật" aria-expanded={picked !== null} onClick={() => setPicked(picked ? null : new Set())}>
+                        <UsersIcon /> <span className="hidden @min-[38rem]/lines:inline">Theo nhân vật</span>
+                      </Button>
                       <Button variant="ghost" size="sm" className={cn(replacing && "bg-accent text-accent-foreground")} title="Tìm và thay" aria-label="Tìm và thay" aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
                         <MagnifyingGlassIcon /> <span className="hidden @min-[38rem]/lines:inline">Tìm và thay</span>
                       </Button>
                     </div>
                   </div>
-                  {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)))} />}
+                  {replacing && <DubReplace lines={lines} onReplace={replaceIn} />}
                   {picked && (
                     <div className="bg-accent/50 mb-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
                       <p className="mr-auto tabular-nums" role="status">
-                        {picked.size === 0 ? "Đánh dấu các câu của một nhân vật. Giữ Shift để chọn cả đoạn." : `Đã chọn ${picked.size.toLocaleString("vi-VN")} câu, đọc bằng:`}
+                        {picked.size === 0 ? "Đánh dấu các câu của một nhân vật. Giữ Shift để chọn cả đoạn." : `Đã chọn ${picked.size.toLocaleString("vi-VN")} câu`}
                       </p>
-                      {picked.size > 0 && (
+                      {picked.size > 0 && <DubAddress lines={lines} picked={picked} onReplace={replaceIn} />}
+                      {picked.size > 0 && readAloud && (
                         <DubVoiceSelect
                           // Starts over for every choice, so that the same voice can be given twice.
                           key={[...picked].join()}
