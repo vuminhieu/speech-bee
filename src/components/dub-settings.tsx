@@ -97,7 +97,8 @@ export function DubTranslationOptions({ language, settings, onChange }: PartProp
           onChange={(e) => onChange({ notes: e.target.value })}
         />
         <p className="text-muted-foreground mt-1.5 text-sm">Ghi ai là ai để xưng hô đúng, và cách dịch thuật ngữ.</p>
-        <DubAddressNote notes={settings.notes} names={settings.names} onChange={(notes) => onChange({ notes })} />
+        {/* Measured: for English, where everybody is "you", such a sentence helps nobody and spoils other lines. */}
+        {language === "chinese" && <DubAddressNote notes={settings.notes} names={settings.names} onChange={(notes) => onChange({ notes })} />}
       </div>
     </>
   );

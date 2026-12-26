@@ -74,8 +74,8 @@ export function DubAddressNote({ notes, names, onChange }: Props) {
   return (
     <div ref={group} role="group" aria-label="Thêm cách xưng hô" className="mt-2 rounded-lg border p-3" onKeyDown={onKeyDown}>
       <div className="grid grid-cols-2 gap-x-3 gap-y-2.5">
-        {field("speaker", "Người nói", "Peter")}
-        {field("listener", "Nói với", "Reggie")}
+        {field("speaker", "Người nói", "Trần Mặc")}
+        {field("listener", "Nói với", "Hiểu Vũ")}
         {field("call", "Gọi người kia là", "em")}
         {field("self", "Tự xưng (không bắt buộc)", "anh")}
       </div>
