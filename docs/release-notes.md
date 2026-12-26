@@ -2,6 +2,14 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.9.0
+
+- Đổi xưng hô cho cả nhân vật: khi duyệt, bấm Theo nhân vật, chọn các câu, rồi Đổi xưng hô, ví dụ "ông" thành "chú". Xem trước được từng chỗ và có Hoàn tác.
+- Nút Nhiều giọng nay có tên Theo nhân vật, vì dùng để đổi cả giọng lẫn xưng hô. Video chỉ có phụ đề cũng dùng được.
+- Phim tiếng Trung có thêm nút Thêm cách xưng hô: ghi sẵn câu dặn cho máy dịch, ví dụ người bán gọi khách là "ngài". Nên ghi một cách hay gặp nhất, phần còn lại đổi khi duyệt.
+- Bản dịch có từ vô nghĩa thì ứng dụng tự dịch lại câu đó. Câu vẫn chưa ổn nằm trong Cần xem, kèm từ bị nghi.
+- Video đã dịch từ trước giữ nguyên. Muốn kiểm từ vô nghĩa thì dịch lại.
+
 ## 0.8.1
 
 - Từ bản này, trước khi một bản mới thay đổi cách lưu dữ liệu, ứng dụng tự giữ lại một bản sao của danh sách đã lưu.
