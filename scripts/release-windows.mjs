@@ -10,7 +10,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { root } from "./ai-components.mjs";
 import { readVersions, releaseNotes, testState, versionProblem } from "./release-checks.mjs";
 
-const TEST_WAIT_MINUTES = 50;
+const TEST_WAIT_MINUTES = 60;
+/** Both must have passed for the commit. */
+const WORKFLOWS = ["test.yml", "installer.yml"];
 const checkOnly = process.argv.includes("--check");
 
 function fail(message) {
@@ -40,15 +42,15 @@ function checkedCommit() {
   return commit;
 }
 
-async function waitForTests(commit) {
+async function waitForTests(commit, workflow) {
   const end = Date.now() + TEST_WAIT_MINUTES * 60_000;
   for (let told = false; ; told = true) {
-    const runs = JSON.parse(gh("run", "list", "--workflow", "test.yml", "--commit", commit, "--json", "status,conclusion,createdAt"));
+    const runs = JSON.parse(gh("run", "list", "--workflow", workflow, "--commit", commit, "--json", "status,conclusion,createdAt"));
     const state = testState(runs);
     if (state === "passed") return;
-    if (state === "failed") fail("Test trên GitHub không đạt hoặc bị hủy. Không phát hành.");
+    if (state === "failed") fail(`Test trên GitHub (${workflow}) không đạt hoặc bị hủy. Không phát hành.`);
     if (Date.now() > end) fail("Chờ test trên GitHub quá lâu. Không phát hành.");
-    if (!told) console.log("Đang chờ test trên GitHub...");
+    if (!told) console.log(`Đang chờ test trên GitHub (${workflow})...`);
     await sleep(15_000);
   }
 }
@@ -76,7 +78,7 @@ const commit = checkedCommit();
 const existing = findRelease(tag);
 if (existing && !existing.isDraft) fail(`Bản ${tag} đã phát hành. Hãy tăng số phiên bản.`);
 if (git("ls-remote", "--tags", "origin", tag)) fail(`Thẻ ${tag} đã có trên GitHub. Hãy tăng số phiên bản.`);
-await waitForTests(commit);
+for (const workflow of WORKFLOWS) await waitForTests(commit, workflow);
 console.log(`${tag} (${commit.slice(0, 7)}) đủ điều kiện phát hành.`);
 if (checkOnly) process.exit(0);
 

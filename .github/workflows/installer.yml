@@ -1,0 +1,60 @@
+# Packages the app on a clean computer, installs it, and updates the released version to it.
+# Nothing is signed or published here: the signing key stays with the owner, see docs/development-guide.md.
+name: Installer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/installer.yml
+      - ai-components.json
+      - package-lock.json
+      - scripts/**
+      - src-tauri/Cargo.lock
+      - src-tauri/capabilities/**
+      - src-tauri/installer-hooks.nsh
+      - src-tauri/src/saved/**
+      - src-tauri/tauri*.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: Install and update
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            engines
+            models
+          key: ai-${{ hashFiles('ai-components.json') }}
+      # Checks every file, also those from the cache.
+      - run: npm run download-ai
+      - run: npm run package -- --unsigned
+      - name: Download the released version
+        run: gh release download --pattern "*-setup.exe" --dir "$env:RUNNER_TEMP/released"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Install and update
+        run: node scripts/test-installer.mjs (Get-Item "$env:RUNNER_TEMP/released/*-setup.exe").FullName
