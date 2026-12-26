@@ -88,7 +88,7 @@ Bấm nút phát ở mỗi giọng để nghe thử, bấm ngôi sao để đưa
 **Tạo giọng của riêng bạn**
 
 1. Bấm **Tạo giọng**, rồi kéo tệp ghi âm vào.
-2. Kéo vùng màu vàng tới đoạn nói rõ nhất, dài 3 đến 8 giây.
+2. Kéo vùng màu xanh tới đoạn nói rõ nhất, dài 3 đến 8 giây.
 3. Đặt tên, xác nhận người có giọng đã đồng ý, rồi bấm **Tạo giọng**.
 
 ![Chọn đoạn mẫu trên sóng âm để tạo giọng](docs/images/tao-giong.png)

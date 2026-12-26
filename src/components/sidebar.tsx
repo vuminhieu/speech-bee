@@ -61,7 +61,7 @@ function NavButton<Id extends string>({
       onClick={() => onNavigate(id)}
       className={cn(
         BUTTON,
-        current ? "text-foreground font-medium" : QUIET,
+        current ? "text-(--shell-active-foreground) font-medium" : QUIET,
         "disabled:pointer-events-none disabled:opacity-60",
       )}
     >
@@ -69,18 +69,13 @@ function NavButton<Id extends string>({
         <m.span
           layoutId="sidebar-active-pill"
           transition={SPRING_SNAPPY}
-          className="bg-card studio-surface border-border/80 absolute inset-0 -z-10 rounded-xl border"
+          className="absolute inset-0 -z-10 rounded-xl bg-(--shell-active)"
           aria-hidden
-        >
-          <span className="bg-primary absolute top-2 bottom-2 left-0 w-[3px] rounded-r-full" />
-        </m.span>
+        />
       )}
       <ItemIcon
         weight={current ? "fill" : "regular"}
-        className={cn(
-          "relative z-10 size-5 shrink-0 transition-[transform,color] duration-250 ease-glide group-hover:scale-110 group-active:scale-95",
-          current && "text-ring",
-        )}
+        className="relative z-10 size-5 shrink-0 transition-[transform,color] duration-250 ease-glide group-hover:scale-110 group-active:scale-95"
       />
       <span className={cn(FOLDING, "relative z-10", narrow && FOLDED)}>{label}</span>
       {notice && (
@@ -88,7 +83,7 @@ function NavButton<Id extends string>({
           role="img"
           aria-label={notice}
           title={notice}
-          className={cn("hexagon bg-primary z-10 h-3 w-2.5 shrink-0 animate-pulse", narrow ? "absolute top-1 right-1" : "relative ml-auto")}
+          className={cn("bg-honey ring-warning/70 z-10 size-2.5 shrink-0 animate-pulse rounded-full ring-[1.5px]", narrow ? "absolute right-1 bottom-2" : "relative ml-auto")}
         />
       )}
       {percent !== null && (
@@ -100,9 +95,9 @@ function NavButton<Id extends string>({
         </span>
       )}
       {percent !== null && (
-        <span className="bg-border/60 absolute inset-x-3 bottom-0.5 z-10 h-[2px] overflow-hidden rounded-full" aria-hidden>
+        <span className="absolute inset-x-3 bottom-0.5 z-10 h-[2px] overflow-hidden rounded-full bg-current/25" aria-hidden>
           <span
-            className="bg-primary block h-full origin-left transition-transform duration-300 ease-out"
+            className="block h-full origin-left bg-current transition-transform duration-300 ease-out"
             style={{ transform: `scaleX(${Math.max(0.04, percent / 100)})` }}
           />
         </span>
@@ -117,7 +112,7 @@ export function Sidebar<Id extends string>({ items, last, update, onUpdate, curr
   const busy = items.some((item) => item.percent !== null && item.percent !== undefined);
 
   return (
-    <aside className={cn("flex shrink-0 flex-col overflow-x-hidden overflow-y-auto px-3.5 py-5 transition-[width] duration-350 ease-glide", narrow ? "w-18" : "w-70")}>
+    <aside className={cn("on-shell flex shrink-0 flex-col overflow-x-hidden overflow-y-auto px-3.5 py-5 transition-[width] duration-350 ease-glide", narrow ? "w-18" : "w-70")}>
       <div className="mb-6 flex items-center gap-3 pl-1.25">
         <Logo active={busy} />
         <div className={cn(FOLDING, narrow && FOLDED)}>
@@ -166,7 +161,7 @@ export function Sidebar<Id extends string>({ items, last, update, onUpdate, curr
 function GroupName({ name, narrow }: { name: string; narrow: boolean }) {
   return (
     <div className={cn("grid transition-[grid-template-rows,opacity] duration-350 ease-glide", narrow ? "grid-rows-[0fr] opacity-0" : "grid-rows-[1fr]")}>
-      <p className="text-muted-foreground/80 overflow-hidden px-3 text-[0.6875rem] font-semibold tracking-wider whitespace-nowrap uppercase">
+      <p className="text-muted-foreground overflow-hidden px-3 text-[0.6875rem] font-semibold tracking-wider whitespace-nowrap uppercase">
         <span className="block pb-1">{name}</span>
       </p>
     </div>
@@ -178,14 +173,14 @@ function Logo({ active }: { active: boolean }) {
   const delays = ["0ms", "120ms", "240ms", "120ms", "0ms"];
   return (
     <span
-      className="hexagon bg-primary group relative flex h-9.5 w-8.5 shrink-0 items-center justify-center gap-0.5 shadow-(--shadow-primary) transition-transform duration-200 hover:scale-105"
+      className="hexagon group relative flex h-9.5 w-8.5 shrink-0 items-center justify-center gap-0.5 bg-white transition-transform duration-200 hover:scale-105"
       aria-hidden
     >
       {heights.map((height, i) => (
         <span
           key={i}
           style={active ? { animationDelay: delays[i] } : undefined}
-          className={cn("bg-primary-foreground w-0.5 rounded-full transition-transform duration-200", height, active && "animate-eq-bar")}
+          className={cn("w-0.5 bg-[#2f43fa] rounded-full transition-transform duration-200", height, active && "animate-eq-bar")}
         />
       ))}
     </span>

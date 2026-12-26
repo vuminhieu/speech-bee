@@ -30,7 +30,7 @@ interface StudioProgressProps {
   className?: string;
 }
 
-/** Smooth GPU-accelerated progress bar with an animated honey sheen. */
+/** Smooth GPU-accelerated progress bar with an animated sheen. */
 export function StudioProgress({ value, label, size = "md", className }: StudioProgressProps) {
   const clamped = value === null ? null : Math.max(0, Math.min(1, value));
   const heights = { sm: "h-1.5", md: "h-2", lg: "h-3" };

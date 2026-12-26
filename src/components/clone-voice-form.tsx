@@ -154,7 +154,7 @@ export function CloneVoiceForm({ active, onBack, onCreated }: Props) {
           {clip && (
             <div>
               <p className="mb-3">
-                Kéo vùng màu vàng tới đoạn nói rõ nhất
+                Kéo vùng màu xanh tới đoạn nói rõ nhất
                 {range && <span className="text-muted-foreground">, đang chọn {duration(range.end - range.start)}</span>}
               </p>
               <Waveform key={clip.path} clip={clip} height={128} selection={{ min: MIN_SECONDS, max: MAX_SECONDS, onChange: setRange }} />

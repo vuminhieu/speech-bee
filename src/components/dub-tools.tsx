@@ -17,8 +17,8 @@ export function DubTools({ tools }: { tools: DubbingToolsState }) {
             Phần này cần thêm công cụ và mô hình, {fileSize(totalBytes)}. Chúng quá lớn để kèm trong bộ cài, nên chỉ tải khi bạn cần. Text to Speech và Speech to Text vẫn dùng được bình thường.
           </p>
           {shortcoming && (
-            <p className="bg-accent text-accent-foreground flex gap-3 rounded-lg p-4">
-              <WarningIcon weight="fill" className="text-ring mt-0.5 size-5 shrink-0" /> {shortcoming}
+            <p className="bg-warning-soft flex gap-3 rounded-lg p-4">
+              <WarningIcon weight="fill" className="text-warning mt-0.5 size-5 shrink-0" /> {shortcoming}
             </p>
           )}
           <DubToolsInstall label="Đang cài phần lồng tiếng" tools={tools} />

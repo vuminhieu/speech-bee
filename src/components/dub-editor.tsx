@@ -178,7 +178,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
         )}
       <div className="flex h-full flex-col">
         {reviewing && (
-          <div className="bg-accent/50 mx-7 mb-4 rounded-xl px-4 py-2.5 text-sm">
+          <div className="bg-warning-soft mx-7 mb-4 rounded-xl px-4 py-2.5 text-sm">
             <p role="status">
               <span className="font-medium">{untranslated > 0 ? `${untranslated.toLocaleString("vi-VN")} câu chờ dịch lại.` : "Bản dịch chờ bạn duyệt."}</span>{" "}
               {untranslated > 0

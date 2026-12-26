@@ -36,7 +36,7 @@ export function VoiceFilters({ voices, filter, onChange }: Props) {
             onClick={() => change({ scope: id })}
             className={cn(
               "focus-visible:ring-ring/50 flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm transition-[background-color,color,border-color] duration-150 outline-none focus-visible:ring-3",
-              filter.scope === id ? "bg-foreground text-background border-transparent font-medium" : "bg-card/80 hover:bg-muted",
+              filter.scope === id ? "bg-accent text-accent-foreground border-transparent font-medium" : "bg-card/80 hover:bg-muted",
             )}
           >
             {id === "favorite" && <StarIcon weight="fill" className="size-3.5" />}

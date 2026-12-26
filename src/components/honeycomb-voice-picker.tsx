@@ -87,7 +87,7 @@ export function HoneycombVoicePicker({ voices, selected, select, reload, loading
               onClick={() => setFilter(id)}
               className={cn(
                 "hover:bg-muted focus-visible:ring-ring/50 flex h-7 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-[0.8125rem] transition-[background-color,color,border-color,transform] duration-150 outline-none focus-visible:ring-3 active:scale-[0.97]",
-                filter === id ? "bg-foreground text-background hover:bg-foreground border-transparent font-medium shadow-2xs" : "bg-card/80",
+                filter === id ? "bg-accent text-accent-foreground hover:bg-accent border-transparent font-medium" : "bg-card/80",
               )}
             >
               {id === "favorite" && <StarIcon weight="fill" className="size-3" />}
