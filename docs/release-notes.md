@@ -2,6 +2,15 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.7.0
+
+- Giao diện mới màu xanh, có nền trắng và nền xanh đêm. Màu vàng giờ chỉ báo việc đang chờ bạn hoặc cần xem lại.
+- Chọn giọng bằng danh sách thẻ: thấy ngay miền, nam nữ, phong cách, và nghe thử hoặc gắn sao ngay trên mỗi giọng.
+- Text to Speech có thanh đọc dưới bài: giọng đang dùng, tốc độ và nút Đọc nằm một chỗ. Bấm số tốc độ để chỉnh, bấm tên giọng để tới giọng đó trong danh sách.
+- Sửa lời video: câu bạn bấm hoặc câu đang phát hiện cỡ lớn ngay dưới video. Sửa, xem lại đoạn, nghe thử và đổi giọng tại chỗ, Enter sang câu sau.
+- Trang đầu của VietSub và Thuyết Minh có dải vàng dẫn thẳng tới bản dịch đang chờ duyệt.
+- Biểu tượng ứng dụng mới.
+
 ## 0.6.3
 
 - VietSub và Thuyết Minh có bố cục mới, nằm đầu thanh bên và mở sẵn khi vào ứng dụng. Phím tắt đổi theo: Ctrl+1 là VietSub và Thuyết Minh, Ctrl+2 là Text to Speech, Ctrl+3 là Speech to Text.
