@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { components, engine, installedEngineVersion, isPinned, root } from "./ai-components.mjs";
+import { isSignedFor, readVersions, releaseNotes, versionProblem } from "./release-checks.mjs";
 import { readSigningPassword, runTauri, signingKey, signingPasswordFile } from "./tauri.mjs";
 
 const tauriDir = join(root, "src-tauri");
@@ -16,6 +17,8 @@ function fail(message) {
 }
 
 if (process.platform !== "win32") fail("Chỉ đóng gói được trên Windows.");
+const mixedVersions = versionProblem(readVersions());
+if (mixedVersions) fail(mixedVersions);
 // Ship exactly what the app was tested with. The downloaded engine archive itself is not packaged.
 if (installedEngineVersion() !== engine.version) fail(`Engine không phải ${engine.version}. Chạy: npm run download-ai`);
 const models = components.filter((component) => component !== engine).flatMap((component) => component.files);
@@ -43,7 +46,7 @@ const { version, plugins } = JSON.parse(readFileSync(join(tauriDir, "tauri.conf.
 const canSign = plugins.updater.pubkey !== "";
 const signing = { TAURI_SIGNING_PRIVATE_KEY: process.env.TAURI_SIGNING_PRIVATE_KEY ?? signingKey };
 if (canSign && !process.env.TAURI_SIGNING_PRIVATE_KEY && !existsSync(signingKey)) fail(`Thiếu khóa ký bản cập nhật tại ${signingKey}.`);
-const notes = releaseNotes();
+const notes = releaseNotes(version);
 if (canSign && !notes) fail(`Thêm mục "## ${version}" vào docs/release-notes.md. Người dùng đọc phần này trước khi cập nhật.`);
 
 // Never as an argument: other programs can see those.
@@ -65,13 +68,6 @@ function isPasswordRight() {
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
-}
-
-/** What changed in this version, as the update screen shows it. */
-function releaseNotes() {
-  const sections = readFileSync(join(root, "docs", "release-notes.md"), "utf8").split(/^## /m).slice(1);
-  const section = sections.find((text) => text.split(/\r?\n/, 1)[0].trim() === version);
-  return section?.slice(section.indexOf("\n")).trim() ?? "";
 }
 
 const bundles = join(tauriDir, "target", "release", "bundle", "nsis");
@@ -101,17 +97,20 @@ if (!canSign) {
   // Installed apps fetch this one: it leaves the engine and models on the computer as they are.
   const name = `SpeechBee-${version}-update.exe`;
   const installer = bundle(name, '{"bundle":{"createUpdaterArtifacts":true}}', signing);
+  const signature = readFileSync(`${installer}.sig`, "utf8");
+  // With another key every installed app would refuse the update.
+  if (!isSignedFor(plugins.updater.pubkey, signature, readFileSync(join(releaseDir, name)))) fail("Chữ ký bản cập nhật không khớp khóa công khai trong app.");
   const latest = {
     version,
     notes,
     pub_date: new Date().toISOString(),
     platforms: {
       "windows-x86_64": {
-        signature: readFileSync(`${installer}.sig`, "utf8"),
+        signature,
         url: `${plugins.updater.endpoints[0].replace("/latest/download/latest.json", `/download/v${version}`)}/${name}`,
       },
     },
   };
   writeFileSync(join(releaseDir, "latest.json"), `${JSON.stringify(latest, null, 2)}\n`);
-  console.log(`Đăng cả ba tệp lên GitHub Releases với thẻ v${version}: hai bộ cài và latest.json.`);
+  console.log("Để đăng lên GitHub, chạy: npm run release. Lệnh đó kiểm tra và đóng gói lại từ đầu.");
 }

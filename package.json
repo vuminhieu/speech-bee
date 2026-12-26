@@ -13,7 +13,8 @@
     "download-dubbing": "node scripts/download-dubbing-components.mjs",
     "check-updates": "node scripts/check-ai-updates.mjs",
     "create-signing-key": "node scripts/create-signing-key.mjs",
-    "package": "node scripts/package-windows.mjs"
+    "package": "node scripts/package-windows.mjs",
+    "release": "node scripts/release-windows.mjs"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.2",
