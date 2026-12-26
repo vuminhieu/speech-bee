@@ -1,6 +1,7 @@
 //! Works on a saved project and tells how far it is, for the screen and for the queue.
 
 use super::{
+    film::renew,
     job::Job,
     library::{overall, Library},
     project::{Line, Project, Step},
@@ -54,6 +55,8 @@ pub fn work(app: &AppHandle, run: &Run, on_progress: impl Fn(DubbingProgress), p
     let projects = &app.state::<Library>().projects;
     let (studio, tts) = (app.state::<Studio>(), app.state::<TtsEngine>());
     let mut project = Project::open(projects, run.id)?;
+    // The film can get another name at any time, also from here on.
+    renew(&app.state::<Store>(), &mut project);
     prepare(&mut project);
     project.translate_missing();
     // Also when the work will stop for the review: nobody should correct a thousand lines in vain.
@@ -91,15 +94,28 @@ pub fn work(app: &AppHandle, run: &Run, on_progress: impl Fn(DubbingProgress), p
     // Taken once: all lines of one run are read by the same words.
     let words = app.state::<Store>().words();
     let go_on = |project: &mut Project, last| studio.work(project, last, &tts, &words, run.job, &report, &remember);
-    let checked = match run.before_writing {
-        Some(check) => go_on(&mut project, last.min(Step::Mix)).and_then(|()| check(&mut project)),
-        None => Ok(()),
+    let looks_again = last == Step::Write && project.film.is_some() || run.before_writing.is_some();
+    let checked = if looks_again {
+        go_on(&mut project, last.min(Step::Mix)).and_then(|()| {
+            renew(&app.state::<Store>(), &mut project);
+            run.before_writing.map_or(Ok(()), |check| check(&mut project))
+        })
+    } else {
+        Ok(())
     };
-    match checked.and_then(|()| go_on(&mut project, last)) {
+    let worked = match checked.and_then(|()| go_on(&mut project, last)) {
         Err(_) if run.job.is_cancelled() => Ok(None),
         Err(e) => Err(e),
         Ok(()) => Ok(Some(project)),
+    };
+    // Whoever gave the film its name could not change this project meanwhile.
+    if let Ok(mut saved) = Project::open(projects, run.id) {
+        // When this fails, the next start of the app does it.
+        if renew(&app.state::<Store>(), &mut saved) && saved.save(projects).is_ok() {
+            return worked.map(|project| project.map(|_| saved));
+        }
     }
+    worked
 }
 
 /// Stops the translator when reading ahead was cancelled: whatever that was for may not use it, and it fills most of the

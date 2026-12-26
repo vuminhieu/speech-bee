@@ -1,6 +1,7 @@
 //! Works through the queue of videos on a thread of its own, one step at a time.
 
 use super::{
+    film::InFilm,
     job::Job,
     library::Library,
     project::{Language, Name, Project, Step},
@@ -57,6 +58,7 @@ struct Now {
 pub struct QueueItem {
     id: String,
     title: String,
+    film: Option<InFilm>,
     language: Language,
     next_step: Option<Step>,
     waits_for_review: bool,
@@ -203,6 +205,7 @@ pub fn view(app: &AppHandle) -> QueueView {
         let project = project.as_ref();
         QueueItem {
             title: project.map_or_else(|| id.clone(), Project::title),
+            film: project.and_then(|p| p.film.clone()),
             language: project.map_or_else(Language::default, |p| p.language),
             next_step: project.and_then(Project::next_step),
             waits_for_review: project.is_some_and(Project::waits_for_review),

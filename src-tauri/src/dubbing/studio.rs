@@ -126,8 +126,8 @@ impl Studio {
             let least = if project.adds.voice() { source.seconds * MIXING_BYTES } else { 0.0 };
             needs.push((folder, ((source.seconds * working) as u64).saturating_sub(there).max(least as u64)));
         }
-        let out = project.output.as_deref().and_then(Path::parent).or(project.video.parent());
-        if let (Step::Write, Some(out)) = (last, out) {
+        let out = project.output.as_deref().and_then(Path::parent).unwrap_or(project.first_folder());
+        if last == Step::Write {
             needs.push((out.to_path_buf(), source.bytes + (source.seconds * ADDED_BYTES) as u64));
         }
         needs
@@ -310,6 +310,9 @@ impl Studio {
         // The kind of file always fits the picture, whatever name was asked for.
         let out = project.output.clone().unwrap_or_else(|| free_name(&project.first_place(adds, video.container.extension()))).with_extension(video.container.extension());
         project.output = Some(out.clone());
+        if let Some(film) = project.film.as_ref().filter(|film| out.starts_with(&film.folder)) {
+            fs::create_dir_all(&film.folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", film.folder.display()))?;
+        }
         let text = subtitles::to_srt(&cues);
         let new_subtitles = folder.join("subtitles.new.srt");
         fs::write(&new_subtitles, &text).map_err(|e| format!("Không ghi được {}: {e}", new_subtitles.display()))?;

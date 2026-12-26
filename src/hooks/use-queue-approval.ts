@@ -2,13 +2,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import type { DubbingState } from "@/hooks/use-dubbing";
 import { nextToReview } from "@/lib/dub-queue";
-import { countWithoutNames, dubbingQueue, type DubQueue, shareNames, startDubbingQueue } from "@/lib/dub-queue-api";
+import { countWithoutNames, dubbingQueue, type DubQueue, shareNames, startDubbingQueue, type WithoutNames } from "@/lib/dub-queue-api";
 import { approveDubbing } from "@/lib/dubbing-api";
 import { errorMessage } from "@/lib/format";
 
 /** Approves a video of the queue: the queue makes the rest, and the user goes on with the next translation. */
 export function useQueueApproval(dubbing: DubbingState, queue: DubQueue) {
-  const [asked, setAsked] = useState<{ id: string; title: string; count: number } | null>(null);
+  const [asked, setAsked] = useState<{ id: string; title: string; count: WithoutNames } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const finish = async (id: string, title: string, share: boolean) => {
@@ -43,8 +43,8 @@ export function useQueueApproval(dubbing: DubbingState, queue: DubQueue) {
       if (busy) return;
       // What is still being typed belongs to it.
       if (!(await dubbing.allSaved())) return;
-      const count = await countWithoutNames(id).catch(() => 0);
-      if (count > 0) setAsked({ id, title, count });
+      const count = await countWithoutNames(id).catch(() => ({ videos: 0, later: false }));
+      if (count.videos > 0 || count.later) setAsked({ id, title, count });
       else await finish(id, title, false);
     },
     answer: (share: boolean) => asked && void finish(asked.id, asked.title, share),

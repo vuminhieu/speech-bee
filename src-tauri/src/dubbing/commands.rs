@@ -2,6 +2,7 @@
 
 use super::{
     edit::{LineChange, Settings},
+    film::InFilm,
     exports::{to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
     library::{Library, Summary},
@@ -84,7 +85,7 @@ pub struct VideoLook {
     is_hdr: bool,
 }
 
-fn shown(app: &AppHandle, project: Project) -> Dubbing {
+pub fn shown(app: &AppHandle, project: Project) -> Dubbing {
     let video_found = project.video.is_file();
     if video_found {
         // Lets the window play this one file.
@@ -153,16 +154,27 @@ pub async fn look_at_video(app: AppHandle, video: PathBuf) -> Result<VideoLook, 
 pub async fn create_dubbing(app: AppHandle, video: PathBuf, name: Option<String>, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Dubbing, String> {
     blocking(move || {
         check_models(&app.state::<DataRoot>(), language)?;
-        make_project(&app, video, name.as_deref(), language, settings, stop_for_review, subtitles).map(|project| shown(&app, project))
+        make_project(&app, video, Called::Name(name.as_deref()), language, settings, stop_for_review, subtitles).map(|project| shown(&app, project))
     })
     .await
 }
 
-/// Leaves nothing behind when the video cannot be dubbed. Without a `name` it is called like the video.
-pub fn make_project(app: &AppHandle, video: PathBuf, name: Option<&str>, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Project, String> {
+/// How a new dubbing is called.
+pub enum Called<'a> {
+    /// Without one it is called like the video.
+    Name(Option<&'a str>),
+    /// Checked before.
+    Episode(InFilm),
+}
+
+/// Leaves nothing behind when the video cannot be dubbed.
+pub fn make_project(app: &AppHandle, video: PathBuf, called: Called, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Project, String> {
     let (studio, projects) = (app.state::<Studio>(), &app.state::<Library>().projects);
     let mut project = Project::new(video, settings.kind, settings.voice.clone());
-    project.name = project.name_from(name.unwrap_or_default())?;
+    match called {
+        Called::Name(name) => project.name = project.name_from(name.unwrap_or_default())?,
+        Called::Episode(film) => project.film = Some(film),
+    }
     project.language = language;
     project.approved = !stop_for_review;
     let folder = Project::folder(projects, &project.id)?;
@@ -283,6 +295,9 @@ pub async fn delete_dubbing(app: AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn rename_dubbing(app: AppHandle, id: String, name: String) -> Result<Dubbing, String> {
     let change = move |p: &mut Project| {
+        if p.film.is_some() {
+            return Err("Đây là một tập phim. Hãy đổi tên phim hoặc đổi số tập.".into());
+        }
         let name = p.name_from(&name)?;
         p.rename(name);
         Ok(())
@@ -398,7 +413,9 @@ pub async fn export_dubbing(
             dialog = dialog.set_parent(&window);
         }
         if let (Some(folder), Some(name)) = (earlier.parent(), earlier.file_name()) {
-            dialog = dialog.set_directory(folder).set_file_name(name.to_string_lossy());
+            // The one of a film is only made when its first video is written.
+            let there = folder.ancestors().find(|folder| folder.is_dir()).unwrap_or(folder);
+            dialog = dialog.set_directory(there).set_file_name(name.to_string_lossy());
         }
         let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
         let chosen = chosen.into_path().map_err(|e| format!("Đường dẫn không hợp lệ: {e}"))?;
@@ -445,7 +462,8 @@ pub async fn remake_dubbing(
         app.state::<Studio>().check_space(&project, Step::Write)?;
         // Reading may have taken long, and the user may have saved something under that name meanwhile.
         let look_again = |project: &mut Project| {
-            if project.output.as_ref().is_some_and(|output| output.exists()) {
+            // Or the film got another name, and with it the video.
+            if project.output.as_ref().is_none_or(|output| output.exists()) {
                 project.output = Some(if replace { same_place(projects, project, &video)? } else { new_place(project, &video) });
             }
             Ok(())

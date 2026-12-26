@@ -34,6 +34,19 @@ pub struct Settings {
 }
 
 impl Project {
+    pub fn settings(&self) -> Settings {
+        Settings {
+            kind: self.kind,
+            notes: self.notes.clone(),
+            names: self.names.clone(),
+            voice: self.voice.clone(),
+            original_voice: self.original_voice,
+            adds: self.adds,
+            burn_subtitles: self.burn_subtitles,
+            look: self.look,
+        }
+    }
+
     /// Only reading and writing are done again, and reading only takes time for the changed lines.
     pub fn change_lines(&mut self, changes: Vec<LineChange>) -> Result<(), String> {
         if changes.iter().any(|change| change.index >= self.lines.len()) {

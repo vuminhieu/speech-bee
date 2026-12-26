@@ -1,6 +1,7 @@
 //! What dubbed videos and the episodes of a film are called. The window shows these names before the work begins, so
 //! `src/lib/video-names.ts` follows the same rules, and both are checked with `tests/fixtures/video-names.json`.
 
+use serde::{Deserialize, Serialize};
 use std::{fmt, str::FromStr};
 use unicode_normalization::UnicodeNormalization;
 
@@ -25,7 +26,8 @@ fn is_reserved(name: &str) -> bool {
 }
 
 /// Which part of a film a video is.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub enum Episode {
     One(u16),
     /// Several in one video.
@@ -48,6 +50,20 @@ impl FromStr for Episode {
             number(typed).map(Self::One)
         };
         found.ok_or_else(|| "Số tập phải là số như 7, hoặc 7-8 khi một tệp có hai tập.".into())
+    }
+}
+
+impl TryFrom<String> for Episode {
+    type Error = String;
+
+    fn try_from(saved: String) -> Result<Self, String> {
+        saved.parse()
+    }
+}
+
+impl From<Episode> for String {
+    fn from(episode: Episode) -> Self {
+        episode.to_string()
     }
 }
 

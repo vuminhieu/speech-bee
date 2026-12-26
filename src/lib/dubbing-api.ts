@@ -63,12 +63,22 @@ export interface DubLine {
   placed: { at: number; until: number; speed: number } | null;
 }
 
+/** Which part of a film a dubbing is. Its title is made from it. */
+export interface EpisodeOf {
+  /** Of the film. */
+  id: string;
+  name: string;
+  /** See `episodeFrom`. */
+  episode: string;
+}
+
 export interface Dubbing extends DubbingSettings {
   id: string;
   language: DubbingLanguage;
   video: string;
   /** Given by the user. */
   name: string | null;
+  film: EpisodeOf | null;
   /** `name`, or what the video is called. */
   title: string;
   output: string | null;
@@ -119,6 +129,7 @@ export interface DubbingSummary {
   id: string;
   video: string;
   title: string;
+  film: EpisodeOf | null;
   nextStep: DubbingStep | null;
   waitsForReview: boolean;
   exported: boolean;

@@ -2,6 +2,7 @@
 
 use super::{
     exports::finished_videos,
+    film::InFilm,
     project::{Adds, Project},
     studio::{free_name, name_for},
     video_names::safe_file_name,
@@ -47,7 +48,17 @@ fn is_made_from(path: &Path, stem: &str) -> bool {
     plain.file_stem().is_some_and(|name| name.to_string_lossy() == finished_stem(stem, Adds::Both))
 }
 
-fn finished_stem(stem: &str, adds: Adds) -> String {
+/// Fails when Windows would not take the path of a video that is called so in this folder.
+pub fn check_length(folder: &Path, stem: &str) -> Result<(), String> {
+    /// Windows allows 259. The rest is for a number, and for the subtitles beside it.
+    const LONGEST: usize = 240;
+    if folder.join(finished_stem(stem, Adds::Both)).to_string_lossy().encode_utf16().count() > LONGEST {
+        return Err("Tên này cộng với đường dẫn thư mục thì quá dài. Hãy đặt tên ngắn hơn.".into());
+    }
+    Ok(())
+}
+
+pub fn finished_stem(stem: &str, adds: Adds) -> String {
     format!("{stem} ({})", adds.label())
 }
 
@@ -58,13 +69,18 @@ impl Project {
 
     /// What its files are called, before ` (tiếng Việt)`. Without a name it is exactly the one of the original.
     pub fn file_stem(&self) -> String {
+        let title = self.film.as_ref().map(InFilm::title);
         // Earlier versions also took names that no file can have.
-        self.name.as_deref().and_then(safe_file_name).unwrap_or_else(|| self.original_stem())
+        title.as_deref().or(self.name.as_deref()).and_then(safe_file_name).unwrap_or_else(|| self.original_stem())
     }
 
-    /// Where the first video goes: beside the original.
+    /// The folder for the first video: that of the film, or of the original.
+    pub fn first_folder(&self) -> &Path {
+        self.film.as_ref().map(|film| &*film.folder).or(self.video.parent()).unwrap_or(Path::new(""))
+    }
+
     pub fn first_place(&self, adds: Adds, extension: &str) -> PathBuf {
-        self.video.with_file_name(format!("{}.{extension}", finished_stem(&self.file_stem(), adds)))
+        self.first_folder().join(format!("{}.{extension}", finished_stem(&self.file_stem(), adds)))
     }
 
     /// Beside `last`, when that still has the name from before. `None` when it has the present one, or one the user chose
@@ -78,29 +94,33 @@ impl Project {
 
     /// The name for what the user typed, `None` for the one of the original. Fails when no file can have it.
     pub fn name_from(&self, typed: &str) -> Result<Option<String>, String> {
-        /// Windows allows 259. The rest is for a number, and for the subtitles beside it.
-        const LONGEST: usize = 240;
         let Some(name) = checked_name(typed)?.filter(|name| *name != self.original_stem().split_whitespace().collect::<Vec<_>>().join(" ")) else { return Ok(None) };
         let stem = safe_file_name(&name).ok_or("Tên này không dùng làm tên tệp được. Hãy đặt tên có chữ hoặc số.")?;
-        let place = self.video.with_file_name(finished_stem(&stem, Adds::Both));
-        if place.to_string_lossy().encode_utf16().count() > LONGEST {
-            return Err("Tên này cộng với đường dẫn thư mục thì quá dài. Hãy đặt tên ngắn hơn.".into());
-        }
+        check_length(self.video.parent().unwrap_or(Path::new("")), &stem)?;
         Ok(Some(name))
     }
 
     /// Files that are there keep their names.
     pub fn rename(&mut self, name: Option<String>) {
+        if self.call_anew(|project| project.name = name) {
+            self.output = last_video(self).map(PathBuf::from);
+        }
+    }
+
+    /// For any change of what it is called. Returns whether it forgot where the next video was to go: that was chosen by
+    /// the old name. Nothing takes its place, because work that is running would write over it.
+    pub fn call_anew(&mut self, change: impl FnOnce(&mut Self)) -> bool {
         let before = self.file_stem();
         self.renamed |= last_place(self).is_some_and(|last| is_made_from(last, &before));
         // A place the app chose by the old name, where nothing was written: the work was cancelled.
-        let folders = [Some(&*self.video), last_place(self)].map(|path| path.and_then(Path::parent));
+        let folders = [Some(self.first_folder()), last_place(self).and_then(Path::parent)];
         let is_unused = |path: &PathBuf| !path.exists() && self.exports.iter().all(|export| export.path != *path);
-        if self.output.as_ref().is_some_and(|path| is_unused(path) && folders.contains(&path.parent()) && is_made_from(path, &before)) {
+        let is_old = self.output.as_ref().is_some_and(|path| is_unused(path) && folders.contains(&path.parent()) && is_made_from(path, &before));
+        if is_old {
             self.output = None;
-            self.output = last_video(self).map(PathBuf::from);
         }
-        self.name = name;
+        change(self);
+        is_old
     }
 }
 

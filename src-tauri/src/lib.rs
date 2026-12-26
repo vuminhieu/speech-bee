@@ -67,6 +67,8 @@ pub fn run() -> ExitCode {
             app.manage(dubbing::tools::Installer::default());
             app.manage(root);
             app.manage(dubbing::queue_worker::Queue::default());
+            // Before the queue can work. The app works without it, and the next start tries again.
+            let _ = dubbing::film::match_films(&app.state::<saved::Store>(), &app.state::<dubbing::library::Library>());
             dubbing::queue_worker::start(handle);
 
             // Windows made from the configuration alone ask for permission on every paste button click.
@@ -156,6 +158,16 @@ pub fn run() -> ExitCode {
             dubbing::queue_commands::order_dubbing_queue,
             dubbing::queue_commands::remove_from_dubbing_queue,
             dubbing::queue_commands::retry_in_dubbing_queue,
+            dubbing::film_commands::list_films,
+            dubbing::film_commands::rename_dubbing_film,
+            dubbing::film_commands::change_film_folder,
+            dubbing::film_commands::change_film_settings,
+            dubbing::film_commands::count_without_film_names,
+            dubbing::film_commands::share_film_names,
+            dubbing::film_commands::set_dubbing_episode,
+            dubbing::film_commands::ungroup_film,
+            dubbing::film_commands::delete_dubbing_film,
+            dubbing::film_commands::show_film_folder,
             dubbing::commands::export_dubbing,
             dubbing::commands::remake_dubbing,
             dubbing::commands::cancel_dubbing,
