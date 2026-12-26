@@ -1,11 +1,12 @@
 import { CheckIcon, EyeIcon, EyeSlashIcon, FilmSlateIcon, type Icon, PencilSimpleIcon, SpeakerHighIcon, StarIcon, TrashIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { VoiceAvatar } from "@/components/voice-avatar";
 import type { VoiceActions } from "@/components/voice-card";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
 import type { Preview } from "@/hooks/use-voice-preview";
 import type { Voice } from "@/lib/api";
-import { describeVoice, voiceTint } from "@/lib/voice-list";
+import { describeVoice } from "@/lib/voice-list";
 
 interface Props {
   voice: Voice;
@@ -21,7 +22,7 @@ export function VoiceDetails({ voice, forSpeech, forDubbing, preview, onPreview,
   return (
     <div className="flex flex-col gap-5 px-6 pt-7 pb-7">
       <div className="flex items-center gap-4">
-        <span className={cn("hexagon h-16 w-14 shrink-0", voiceTint(voice))} aria-hidden />
+        <VoiceAvatar voice={voice} playing={preview?.voiceId === voice.id && preview.phase === "playing"} className="size-16 text-xl" />
         <div className="min-w-0">
           <h2 className="text-xl leading-snug [overflow-wrap:anywhere]">{voice.name}</h2>
           <p className="text-muted-foreground text-sm">{voice.custom ? "Tạo từ bản ghi âm" : describeVoice(voice)}</p>

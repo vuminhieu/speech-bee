@@ -43,12 +43,11 @@ GitHub Actions (`.github/workflows/test.yml`) chạy các test không cần mô 
 src/                    Giao diện React
 ├── styles/theme.css    Màu, font, bo góc: đổi giao diện ở đây
 ├── screens/            Sáu màn hình: speak, transcribe, dub, voices, storage, settings
-├── components/         Trang giấy nhập văn bản, bảng tổ ong, sóng âm, các bản đã đọc, form tạo giọng
+├── components/         Trang giấy nhập văn bản, danh sách giọng, sóng âm, các bản đã đọc, form tạo giọng
 ├── components/ui/      Component shadcn/ui, sửa trực tiếp được
 ├── hooks/              Danh sách giọng, đọc và hủy, bản nháp, kéo thả tệp, nghe thử, cài đặt
 ├── components/split-view.tsx  Hai khung với vạch kéo được, dùng ở mọi màn trừ phần Giao diện và Cập nhật
 ├── lib/pane-width.ts   Giới hạn và cách đổi bề rộng khung; có test
-├── lib/honeycomb.ts    Số giọng trong một hàng tổ ong; có test
 ├── lib/playback.ts     Mỗi lúc chỉ phát một âm thanh
 ├── lib/dub-state.ts    Chữ và nút theo trạng thái bản lồng tiếng; có test
 ├── lib/dub-result.ts   Ba loại video, bước cần làm và thời gian dự kiến; có test

@@ -1,12 +1,13 @@
 import { FileTextIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { HoneycombVoicePicker } from "@/components/honeycomb-voice-picker";
-import { MAX_SPEED, MIN_SPEED, SpeechControls } from "@/components/speech-controls";
+import { SpeechControls } from "@/components/speech-controls";
+import { MAX_SPEED, MIN_SPEED } from "@/components/speed-choice";
 import { SplitView } from "@/components/split-view";
 import { TakesPanel } from "@/components/takes-panel";
 import { TaskError } from "@/components/task-error";
 import { type TextRange, TextSheet } from "@/components/text-sheet";
+import { VoicePicker } from "@/components/voice-picker";
 import type { Readings } from "@/hooks/use-readings";
 import { useSpeech } from "@/hooks/use-speech";
 import { useStoredState } from "@/hooks/use-stored-state";
@@ -15,7 +16,7 @@ import type { Voices } from "@/hooks/use-voices";
 import type { PaneSize } from "@/lib/pane-width";
 import { LONG_TEXT_CHARS, MAX_SPEECH_CHARS, sentenceStart } from "@/lib/speech-estimate";
 
-/** Room for four voices next to each other, or up to six. */
+/** Room for one column of voices, or for two when it is dragged wider. */
 const VOICES: PaneSize = { unit: "rem", usual: 25, min: 20, max: 36 };
 const NOTHING_SELECTED: TextRange = { start: 0, end: 0 };
 /** Text that grows by more than this at once was pasted, not typed. */
@@ -30,6 +31,8 @@ export function SpeakScreen({ active, voices, readings }: { active: boolean; voi
   const [expanded, setExpanded] = useState(() => isLong(draft.text));
   const [speed, setSpeed] = useStoredState("speed", 1, isSpeed);
   const [openId, setOpenId] = useState<string | null>(null);
+  /** How often the voice in use was looked for in the list. */
+  const [voiceSearches, setVoiceSearches] = useState(0);
   const { running, error, speak, cancel } = useSpeech();
   const textarea = useRef<HTMLTextAreaElement>(null);
   const voice = voices.selected;
@@ -82,7 +85,7 @@ export function SpeakScreen({ active, voices, readings }: { active: boolean; voi
   };
 
   return (
-    <SplitView id="speak" label="Giọng đọc" narrow="keep" size={VOICES} side={<HoneycombVoicePicker {...voices} />}>
+    <SplitView id="speak" label="Giọng đọc" narrow="keep" size={VOICES} side={<VoicePicker voices={voices} searches={voiceSearches} />}>
       <section className="flex h-full min-h-0 flex-col p-7 pb-5 short:pt-4">
         <div className="mb-4 flex items-baseline justify-between gap-5 short:mb-2">
           <h1 className="shrink-0 text-2xl">Text to Speech</h1>
@@ -106,6 +109,8 @@ export function SpeakScreen({ active, voices, readings }: { active: boolean; voi
             onToggleExpanded={readings.takes.length > 0 ? () => setExpanded(!expanded) : undefined}
           >
             <SpeechControls
+              voice={voice}
+              onShowVoice={() => setVoiceSearches((count) => count + 1)}
               chars={target.length}
               isSelection={selected !== ""}
               blocked={blocked()}

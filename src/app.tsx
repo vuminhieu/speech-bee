@@ -128,7 +128,7 @@ export function App() {
   return (
     <MotionConfig reducedMotion={settings.calm ? "always" : "never"}>
       <LazyMotion features={domMax}>
-        <div className="flex h-full">
+        <div className="flex h-full bg-(image:--shell)">
           <Sidebar
             items={items}
             last={{
@@ -155,7 +155,7 @@ export function App() {
           />
           <UpdateNotice updates={updates} allowed={!updatesShown} narrow={narrowSidebar} />
           {/* Screens stay mounted so typed text and results survive navigation. */}
-          <main className="@container/screen bg-card studio-surface relative my-2.5 mr-2.5 min-w-0 flex-1 overflow-hidden rounded-2xl border">
+          <main className="@container/screen bg-card studio-surface relative my-2.5 mr-2.5 min-w-0 flex-1 overflow-hidden rounded-3xl border">
             <div className="screen" hidden={screen !== "speak"} inert={screen !== "speak"}>
               <SpeakScreen active={screen === "speak"} voices={voices} readings={readings} />
             </div>

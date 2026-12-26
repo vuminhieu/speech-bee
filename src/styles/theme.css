@@ -11,53 +11,66 @@
 @custom-variant short (@media (max-height: 700px));
 
 /*
- * Tactile Honey Studio Design System
+ * Electric Blue Studio Design System
  * Every colour, elevation, font and corner radius of the app is defined here.
  * Components consume semantic tokens only; light and dark themes stay WCAG AA compliant.
+ * Blue is for what can be pressed or is chosen. Honey yellow only says that something waits for the user.
  */
 :root {
   color-scheme: light;
-  --background: #e9efec;
-  --foreground: #192220;
-  --card: #fafcfb;
+  --background: #eef0fb;
+  --foreground: #0d1130;
+  --card: #ffffff;
   --card-foreground: var(--foreground);
   --popover: #ffffff;
   --popover-foreground: var(--foreground);
-  --primary: #f2b01e;
-  --primary-foreground: #261a02;
-  --secondary: #dde5e2;
+  --primary: #2f43fa;
+  --primary-foreground: #ffffff;
+  --secondary: #e4e7f7;
   --secondary-foreground: var(--foreground);
-  --muted: #dfe6e3;
-  --muted-foreground: #52615c;
-  --accent: #fdefc8;
-  --accent-foreground: #473202;
-  --destructive: #b53528;
-  --success: #1b7f56;
-  --success-soft: #d9f2e6;
-  --border: #cfd9d4;
-  --input: #80908a;
-  --ring: #a87406;
-  --ring-soft: rgb(242 176 30 / 0.22);
+  --muted: #e4e7f7;
+  --muted-foreground: #545b7d;
+  --accent: #e0e3ff;
+  --accent-foreground: #1c2bb8;
+  --destructive: #c0293b;
+  --success: #14774f;
+  --success-soft: #d8f3e6;
+  /* Waits for the user, or needs a look. */
+  --warning: #8a4b00;
+  --warning-soft: #fff0d6;
+  --honey: #f2b01e;
+  --border: #d6daee;
+  --input: #7f86a8;
+  /* Also for blue text and icons: in the dark theme `--primary` is too dark for them. */
+  --ring: #2f43fa;
+  --ring-soft: rgb(47 67 250 / 0.18);
+
+  /* The frame of the window with the sidebar. White text has at least 6:1 everywhere on it. */
+  --shell: radial-gradient(90% 45% at 0% 100%, #3d2fd0, transparent 70%), linear-gradient(170deg, #2f43fa, #2436d8 38%, #141d78 72%, #0a0e38);
+  /* The band that invites to choose a video. */
+  --hero: radial-gradient(60% 160% at 8% 110%, #4d38e6, transparent 60%), linear-gradient(100deg, #2f43fa, #2638dd 45%, #141d78);
+  --shell-active: #ffffff;
+  --shell-active-foreground: #1c2bb8;
 
   /* Layered surface depth & tinted shadows */
   --surface-elevated: #ffffff;
   --surface-highlight: rgb(255 255 255 / 0.78);
-  --shadow-surface: 0 1px 2px rgb(25 34 32 / 0.05), 0 8px 24px -12px rgb(25 34 32 / 0.08);
-  --shadow-elevated: 0 2px 6px rgb(25 34 32 / 0.06), 0 14px 32px -12px rgb(25 34 32 / 0.14);
-  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 2px 8px -2px rgb(168 116 6 / 0.35);
+  --shadow-surface: 0 1px 2px rgb(20 29 120 / 0.05), 0 8px 24px -12px rgb(20 29 120 / 0.12);
+  --shadow-elevated: 0 2px 6px rgb(20 29 120 / 0.07), 0 14px 32px -12px rgb(20 29 120 / 0.2);
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 4px 14px -4px rgb(47 67 250 / 0.5);
 
   /* Waveform bars: at least 3:1 against each other and the surface behind. */
-  --wave: #7a8a84;
-  --wave-played: #473202;
+  --wave: #868dad;
+  --wave-played: #1c2896;
   /* Lines of a dubbed video that were worded shorter. */
-  --shortened: #276e91;
+  --shortened: #5b3fc4;
   --radius: 0.75rem;
 
-  /* Voice cells, tinted by region. */
-  --region-north: #cbe1ed;
-  --region-central: #e5d6ec;
-  --region-south: #cbe7d0;
-  --region-own: #fbdcc4;
+  /* Voices, coloured by region. White initials have at least 4.5:1 on the lighter end. */
+  --region-north: linear-gradient(140deg, #4a62f5, #1c2896);
+  --region-central: linear-gradient(140deg, #8a5be0, #4c2496);
+  --region-south: linear-gradient(140deg, #0e8577, #0a4a5e);
+  --region-own: linear-gradient(140deg, #b85410, #7a2c0c);
 
   --font-body: "Be Vietnam Pro", sans-serif;
   --font-display: "Bricolage Grotesque Variable", "Be Vietnam Pro", sans-serif;
@@ -65,40 +78,41 @@
 
 .dark {
   color-scheme: dark;
-  --background: #111615;
-  --foreground: #e8eeec;
-  --card: #18201e;
-  --popover: #1f2926;
-  --primary: #f5ba34;
-  --primary-foreground: #241902;
-  --secondary: #25302d;
-  --muted: #242f2c;
-  --muted-foreground: #96a7a1;
-  --accent: #3f310e;
-  --accent-foreground: #fde8ae;
-  --destructive: #f08a7d;
-  --success: #4cc992;
-  --success-soft: #1a3a2d;
-  --border: #2a3632;
-  --input: #62736d;
-  --ring: #f5ba34;
-  --ring-soft: rgb(245 186 52 / 0.2);
+  --background: #080b20;
+  --foreground: #eceefc;
+  --card: #10142e;
+  --popover: #171c3d;
+  --primary: #4a5cff;
+  --primary-foreground: #ffffff;
+  --secondary: #1c2247;
+  --muted: #1c2247;
+  --muted-foreground: #a0a7cc;
+  --accent: #232b6b;
+  --accent-foreground: #d5daff;
+  --destructive: #ff8b93;
+  --success: #4fd39b;
+  --success-soft: #12392d;
+  --warning: #f5b95c;
+  --warning-soft: #3a2a10;
+  --border: #262d57;
+  --input: #666e9c;
+  --ring: #8f9bff;
+  --ring-soft: rgb(143 155 255 / 0.22);
+
+  --shell: radial-gradient(120% 40% at 0% 0%, #1b2791, transparent 70%), linear-gradient(180deg, #0b1030, #080b20);
+  --shell-active: #232b6b;
+  --shell-active-foreground: #d5daff;
 
   /* Layered surface depth & tinted shadows */
-  --surface-elevated: #212c29;
+  --surface-elevated: #181d40;
   --surface-highlight: rgb(255 255 255 / 0.06);
   --shadow-surface: 0 1px 2px rgb(0 0 0 / 0.28), 0 12px 28px -12px rgb(0 0 0 / 0.45);
   --shadow-elevated: 0 4px 12px rgb(0 0 0 / 0.34), 0 18px 40px -12px rgb(0 0 0 / 0.58);
-  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.32), 0 4px 14px -3px rgb(245 186 52 / 0.32);
+  --shadow-primary: inset 0 1px 0 rgb(255 255 255 / 0.18), 0 4px 16px -4px rgb(74 92 255 / 0.5);
 
-  --wave: #60706a;
-  --wave-played: #ffd15e;
-  --shortened: #6eb3d4;
-
-  --region-north: #243f4f;
-  --region-central: #412f4a;
-  --region-south: #24432f;
-  --region-own: #543823;
+  --wave: #666e9c;
+  --wave-played: #d5daff;
+  --shortened: #b7a4ff;
 }
 
 @theme {
@@ -124,6 +138,9 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-honey: var(--honey);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -166,6 +183,17 @@
 
 @utility hexagon {
   clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+}
+
+/* The sidebar lies on the blue frame in both themes, so what is inside gets its own colours. */
+@utility on-shell {
+  --foreground: #ffffff;
+  --muted-foreground: rgb(255 255 255 / 0.88);
+  --muted: rgb(255 255 255 / 0.18);
+  --border: rgb(255 255 255 / 0.2);
+  --input: rgb(255 255 255 / 0.5);
+  --ring: #ffffff;
+  color: var(--foreground);
 }
 
 @utility studio-surface {

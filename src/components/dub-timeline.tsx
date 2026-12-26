@@ -6,9 +6,10 @@ import type { DubLine } from "@/lib/dubbing-api";
 /** Seconds in sight. */
 const SHOWN = 60;
 
+// The shortened ones also differ in shape: their colour alone is too close to the usual one.
 const KINDS = [
   { name: "Vừa vặn", color: "bg-(--wave)" },
-  { name: "Đã rút gọn", color: "bg-shortened" },
+  { name: "Đã rút gọn", color: "bg-shortened shadow-[inset_0_4px_0_var(--card)] border border-shortened" },
   { name: "Cần xem", color: "bg-destructive" },
   { name: "Giữ tiếng gốc", color: "border border-(--wave)" },
 ];

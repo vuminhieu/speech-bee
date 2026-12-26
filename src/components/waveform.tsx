@@ -90,7 +90,7 @@ export function Waveform({ clip, autoPlay = false, height = 64, playToggle: oute
           end: Math.min(max, seconds),
           minLength: min,
           maxLength: max,
-          color: "rgb(242 176 30 / 0.28)",
+          color: "color-mix(in srgb, var(--ring) 28%, transparent)",
         });
         onChange.current?.({ start: region.start, end: region.end });
         region.on("update-end", () => onChange.current?.({ start: region.start, end: region.end }));

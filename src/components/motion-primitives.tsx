@@ -15,7 +15,7 @@ export const SPRING_GENTLE = {
   damping: 30,
 };
 
-/** Tactile pop spring for celebratory badges and honeycomb cells. */
+/** Tactile pop spring for celebratory badges. */
 export const SPRING_POP = {
   type: "spring" as const,
   stiffness: 420,
@@ -30,7 +30,7 @@ interface StudioProgressProps {
   className?: string;
 }
 
-/** Smooth GPU-accelerated progress bar with an animated honey sheen. */
+/** Smooth GPU-accelerated progress bar with an animated sheen. */
 export function StudioProgress({ value, label, size = "md", className }: StudioProgressProps) {
   const clamped = value === null ? null : Math.max(0, Math.min(1, value));
   const heights = { sm: "h-1.5", md: "h-2", lg: "h-3" };

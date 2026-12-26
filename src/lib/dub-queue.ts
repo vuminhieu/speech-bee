@@ -1,5 +1,7 @@
 /** What the screen says about the queue of videos. */
 import type { DubQueue, QueueItem, QueueProgress } from "./dub-queue-api.ts";
+import { groupOf } from "./dub-state.ts";
+import type { DubbingSummary } from "./dubbing-api.ts";
 
 const byName = new Intl.Collator("vi", { numeric: true, sensitivity: "base" });
 const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -41,6 +43,12 @@ export function nextToReview(queue: DubQueue, id: string): QueueItem | null {
   const at = queue.items.findIndex((item) => item.id === id);
   const others = [...queue.items.slice(at + 1), ...queue.items.slice(0, Math.max(0, at))];
   return others.find((item) => item.waitsForReview && item.leftOut === null && item.id !== id) ?? null;
+}
+
+/** The translations that can be approved now: those of the queue in its order, then the others. */
+export function toReview(queue: DubQueue, progress: QueueProgress | null, list: DubbingSummary[]): DubbingSummary[] {
+  const queued = queue.items.filter((item) => item.waitsForReview && canOpen(item, queue, progress)).flatMap((item) => list.find(({ id }) => id === item.id) ?? []);
+  return [...queued, ...list.filter((item) => groupOf(item) === "waiting" && !queue.items.some(({ id }) => id === item.id))];
 }
 
 /** Something is left that needs no decision of the user. */

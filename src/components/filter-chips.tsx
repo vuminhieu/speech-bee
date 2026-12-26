@@ -20,7 +20,7 @@ export function FilterChips<Id extends string>({ filters, counts, value, onChang
           onClick={() => onChange(id)}
           className={cn(
             "hover:bg-muted focus-visible:ring-ring/50 h-7 cursor-pointer rounded-full border px-2.5 text-[0.8125rem] whitespace-nowrap tabular-nums outline-none focus-visible:ring-3",
-            value === id && "bg-foreground text-background hover:bg-foreground border-transparent",
+            value === id && "bg-accent text-accent-foreground hover:bg-accent border-transparent font-medium",
           )}
         >
           {name} {counts[id].toLocaleString("vi-VN")}

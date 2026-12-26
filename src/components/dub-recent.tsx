@@ -85,7 +85,7 @@ export function DubRecent({ list, disabled, onOpen, onRemove, onTrim, onRename }
                 <span
                   className={cn(
                     "truncate font-medium",
-                    item.problem ? "text-destructive" : item.exported ? "text-success" : "text-ring",
+                    item.problem ? "text-destructive" : item.exported ? "text-success" : item.waitsForReview ? "text-warning" : "text-muted-foreground",
                   )}
                 >
                   {stateOf(item)}

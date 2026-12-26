@@ -15,8 +15,8 @@ import type { ThemeChoice } from "@/lib/settings";
 export type SettingsTab = "appearance" | "words" | "updates";
 
 const THEMES: { id: ThemeChoice; name: string; hint: string; icon: typeof SunIcon }[] = [
-  { id: "light", name: "Sáng", hint: "Nền sương sáng, dễ đọc ban ngày", icon: SunIcon },
-  { id: "dark", name: "Tối", hint: "Nền than dịu mắt khi làm việc lâu", icon: MoonIcon },
+  { id: "light", name: "Sáng", hint: "Nền trắng, dễ đọc ban ngày", icon: SunIcon },
+  { id: "dark", name: "Tối", hint: "Nền xanh đêm dịu mắt khi làm việc lâu", icon: MoonIcon },
   { id: "system", name: "Theo máy", hint: "Tự đổi theo giao diện Windows", icon: DesktopIcon },
 ];
 

@@ -49,7 +49,7 @@ export function DubDone({ project, voices, onEdit, onExport }: Props) {
             initial={{ scale: 0.6, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             transition={SPRING_POP}
-            className="hexagon bg-primary text-primary-foreground grid h-11 w-10 shrink-0 place-items-center shadow-(--shadow-primary)"
+            className="bg-primary text-primary-foreground grid size-11 shrink-0 place-items-center rounded-full shadow-(--shadow-primary)"
           >
             <CheckIcon weight="bold" className="size-5" />
           </m.span>

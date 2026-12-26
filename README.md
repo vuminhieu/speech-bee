@@ -63,7 +63,7 @@ Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nê
 ### Text to Speech
 
 1. Gõ, dán, hoặc kéo tệp Word, `.txt` vào khung chữ.
-2. Bấm một giọng ở khung bên phải. **Nghe thử** để nghe trước.
+2. Bấm một giọng ở khung bên phải. Nút phát trên mỗi giọng để nghe trước, ngôi sao để giọng đó đứng đầu.
 3. Bấm **Đọc** hoặc nhấn `Ctrl+Enter`. Bản đọc hiện ở dưới, bấm **Lưu** để lấy tệp WAV.
 
 ![Gõ văn bản, chọn giọng Mai Anh rồi bấm Đọc](docs/images/doc-van-ban.gif)
@@ -71,7 +71,8 @@ Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nê
 - Nhập, dán, hoặc mở tệp `.docx`, `.doc`, `.txt` bằng nút **Mở tệp** hay kéo thả.
 - Tự đổi phông cũ `.VnTime` (TCVN3) sang Unicode. Phông VNI chỉ được cảnh báo.
 - Đọc cả bài, đọc phần bôi đen, hoặc đọc từ con trỏ. Mỗi lần tối đa 200.000 ký tự.
-- Chỉnh tốc độ từ 0,5× đến 2×, theo dõi tiến độ và hủy giữa chừng.
+- Bấm số tốc độ cạnh nút **Đọc** để chỉnh từ 0,5× đến 2×. Theo dõi tiến độ và hủy giữa chừng.
+- Bấm tên giọng trên thanh dưới bài để tới giọng đó trong danh sách.
 - Tự lưu bản nháp và mọi bản đọc, mở lại ứng dụng vẫn còn. Đổi tên bản đọc, xóa bản không cần, có **Hoàn tác**.
 - Lưu bản đọc thành tệp WAV.
 
@@ -88,7 +89,7 @@ Bấm nút phát ở mỗi giọng để nghe thử, bấm ngôi sao để đưa
 **Tạo giọng của riêng bạn**
 
 1. Bấm **Tạo giọng**, rồi kéo tệp ghi âm vào.
-2. Kéo vùng màu vàng tới đoạn nói rõ nhất, dài 3 đến 8 giây.
+2. Kéo vùng màu xanh tới đoạn nói rõ nhất, dài 3 đến 8 giây.
 3. Đặt tên, xác nhận người có giọng đã đồng ý, rồi bấm **Tạo giọng**.
 
 ![Chọn đoạn mẫu trên sóng âm để tạo giọng](docs/images/tao-giong.png)
@@ -162,6 +163,8 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức (mặc định là **Vừa**), hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
 - Sửa lời từng câu ngay trong ô chữ (Enter để lưu và sang câu sau, Esc để bỏ chữ vừa gõ), nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
+- Câu bạn bấm hoặc câu đang phát hiện cỡ lớn ngay dưới video: sửa lời, xem lại đoạn đó, nghe thử và đổi giọng tại chỗ. Enter ở đây cũng sang câu sau.
+- Có bản dịch chờ duyệt thì dải vàng ở đầu trang dẫn thẳng tới đó.
 - Làm phim nhiều tập: lưu tên riêng và ghi chú thành một bộ bằng nút **Bộ tên đã lưu**, rồi dùng lại cho tập sau.
 - Trong hàng đợi, đổi thứ tự, tạm dừng và chạy tiếp lúc nào cũng được. Tập bị lỗi được bỏ qua kèm lý do, có nút **Thử lại**. Mở lại ứng dụng thì hàng đứng yên tới khi bấm **Chạy tiếp**.
 - Duyệt một tập có tên riêng mới thì ứng dụng hỏi có dùng cho các tập chưa duyệt không. Tập đã dịch được dịch lại, câu bạn đã sửa giữ nguyên.

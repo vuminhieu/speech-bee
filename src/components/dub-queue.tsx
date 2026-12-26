@@ -8,7 +8,7 @@ import { canOpen, hasWork, itemState, type QueueTone } from "@/lib/dub-queue";
 import { fileUrl, showDubbedVideo } from "@/lib/dubbing-api";
 import { clock, errorMessage } from "@/lib/format";
 
-const TONES: Record<QueueTone, string> = { running: "text-ring", ready: "text-ring", done: "text-success", failed: "text-destructive", idle: "text-muted-foreground" };
+const TONES: Record<QueueTone, string> = { running: "text-ring", ready: "text-warning", done: "text-success", failed: "text-destructive", idle: "text-muted-foreground" };
 
 interface Props {
   state: DubbingQueueState;
@@ -78,7 +78,7 @@ export function DubQueuePanel({ state, disabled, onOpen }: Props) {
                   </p>
                 </div>
                 {item.waitsForReview && item.leftOut === null && (
-                  <Button size="sm" disabled={!opens} onClick={() => onOpen(item.id)} aria-label={`Duyệt ${item.title}`}>
+                  <Button variant="outline" size="sm" disabled={!opens} onClick={() => onOpen(item.id)} aria-label={`Duyệt ${item.title}`}>
                     Duyệt
                   </Button>
                 )}
