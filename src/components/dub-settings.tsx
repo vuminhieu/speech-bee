@@ -1,5 +1,6 @@
 import { type Icon, MicrophoneIcon, SubtitlesIcon, TranslateIcon } from "@phosphor-icons/react";
 import { useId } from "react";
+import { DubAddressNote } from "@/components/dub-address-note";
 import { DubNameSets } from "@/components/dub-name-sets";
 import { DubNames } from "@/components/dub-names";
 import { SegmentedChoice } from "@/components/segmented-choice";
@@ -96,6 +97,7 @@ export function DubTranslationOptions({ language, settings, onChange }: PartProp
           onChange={(e) => onChange({ notes: e.target.value })}
         />
         <p className="text-muted-foreground mt-1.5 text-sm">Ghi ai là ai để xưng hô đúng, và cách dịch thuật ngữ.</p>
+        <DubAddressNote notes={settings.notes} names={settings.names} onChange={(notes) => onChange({ notes })} />
       </div>
     </>
   );
