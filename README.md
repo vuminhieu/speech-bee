@@ -178,7 +178,7 @@ Có tập mới thì mở phim, bấm **Thêm tập**, hoặc thả lại thư m
 - Video mới bắt đầu với các tùy chọn của lần trước. Tiếng gốc và ô **Dừng để duyệt bản dịch** thì không, để không làm nhầm cả video.
 - Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì mở **Tùy chọn**, mục **Nguồn lời**, chọn **Nghe lại**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
 - Bấm **⋯** ở mỗi câu để sửa mốc giờ, tách làm hai, gộp với câu sau, hoặc chọn giọng riêng.
-- **Nhiều giọng:** đánh dấu các câu của một nhân vật rồi chọn giọng cho cả nhóm. Giữ Shift để chọn cả đoạn. Ứng dụng chưa tự nhận ra ai đang nói.
+- **Theo nhân vật:** đánh dấu các câu của một nhân vật rồi chọn giọng, hoặc bấm **Đổi xưng hô** để đổi một lượt, ví dụ "ông" thành "chú". Xem trước được từng chỗ và có **Hoàn tác**. Giữ Shift để chọn cả đoạn. Ứng dụng chưa tự nhận ra ai đang nói.
 - Lọc nhanh câu cần xem và câu đã rút gọn cho kịp hình.
 - Bản dịch có từ vô nghĩa thì máy tự dịch lại câu đó. Vẫn còn thì câu nằm trong **Cần xem**, kèm từ bị nghi.
 - Mọi lựa chọn lúc đầu đều đổi lại được sau khi có video: bấm **Tùy chọn**, đổi, rồi bấm **Tạo lại video** ngay trong cửa sổ đó. Cuối cửa sổ ghi máy sẽ làm lại những bước nào và mất bao lâu:
