@@ -1,6 +1,6 @@
 // Builds the Windows installers into release/: a complete one that needs no network, and, when the
 // signing key exists, a small one without engine and models that installed apps update themselves with.
-// Usage: npm run package
+// Usage: npm run package, or npm run package -- --unsigned for installers that are only tried out, without the key.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -43,7 +43,8 @@ for (const folder of ["app", "engine"]) {
 }
 
 const { version, plugins } = JSON.parse(readFileSync(join(tauriDir, "tauri.conf.json"), "utf8"));
-const canSign = plugins.updater.pubkey !== "";
+const unsigned = process.argv.includes("--unsigned");
+const canSign = plugins.updater.pubkey !== "" && !unsigned;
 const signing = { TAURI_SIGNING_PRIVATE_KEY: process.env.TAURI_SIGNING_PRIVATE_KEY ?? signingKey };
 if (canSign && !process.env.TAURI_SIGNING_PRIVATE_KEY && !existsSync(signingKey)) fail(`Thiếu khóa ký bản cập nhật tại ${signingKey}.`);
 const notes = releaseNotes(version);
@@ -91,7 +92,10 @@ mkdirSync(releaseDir, { recursive: true });
 if (runTauri(["build", "--no-bundle", ...sharedConfig]) !== 0) fail("Build thất bại, xem lỗi ở trên.");
 bundle(`SpeechBee-${version}-setup.exe`, "src-tauri/tauri.models.conf.json");
 
-if (!canSign) {
+if (unsigned) {
+  bundle(`SpeechBee-${version}-update.exe`, "{}");
+  console.log("Bản cập nhật này không có chữ ký: chỉ để thử, đừng đăng.");
+} else if (!canSign) {
   console.log("\nChưa có khóa ký nên không tạo bản cập nhật. Chạy một lần: npm run create-signing-key");
 } else {
   // Installed apps fetch this one: it leaves the engine and models on the computer as they are.
