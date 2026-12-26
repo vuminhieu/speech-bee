@@ -2,16 +2,15 @@ import { FileAudioIcon, type Icon } from "@phosphor-icons/react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { cn } from "cn";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useFileDrop } from "@/hooks/use-file-drop";
 
 const EXTENSIONS = ["wav", "mp3", "m4a", "mp4", "aac", "flac", "ogg"];
 
-interface Props {
+interface PickProps {
   /** Only the visible screen may react to files dropped on the window. */
   active: boolean;
   disabled?: boolean;
-  label: string;
-  hint: string;
   onPick: (path: string) => void;
   /** Gets all files at once, and folders that were dropped, instead of `onPick`. */
   onPickMany?: (paths: string[]) => void;
@@ -19,22 +18,11 @@ interface Props {
   extensions?: string[];
   /** What the open dialog calls these files. */
   fileKind?: string;
-  icon?: Icon;
-  className?: string;
 }
 
-export function AudioFilePicker({
-  active,
-  disabled = false,
-  label,
-  hint,
-  onPick,
-  onPickMany,
-  extensions = EXTENSIONS,
-  fileKind = "Âm thanh",
-  icon: FileIcon = FileAudioIcon,
-  className,
-}: Props) {
+/** Opens the dialog for files, and takes those dropped on the window. */
+function useFilePick({ active, disabled = false, onPick, onPickMany, extensions = EXTENSIONS, fileKind = "Âm thanh" }: PickProps) {
+  /** Name of a file that cannot be used. */
   const [rejected, setRejected] = useState<string | null>(null);
   const pick = (path: string) => {
     setRejected(null);
@@ -52,11 +40,32 @@ export function AudioFilePicker({
     const path = await open({ filters });
     if (path) pick(path);
   };
+  return { rejected, hovering, browse };
+}
 
+/** The same in one small button, for a file that takes the place of another. */
+export function FilePickButton({ label, icon: FileIcon = FileAudioIcon, ...pick }: PickProps & { label: string; icon?: Icon }) {
+  const { hovering, browse } = useFilePick(pick);
+  return (
+    <Button variant={hovering ? "default" : "outline"} size="lg" disabled={pick.disabled} title="Bấm để chọn, hoặc kéo tệp vào cửa sổ" onClick={() => void browse()}>
+      <FileIcon /> {hovering ? "Thả vào đây" : label}
+    </Button>
+  );
+}
+
+interface Props extends PickProps {
+  label: string;
+  hint: string;
+  icon?: Icon;
+  className?: string;
+}
+
+export function AudioFilePicker({ label, hint, icon: FileIcon = FileAudioIcon, className, ...pick }: Props) {
+  const { rejected, hovering, browse } = useFilePick(pick);
   return (
     <button
       type="button"
-      disabled={disabled}
+      disabled={pick.disabled}
       onClick={() => void browse()}
       className={cn(
         "group bg-background/60 border-border hover:border-ring/70 hover:bg-accent/35 focus-visible:ring-ring/50 flex w-full cursor-pointer items-center gap-4 rounded-2xl border-2 border-dashed px-5 py-5 text-left transition-[background-color,border-color,transform,box-shadow] duration-200 outline-none focus-visible:ring-3 active:scale-[0.99] disabled:pointer-events-none disabled:opacity-50",

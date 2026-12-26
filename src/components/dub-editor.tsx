@@ -1,4 +1,4 @@
-import { ArrowsClockwiseIcon, CheckCircleIcon, ExportIcon, FolderOpenIcon, MagnifyingGlassIcon, PencilSimpleIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, UsersIcon, WaveformIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CheckCircleIcon, ExportIcon, FilmSlateIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, UsersIcon, WaveformIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -11,6 +11,7 @@ import { DubPlayer, type PlayerHandle } from "@/components/dub-player";
 import { DubRemake } from "@/components/dub-remake";
 import { DubReplace } from "@/components/dub-replace";
 import { DubVoiceSelect } from "@/components/dub-voice-select";
+import { FilterChips } from "@/components/filter-chips";
 import { SplitView } from "@/components/split-view";
 import { Button } from "@/components/ui/button";
 import type { DubbingState } from "@/hooks/use-dubbing";
@@ -23,7 +24,7 @@ import { between } from "@/lib/dub-line-edit";
 import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
 import { aheadText, canRemake, soundNotice } from "@/lib/dub-state";
 import { type Dubbing, type DubLine, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo } from "@/lib/dubbing-api";
-import { errorMessage, fileSize } from "@/lib/format";
+import { errorMessage, fileName, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
 
 /** The video and the lines both need much room, so they share it. */
@@ -87,7 +88,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
   const filter = filters.some(({ id }) => id === chosenFilter) ? chosenFilter : "all";
   const tooLong = useMemo(() => lines.map((line, index) => reviewing && readAloud && mayBeTooLong(line, lines[index + 1])), [lines, reviewing, readAloud]);
   const counts = useMemo(
-    () => Object.fromEntries(filters.map(({ id }) => [id, lines.filter((line, index) => passes(line, id, tooLong[index])).length])),
+    () => Object.fromEntries(filters.map(({ id }) => [id, lines.filter((line, index) => passes(line, id, tooLong[index])).length])) as Record<LineFilter, number>,
     [filters, lines, tooLong],
   );
   const untranslated = useMemo(() => lines.filter(needsTranslation).length, [lines]);
@@ -141,12 +142,6 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
       {actions &&
         createPortal(
           <>
-            {isThere && (
-              <Button variant="outline" size="lg" aria-label="Mở thư mục" title="Mở thư mục" onClick={() => void show()}>
-                {/* The title of the video needs the room more. */}
-                <FolderOpenIcon /> <span className="max-[80rem]:hidden">Mở thư mục</span>
-              </Button>
-            )}
             <Button variant="outline" size="lg" onClick={openSettings}>
               <SlidersHorizontalIcon /> Tùy chọn
             </Button>
@@ -181,150 +176,144 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
           </>,
           actions,
         )}
-      <SplitView
-        id="dub-lines"
-        label="Lời từng câu"
-        narrow="keep"
-        size={LINES}
-        side={
-            <div className="flex min-h-0 flex-1 flex-col pr-4 pl-4">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {filters.map(({ id, name }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={filter === id}
-                    onClick={() => {
-                      setFilter(id);
-                      setHeld(null);
-                    }}
-                    className={cn(
-                      "hover:bg-muted focus-visible:ring-ring/50 h-7 rounded-full border px-2.5 text-[0.8125rem] tabular-nums outline-none focus-visible:ring-3",
-                      filter === id && "bg-foreground text-background hover:bg-foreground border-transparent",
-                    )}
-                  >
-                    {name} {counts[id].toLocaleString("vi-VN")}
-                  </button>
-                ))}
-              </div>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1.5 pb-2">
-                <p className="text-muted-foreground flex min-w-0 grow basis-60 items-start gap-1.5 text-[0.8125rem] leading-snug text-balance">
-                  <PencilSimpleIcon className="mt-0.5 size-3.5 shrink-0" />
-                  <span title="Shift+Enter: xuống dòng. Esc: bỏ chữ vừa gõ.">Bấm ô chữ để sửa, Enter sang câu sau</span>
-                </p>
-                {readAloud && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="ml-auto shrink-0"
-                    aria-expanded={picked !== null}
-                    onClick={() => setPicked(picked ? null : new Set())}
-                  >
-                    <UsersIcon /> Nhiều giọng
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" className={cn("shrink-0", !readAloud && "ml-auto")} aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
-                  <MagnifyingGlassIcon /> Tìm và thay
-                </Button>
-              </div>
-              {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)))} />}
-              {picked && (
-                <div className="bg-accent/50 mb-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
-                  <p className="mr-auto tabular-nums" role="status">
-                    {picked.size === 0 ? "Đánh dấu các câu của một nhân vật. Giữ Shift để chọn cả đoạn." : `Đã chọn ${picked.size.toLocaleString("vi-VN")} câu, đọc bằng:`}
-                  </p>
-                  {picked.size > 0 && (
-                    <DubVoiceSelect
-                      // Starts over for every choice, so that the same voice can be given twice.
-                      key={[...picked].join()}
-                      label="Giọng cho các câu đã chọn"
-                      className="w-56"
-                      voices={voices}
-                      usual={voice}
-                      value={sameVoice(picked, lines)}
-                      onChange={(own) => {
-                        const chosen = [...picked];
-                        void changeLines(id, () => chosen.map((index) => ({ index, voice: own ?? "" })));
+      <div className="flex h-full flex-col">
+        {reviewing && (
+          <div className="bg-accent/50 mx-7 mb-4 rounded-xl px-4 py-2.5 text-sm">
+            <p role="status">
+              <span className="font-medium">{untranslated > 0 ? `${untranslated.toLocaleString("vi-VN")} câu chờ dịch lại.` : "Bản dịch chờ bạn duyệt."}</span>{" "}
+              {untranslated > 0
+                ? "Sửa hết các câu gốc cần sửa rồi dịch lại một lượt, hoặc tự viết câu tiếng Việt."
+                : `Bấm ô chữ để sửa, Enter sang câu sau, chữ được lưu ngay. ${
+                    noVoice
+                      ? "Có giọng đọc không còn nữa. Hãy chọn giọng khác trong “Tùy chọn”, hoặc ở câu có ghi tên giọng, rồi mới duyệt."
+                      : readAloud
+                        ? "Duyệt xong giọng Việt mới được ghép vào video."
+                        : project.output
+                          ? "Duyệt xong hãy bấm “Tạo lại video”."
+                          : "Duyệt xong phụ đề mới được ghi vào video."
+                  }`}
+            </p>
+            {/* Not a status: it would be read out with every line. */}
+            {ahead && <p className="text-muted-foreground tabular-nums">{aheadText(ahead)}</p>}
+          </div>
+        )}
+        {notice && (
+          <div className="bg-accent/50 mx-7 mb-4 flex items-center gap-3 rounded-xl py-2 pr-2 pl-4 text-sm">
+            <p className="mr-auto">{notice.text}</p>
+            <Button variant="outline" disabled={!project.videoFound} onClick={() => void dubbing[notice.action](id)}>
+              {notice.action === "run" ? <PlayIcon /> : <WaveformIcon />} {notice.button}
+            </Button>
+          </div>
+        )}
+        <div className="min-h-0 flex-1">
+          <SplitView
+            id="dub-lines"
+            label="Lời từng câu"
+            narrow="keep"
+            size={LINES}
+            side={
+                <div className="@container/lines flex min-h-0 flex-1 flex-col pr-4 pl-4">
+                  <div className="flex items-center gap-2 pb-2.5">
+                    <FilterChips
+                      filters={filters}
+                      counts={counts}
+                      value={filter}
+                      onChange={(id) => {
+                        setFilter(id);
+                        setHeld(null);
                       }}
                     />
+                    <div className="ml-auto flex shrink-0">
+                      {readAloud && (
+                        <Button variant="ghost" size="sm" className={cn(picked && "bg-accent text-accent-foreground")} title="Nhiều giọng: cho từng nhân vật một giọng" aria-label="Nhiều giọng" aria-expanded={picked !== null} onClick={() => setPicked(picked ? null : new Set())}>
+                          <UsersIcon /> <span className="hidden @min-[38rem]/lines:inline">Nhiều giọng</span>
+                        </Button>
+                      )}
+                      <Button variant="ghost" size="sm" className={cn(replacing && "bg-accent text-accent-foreground")} title="Tìm và thay" aria-label="Tìm và thay" aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
+                        <MagnifyingGlassIcon /> <span className="hidden @min-[38rem]/lines:inline">Tìm và thay</span>
+                      </Button>
+                    </div>
+                  </div>
+                  {replacing && <DubReplace lines={lines} onReplace={(changesFor) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)))} />}
+                  {picked && (
+                    <div className="bg-accent/50 mb-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
+                      <p className="mr-auto tabular-nums" role="status">
+                        {picked.size === 0 ? "Đánh dấu các câu của một nhân vật. Giữ Shift để chọn cả đoạn." : `Đã chọn ${picked.size.toLocaleString("vi-VN")} câu, đọc bằng:`}
+                      </p>
+                      {picked.size > 0 && (
+                        <DubVoiceSelect
+                          // Starts over for every choice, so that the same voice can be given twice.
+                          key={[...picked].join()}
+                          label="Giọng cho các câu đã chọn"
+                          className="w-56"
+                          voices={voices}
+                          usual={voice}
+                          value={sameVoice(picked, lines)}
+                          onChange={(own) => {
+                            const chosen = [...picked];
+                            void changeLines(id, () => chosen.map((index) => ({ index, voice: own ?? "" })));
+                          }}
+                        />
+                      )}
+                      <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>
+                        Xong
+                      </Button>
+                    </div>
                   )}
-                  <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>
-                    Xong
+                  <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
+                    {lines.map(
+                      (line, index) =>
+                        (passes(line, filter, tooLong[index]) || held === `dub-line-${index}`) && (
+                          <DubLineRow
+                            language={language}
+                            key={index}
+                            index={index}
+                            line={line}
+                            current={index === now}
+                            reviewing={reviewing}
+                            readAloud={readAloud}
+                            tooLong={tooLong[index]}
+                            preview={preview?.key === index ? preview.phase : null}
+                            voiceName={line.voice === null ? null : (voices.find((known) => known.id === line.voice)?.name ?? "không còn nữa, hãy chọn lại")}
+                            picked={picked ? picked.has(index) : null}
+                            onPick={pick}
+                            onTools={setTools}
+                            onSeek={seek}
+                            onChange={change}
+                            onPreview={listen}
+                          />
+                        ),
+                    )}
+                    {counts[filter] === 0 && held === null && <li className="text-muted-foreground p-4">Không có câu nào.</li>}
+                  </ol>
+                </div>
+            }
+          >
+            <div className="h-full overflow-y-auto pr-5 pb-6 pl-7">
+              {project.videoFound && playable ? (
+                <DubPlayer ref={player} project={project} lines={lines} onTime={showTime} onFail={fail} />
+              ) : (
+                <p className="text-muted-foreground text-sm">Không phát được video này trong ứng dụng. Bạn vẫn sửa lời và xuất như thường.</p>
+              )}
+              {isThere && project.output && (
+                <div className="mt-4 flex items-center gap-3 rounded-xl border py-2 pr-2 pl-3.5">
+                  <FilmSlateIcon weight="fill" className={cn("size-5 shrink-0", isSaved ? "text-success" : "text-muted-foreground")} aria-hidden />
+                  <div className="min-w-0 flex-1" title={project.output}>
+                    <p className="selectable truncate font-medium">{fileName(project.output)}</p>
+                    <p className="text-muted-foreground text-sm">
+                      {isSaved ? `Video đã lưu, ${fileSize(project.outputBytes ?? 0)}` : reviewing ? "Video đã lưu có bản dịch trước" : "Chưa gồm thay đổi mới, hãy bấm “Tạo lại video”"}
+                    </p>
+                  </div>
+                  <Button variant="outline" onClick={() => void show()}>
+                    <FolderOpenIcon /> Mở thư mục
                   </Button>
                 </div>
               )}
-              <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onFocus={(e) => setHeld(e.target.closest("li")?.id ?? null)}>
-                {lines.map(
-                  (line, index) =>
-                    (passes(line, filter, tooLong[index]) || held === `dub-line-${index}`) && (
-                      <DubLineRow
-                        language={language}
-                        key={index}
-                        index={index}
-                        line={line}
-                        current={index === now}
-                        reviewing={reviewing}
-                        readAloud={readAloud}
-                        tooLong={tooLong[index]}
-                        preview={preview?.key === index ? preview.phase : null}
-                        voiceName={line.voice === null ? null : (voices.find((known) => known.id === line.voice)?.name ?? "không còn nữa, hãy chọn lại")}
-                        picked={picked ? picked.has(index) : null}
-                        onPick={pick}
-                        onTools={setTools}
-                        onSeek={seek}
-                        onChange={change}
-                        onPreview={listen}
-                      />
-                    ),
-                )}
-                {counts[filter] === 0 && held === null && <li className="text-muted-foreground p-4">Không có câu nào.</li>}
-              </ol>
+              {project.exported && !isThere && <p className="text-muted-foreground mt-4 text-sm">Tệp video đã xuất không còn ở chỗ cũ. Bấm “Xuất video” để tạo lại.</p>}
             </div>
-        }
-      >
-        <div className="h-full overflow-y-auto pr-5 pb-6 pl-7">
-          {project.videoFound && playable ? (
-            <DubPlayer ref={player} project={project} lines={lines} onTime={showTime} onFail={fail} />
-          ) : (
-            <p className="text-muted-foreground text-sm">Không phát được video này trong ứng dụng. Bạn vẫn sửa lời và xuất như thường.</p>
-          )}
-          {reviewing && (
-            <div className="bg-accent/50 mt-4 rounded-lg px-3 py-2.5 text-sm" role="status">
-              <p className="font-medium">{untranslated > 0 ? `${untranslated.toLocaleString("vi-VN")} câu chờ dịch lại` : "Bản dịch chờ bạn duyệt"}</p>
-              <p>
-                {untranslated > 0
-                  ? "Sửa hết các câu gốc cần sửa rồi dịch lại một lượt, hoặc tự viết câu tiếng Việt."
-                  : `Sửa lời ở bảng bên cạnh, chữ được lưu ngay. ${
-                      noVoice
-                        ? "Có giọng đọc không còn nữa. Hãy chọn giọng khác trong “Tùy chọn”, hoặc ở câu có ghi tên giọng, rồi mới duyệt."
-                        : readAloud
-                          ? "Duyệt xong giọng Việt mới được ghép vào video."
-                          : project.output
-                            ? "Duyệt xong hãy bấm “Tạo lại video”."
-                            : "Duyệt xong phụ đề mới được ghi vào video."
-                    }`}
-              </p>
-            </div>
-          )}
-          {/* Not a status: it would be read out with every line. */}
-          {ahead && <p className="text-muted-foreground mt-3 text-sm tabular-nums">{aheadText(ahead)}</p>}
-          {notice && (
-            <div className="bg-accent/50 mt-4 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm">
-              <p className="mr-auto">{notice.text}</p>
-              <Button variant="outline" disabled={!project.videoFound} onClick={() => void dubbing[notice.action](id)}>
-                {notice.action === "run" ? <PlayIcon /> : <WaveformIcon />} {notice.button}
-              </Button>
-            </div>
-          )}
-          {isThere && (
-            <p className="text-muted-foreground mt-4 text-sm">
-              {isSaved ? `Video đã lưu, ${fileSize(project.outputBytes ?? 0)}:` : reviewing ? "Video đã lưu có bản dịch trước:" : "Video đã lưu chưa có thay đổi mới, hãy bấm “Tạo lại video”:"}{" "}
-              <span className="selectable [overflow-wrap:anywhere]">{project.output}</span>
-            </p>
-          )}
-          {project.exported && !isThere && <p className="text-muted-foreground mt-4 text-sm">Tệp video đã xuất không còn ở chỗ cũ. Bấm “Xuất video” để tạo lại.</p>}
+          </SplitView>
         </div>
-      </SplitView>
+      </div>
 
       {tools !== null && project.lines[tools] && (
         <DubLineTools

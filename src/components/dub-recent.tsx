@@ -4,10 +4,22 @@ import { useState } from "react";
 import { DubDeleteDialog } from "@/components/dub-delete-dialog";
 import { DubTrimDialog } from "@/components/dub-trim-dialog";
 import { RenameDialog } from "@/components/rename-dialog";
+import { FilterChips } from "@/components/filter-chips";
 import { Button } from "@/components/ui/button";
-import { stateOf } from "@/lib/dub-state";
+import { Input } from "@/components/ui/input";
+import { groupOf, type StateGroup, stateOf } from "@/lib/dub-state";
 import { type DubbingSummary, fileUrl } from "@/lib/dubbing-api";
 import { baseName, clock, fileSize } from "@/lib/format";
+import { plainText } from "@/lib/plain-text";
+
+const FILTERS: { id: StateGroup | "all"; name: string }[] = [
+  { id: "all", name: "Tất cả" },
+  { id: "waiting", name: "Chờ duyệt" },
+  { id: "open", name: "Đang dở" },
+  { id: "done", name: "Đã xong" },
+];
+/** Fewer are found faster by looking. */
+const SEARCH_FROM = 9;
 
 interface Props {
   list: DubbingSummary[];
@@ -23,12 +35,28 @@ export function DubRecent({ list, disabled, onOpen, onRemove, onTrim, onRename }
   const [deleting, setDeleting] = useState<DubbingSummary | null>(null);
   const [renaming, setRenaming] = useState<DubbingSummary | null>(null);
   const [trimming, setTrimming] = useState<DubbingSummary | null>(null);
+  const [chosenFilter, setFilter] = useState<StateGroup | "all">("all");
+  const [typed, setTyped] = useState("");
+  const counts = { all: list.length, waiting: 0, open: 0, done: 0 };
+  for (const item of list) counts[groupOf(item)]++;
+  const filters = FILTERS.filter(({ id }) => counts[id] > 0);
+  // Its last video may just have moved on.
+  const filter = counts[chosenFilter] > 0 ? chosenFilter : "all";
+  const searches = list.length >= SEARCH_FROM;
+  const wanted = searches ? plainText(typed.trim()) : "";
+  const shown = list.filter((item) => (filter === "all" || groupOf(item) === filter) && plainText(item.title).includes(wanted));
   return (
     <section aria-label="Làm gần đây">
-      <h2 className="mb-3 text-lg">Làm gần đây</h2>
+      <div className="mb-3 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-2">
+        <h2 className="mr-auto text-lg">Làm gần đây</h2>
+        {/* With "all" and one kind there is nothing to choose. */}
+        {filters.length > 2 && <FilterChips filters={filters} counts={counts} value={filter} onChange={setFilter} />}
+        {searches && <Input type="search" aria-label="Tìm video theo tên" placeholder="Tìm theo tên" className="h-8 w-44" value={typed} onChange={(e) => setTyped(e.target.value)} />}
+      </div>
       {list.length === 0 && <p className="text-muted-foreground text-sm">Video bạn lồng tiếng sẽ nằm ở đây, kể cả khi đang làm dở.</p>}
+      {list.length > 0 && shown.length === 0 && <p className="text-muted-foreground text-sm">Không có video nào tên như vậy.</p>}
       <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(12rem,calc(50%-0.5rem)),1fr))] gap-4">
-        {list.map((item) => (
+        {shown.map((item) => (
           <li key={item.id} className="group relative">
             <button
               type="button"

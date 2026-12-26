@@ -52,6 +52,7 @@ src/                    Giao diện React
 ├── lib/playback.ts     Mỗi lúc chỉ phát một âm thanh
 ├── lib/dub-state.ts    Chữ và nút theo trạng thái bản lồng tiếng; có test
 ├── lib/dub-result.ts   Ba loại video, bước cần làm và thời gian dự kiến; có test
+├── lib/dub-summary.ts  Tóm tắt các lựa chọn, hiện ở mục đang đóng; có test
 ├── lib/storage-items.ts  Lọc, sắp, chọn trên màn Dung lượng; có test
 ├── lib/settings.ts     Lựa chọn lúc mở app, chuyển lựa chọn của bản cũ; có test
 ├── lib/word-list.ts    Tìm trong bảng cách đọc; có test
@@ -142,7 +143,7 @@ src-tauri/src/          Phần Rust
   - **Đọc sẵn** (`Studio::read_ahead`) chạy bước đọc trên một bản sao khi bản dịch chờ duyệt. Nó chỉ để lại tệp đặt tên theo nội dung: giọng trong `readings/`, câu viết gọn trong `answers/`, và `background.wav`. Không được ghi `project.json` hay `voice.wav`. Mọi việc khác dừng được nó; việc nào xóa tệp của video thì dùng `change_files`.
   - Đổi mô hình dịch hoặc thông số của nó thì tăng `ANSWER_VERSION` trong `remembered_answers.rs`, nếu không câu viết gọn cũ vẫn được dùng.
   - In phụ đề cần NVENC. `check_drawing` nén thử một khung khi tạo bản lồng tiếng và trước mỗi lần chạy, để máy không nén được bị báo sớm.
-  - **Kiểu phụ đề** (`look.rs`, `src/lib/dub-look.ts`): cỡ và độ cao tính theo 1/288 chiều cao hình, như ffmpeg làm với SRT. Kiểu mặc định phải cho đúng bộ lọc cũ. `draw_sample` dùng chung bộ lọc với bước ghi video, nên hình xem trước luôn đúng.
+  - **Kiểu phụ đề** (`look.rs`, `src/lib/dub-look.ts`): cỡ và độ cao tính theo 1/288 chiều cao hình, như ffmpeg làm với SRT. Kiểu mặc định phải cho đúng bộ lọc cũ. `draw_sample` dùng chung bộ lọc với bước ghi video, nên hình xem trước luôn đúng. `LookPreview` là hình, `LookChoices` là các lựa chọn; màn chuẩn bị (`dub-setup.tsx`) và cửa sổ Tùy chọn dùng chung.
   - **Tệp phụ đề có sẵn** (`subtitle_file.rs`): tệp tiếng Việt cho những câu có `en` rỗng. Câu như vậy không bao giờ được dịch lại.
   - **Tách, gộp, dời câu** (`line_edit.rs`) đổi số thứ tự của mọi câu sau nó, nên giao diện bỏ các câu đang đánh dấu. Giọng riêng nằm ở `Line::voice`; luôn hỏi `Project::voice_of`, đừng dùng thẳng `project.voice`.
   - Video HDR (`smpte2084`, `arib-std-b67`) được `libplacebo` đổi về BT.709 trước khi in phụ đề. Đừng bỏ `gamut_mode` và `tonemapping`: để mặc định thì màu đỏ ngả cam. Chưa thử Dolby Vision.

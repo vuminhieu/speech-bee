@@ -1,29 +1,16 @@
 import { type Icon, MicrophoneIcon, SubtitlesIcon, TranslateIcon } from "@phosphor-icons/react";
-import { type ReactNode, useId } from "react";
+import { useId } from "react";
 import { DubNameSets } from "@/components/dub-name-sets";
 import { DubNames } from "@/components/dub-names";
-import { DubResult } from "@/components/dub-result";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
 import { useVoicePreview } from "@/hooks/use-voice-preview";
 import type { Voice } from "@/lib/api";
-import { hasVoice } from "@/lib/dub-result";
-import type { DubbingKind, DubbingLanguage, DubbingSettings, OriginalVoice } from "@/lib/dubbing-api";
+import { KINDS, ORIGINAL_VOICES } from "@/lib/dub-summary";
+import type { DubbingLanguage, DubbingSettings } from "@/lib/dubbing-api";
 import { describeVoice, groupedVoices } from "@/lib/voice-list";
-
-const KINDS: { id: DubbingKind; name: string }[] = [
-  { id: "film", name: "Phim" },
-  { id: "talk", name: "Thuyết trình" },
-];
-
-const ORIGINAL_VOICES: { id: OriginalVoice; name: string }[] = [
-  { id: "clear", name: "Nghe rõ" },
-  { id: "quiet", name: "Vừa" },
-  { id: "faint", name: "Khẽ" },
-  { id: "removed", name: "Bỏ hẳn" },
-];
 
 const SELECT =
   "border-input focus-visible:border-ring focus-visible:ring-ring/50 bg-popover h-9 w-full min-w-0 rounded-lg border px-2 outline-none focus-visible:ring-3";
@@ -111,42 +98,5 @@ export function DubTranslationOptions({ language, settings, onChange }: PartProp
         <p className="text-muted-foreground mt-1.5 text-sm">Ghi ai là ai để xưng hô đúng, và cách dịch thuật ngữ.</p>
       </div>
     </>
-  );
-}
-
-function Group({ group: { name, icon: Icon }, children }: { group: (typeof OPTION_GROUPS)[keyof typeof OPTION_GROUPS]; children: ReactNode }) {
-  return (
-    <section aria-label={name} className="border-t pt-4 first:border-t-0 first:pt-0">
-      <h2 className="mb-3 flex items-center gap-2 text-base font-semibold">
-        <Icon weight="fill" className="text-ring size-4.5" /> {name}
-      </h2>
-      <div className="grid gap-4">{children}</div>
-    </section>
-  );
-}
-
-interface Props extends PartProps {
-  language: DubbingLanguage | null;
-  voices: Voice[];
-  /** The video subtitles are tried out on. Null while none is chosen. */
-  sample: { video: string; seconds: number | null } | null;
-}
-
-/** Everything the user decides about a new dubbing, one part below the other. */
-export function DubSettings({ language, settings, voices, sample, onChange }: Props) {
-  return (
-    <div className="grid gap-5 short:gap-4">
-      <Group group={OPTION_GROUPS.subtitles}>
-        <DubResult value={settings} onChange={onChange} sample={{ video: sample?.video ?? null, seconds: sample?.seconds ?? null, look: settings.look, onLook: (look) => onChange({ look }) }} />
-      </Group>
-      {hasVoice(settings.adds) && (
-        <Group group={OPTION_GROUPS.voice}>
-          <DubVoiceOptions settings={settings} voices={voices} onChange={onChange} />
-        </Group>
-      )}
-      <Group group={OPTION_GROUPS.translation}>
-        <DubTranslationOptions language={language} settings={settings} onChange={onChange} />
-      </Group>
-    </div>
   );
 }

@@ -57,7 +57,7 @@ Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nê
 
 - Mỗi màn có hai khung: nội dung ở bên trái, chi tiết và nút chính ở bên phải. Cửa sổ hẹp thì khung phải xếp vào cùng cột hoặc ẩn đi.
 - Kéo vạch giữa hai khung để đổi bề rộng, bấm đúp để về mặc định. Dùng bàn phím: chọn vạch rồi nhấn mũi tên trái, phải.
-- `Ctrl+B` thu gọn hoặc mở rộng thanh bên. `Ctrl+1` đến `Ctrl+6` chuyển màn.
+- `Ctrl+B` thu gọn hoặc mở rộng thanh bên. `Ctrl+1` đến `Ctrl+6` chuyển màn, theo thứ tự trên thanh bên.
 - Bấm lại mục đang mở ở thanh bên để về trang đầu của màn đó. Từ màn khác quay lại thì vẫn ở chỗ đang làm dở.
 
 ### Text to Speech
@@ -119,7 +119,7 @@ Bấm nút phát ở mỗi giọng để nghe thử, bấm ngôi sao để đưa
 
 Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), khoảng 14 GB.
 
-**Bước 1. Đưa video vào và chọn tiếng gốc.** Kéo video vào cửa sổ, chọn **Tiếng Anh** hoặc **Tiếng Trung**, chọn giọng đọc, rồi bấm **Bắt đầu lồng tiếng**.
+**Bước 1. Đưa video vào và chọn tiếng gốc.** Kéo video vào cửa sổ, chọn **Tiếng Anh** hoặc **Tiếng Trung**, xem lại các mục bên phải nếu cần, rồi bấm **Bắt đầu lồng tiếng**. Mỗi mục đóng lại vẫn ghi bạn đang chọn gì, và phụ đề in vào hình hiện ngay trên khung hình bên trái.
 
 ![Kéo video vào, chọn tiếng gốc rồi bắt đầu](docs/images/long-tieng-bat-dau.gif)
 
@@ -153,7 +153,7 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Hình không bị cắt. Khi có giọng Việt, tệp chỉ có một luồng tiếng là bản tiếng Việt, vì Windows Media Player phát nhầm tiếng gốc khi có hai luồng.
 - Mặc định phụ đề được **in vào hình** để luôn hiện khi đăng lên mạng; hình phải nén lại và không có tệp `.srt`. Chọn **Lớp rời** để giữ nguyên hình gốc, không nén lại, kèm tệp `.srt` bật tắt được.
 - **Dừng để duyệt bản dịch** trước khi đọc hoặc ghi phụ đề: sửa câu Việt, hoặc sửa câu gốc máy nghe sai rồi dịch lại một lượt những câu đó. Câu có thể quá dài được đánh dấu. Bỏ chọn trước khi bắt đầu nếu muốn chạy một mạch.
-- **Kiểu chữ và che chữ có sẵn:** chọn cỡ, màu, viền hoặc nền, và độ cao của phụ đề in vào hình. Khoanh vùng có phụ đề gốc để làm mờ hoặc phủ đen; phụ đề Việt nằm vào đó. Hình xem trước giống hệt video ra. Vùng che có mặt suốt video.
+- **Kiểu phụ đề:** chọn cỡ, màu, viền hoặc nền, và độ cao của phụ đề in vào hình. Khoanh vùng có phụ đề gốc để làm mờ hoặc phủ đen; phụ đề Việt nằm vào đó. Hình xem trước giống hệt video ra. Vùng che có mặt suốt video.
 - **Có sẵn tệp `.srt` hoặc `.vtt`** thì khỏi phải nghe: tệp tiếng gốc thì máy chỉ dịch, tệp tiếng Việt thì máy chỉ đọc và ghi video. Tệp cùng tên nằm cạnh video được tự tìm ra, kể cả khi thêm nhiều tập một lúc.
 - Video HDR in phụ đề thì được đổi về màu thường, để màu đúng ở mọi nơi. Chọn **Lớp rời** thì giữ nguyên HDR.
 - Trong lúc bạn duyệt, máy **đọc sẵn** giọng Việt. Duyệt xong chỉ đọc lại những câu bạn vừa sửa, nên có video nhanh hơn nhiều.
@@ -179,6 +179,8 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Sửa lời, đổi giọng hay tùy chọn sau khi đã có video thì hiện nút **Tạo lại video**: AI chỉ đọc lại câu đã sửa, rồi ghi video mới. Mỗi lần được chọn **Lưu thành tệp mới** (bản cũ giữ nguyên) hoặc **Ghi đè bản cũ**.
 - Dừng hoặc tắt ứng dụng lúc nào cũng được, lần sau làm tiếp.
 - **Dọn tệp nặng** của bản đã xuất, lấy lại khoảng 75 đến 80% dung lượng mà vẫn sửa và xuất lại được.
+- Tìm video đã làm theo tên, hoặc lọc theo **Chờ duyệt**, **Đang dở**, **Đã xong**.
+- Mũi tên quay lại ở màn chuẩn bị đưa về trang đầu mà vẫn giữ video và lựa chọn. Bấm **Tiếp tục** để làm tiếp.
 - Đổi tên bản lồng tiếng, tên tệp video giữ nguyên.
 - Xóa bản lồng tiếng, có ô chọn chuyển cả video đã xuất vào Thùng rác. Video gốc không bao giờ bị xóa.
 

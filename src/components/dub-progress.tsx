@@ -1,10 +1,12 @@
-import { CheckIcon, FilmSlateIcon, SpinnerIcon, XIcon } from "@phosphor-icons/react";
+import { CheckIcon, SpinnerIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { AnimatePresence, m } from "motion/react";
+import { DubPicture } from "@/components/dub-picture";
 import { SPRING_GENTLE, StudioProgress } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import type { RunningDubbing } from "@/hooks/use-dubbing";
-import { type DubbingStep, fileUrl, languageName } from "@/lib/dubbing-api";
+import { DUB_COLUMNS } from "@/lib/dub-layout";
+import { type DubbingStep, languageName } from "@/lib/dubbing-api";
 import { stepsFor } from "@/lib/dub-result";
 import { percent } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
@@ -35,25 +37,21 @@ export function DubProgress({ running, picture, waitsForQueue, onCancel }: Props
   const now = steps.findIndex((step) => step.id === progress?.step);
   const doing = cancelling ? "Đang dừng…" : now < 0 ? (waitsForQueue ? "Chờ hàng đợi làm xong bước đang chạy…" : "Đang chuẩn bị…") : `Bước ${now + 1}/${steps.length}: ${nameOf(steps[now])}`;
   return (
-    <div className="animate-scene-enter grid min-h-0 flex-1 grid-cols-[minmax(0,1.5fr)_minmax(17rem,1fr)] gap-9 overflow-y-auto px-7 pt-1 pb-7">
+    <div className={cn("animate-scene-enter min-h-0 flex-1 content-start overflow-y-auto", DUB_COLUMNS)}>
       <div>
-        <div className="relative mb-5 grid aspect-video max-h-[55vh] w-full place-items-center overflow-hidden rounded-xl bg-black text-white/60">
-          {picture ? <img src={fileUrl(picture)} alt="" className="absolute inset-0 size-full object-contain" /> : <FilmSlateIcon className="size-12" />}
-        </div>
-        <div className="mb-2 flex items-end gap-4">
+        <DubPicture path={picture} />
+        <div className="mt-4 mb-2 flex items-end gap-4">
           <p className="font-heading text-5xl leading-none font-semibold tabular-nums">{percent(progress?.share ?? 0)}%</p>
-          <div className="min-w-0">
+          <div className="mr-auto min-w-0">
             <p className="font-medium">{doing}</p>
             <p className="text-muted-foreground text-sm tabular-nums">{secondsLeft === null ? "Đang tính thời gian còn lại…" : `Còn ${roughDuration(secondsLeft)}`}</p>
           </div>
-        </div>
-        <StudioProgress value={progress?.share ?? 0} label="Tiến độ lồng tiếng" size="lg" className="mb-3.5" />
-        <div className="flex items-start gap-4">
-          <p className="text-muted-foreground mr-auto text-sm">Có thể dừng hoặc đóng ứng dụng, lần sau làm tiếp từ chỗ này.</p>
           <Button variant="outline" size="lg" disabled={cancelling} onClick={onCancel}>
             {cancelling ? <SpinnerIcon className="animate-spin" /> : <XIcon />} Dừng
           </Button>
         </div>
+        <StudioProgress value={progress?.share ?? 0} label="Tiến độ lồng tiếng" size="lg" className="mb-2.5" />
+        <p className="text-muted-foreground text-sm">Có thể dừng hoặc đóng ứng dụng, lần sau làm tiếp từ chỗ này.</p>
       </div>
       <div>
         <p className="sr-only" role="status">

@@ -1,4 +1,5 @@
 import { CheckIcon, CopyIcon, FilmSlateIcon, FolderOpenIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
+import { cn } from "cn";
 import { m } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -6,6 +7,7 @@ import { DubExport } from "@/components/dub-export";
 import { SPRING_POP } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import type { Voice } from "@/lib/api";
+import { DUB_COLUMNS, DUB_PICTURE_HEIGHT } from "@/lib/dub-layout";
 import { hasSubtitles, hasVoice, RESULTS } from "@/lib/dub-result";
 import { type Dubbing, fileUrl, playDubbedVideo, showDubbedVideo, type VideoAdds } from "@/lib/dubbing-api";
 import { errorMessage, fileName, fileSize } from "@/lib/format";
@@ -24,12 +26,13 @@ export function DubDone({ project, voices, onEdit, onExport }: Props) {
   if (output === null) return null;
   const open = (opening: Promise<void>) => void opening.catch((e) => toast.error(errorMessage(e)));
   return (
-    <div className="animate-scene-enter grid min-h-0 flex-1 grid-cols-[minmax(0,1.3fr)_minmax(20rem,1fr)] items-start gap-9 overflow-y-auto px-7 pt-1 pb-7">
+    <div className={cn("animate-scene-enter min-h-0 flex-1 content-start items-start overflow-y-auto", DUB_COLUMNS)}>
       <button
         type="button"
         aria-label="Xem video"
         onClick={() => open(playDubbedVideo(id))}
-        className="group focus-visible:ring-ring/50 relative grid aspect-video max-h-[60vh] w-full place-items-center overflow-hidden rounded-xl bg-black text-white/60 outline-none focus-visible:ring-3"
+        className="group focus-visible:ring-ring/50 relative mx-auto grid aspect-video w-full cursor-pointer place-items-center overflow-hidden rounded-xl bg-black text-white/60 outline-none focus-visible:ring-3"
+        style={{ maxWidth: `calc(${DUB_PICTURE_HEIGHT} * 16 / 9)` }}
       >
         {picture ? (
           <img src={fileUrl(picture)} alt="" className="absolute inset-0 size-full object-contain transition-transform duration-300 group-hover:scale-[1.02]" />

@@ -24,7 +24,8 @@ import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog
 import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import type { Voice } from "@/lib/api";
 import { asksForTranslation, canTranslateAgain, describeWork, isSame, isUpToDate, type Redo, redoWork } from "@/lib/dub-redo";
-import { hasSubtitles, hasVoice } from "@/lib/dub-result";
+import { hasSubtitles, hasVoice, RESULTS } from "@/lib/dub-result";
+import { describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
 import { canRemake } from "@/lib/dub-state";
 import { type Dubbing, type DubbingLanguage, type DubbingSettings, LANGUAGE_NAMES, languageName, type SubtitleSource } from "@/lib/dubbing-api";
 import { fileName } from "@/lib/format";
@@ -119,6 +120,12 @@ export function DubOptions({ open, project, voices, chineseTools, stopForReview,
     translation: isTold || redo.from === "translation",
     words: redo.from === "words",
   };
+  const summaries: Record<Group, string> = {
+    subtitles: `${RESULTS.find(({ id }) => id === settings.adds)?.name}${!hasSubtitles(settings.adds) ? "" : settings.burnSubtitles ? ", in vào hình" : ", lớp rời"}`,
+    voice: describeVoiceChoice(settings, voices),
+    translation: describeTranslation(settings),
+    words: WORDS.find(({ id }) => id === words)?.name ?? "",
+  };
   const start = () => onRedo(settings, redo, stop, fits && replace);
   const shownGroups = (Object.keys(GROUPS) as Group[]).filter((group) => group !== "voice" || readAloud);
   const { icon: MainIcon, name: mainName } = stops
@@ -132,19 +139,25 @@ export function DubOptions({ open, project, voices, chineseTools, stopForReview,
       <DialogContent title="Tùy chọn" className="h-[46rem] max-w-5xl" bodyClassName="flex flex-1 flex-col overflow-hidden p-0">
         <DialogDescription className="sr-only">Phụ đề, giọng đọc, bản dịch và nguồn lời của video, rồi tạo lại video</DialogDescription>
         <Tabs.Root orientation="vertical" defaultValue="subtitles" className="flex min-h-0 flex-1">
-          <Tabs.List aria-label="Nhóm tùy chọn" className="grid w-56 shrink-0 content-start gap-1 border-r p-3">
+          <Tabs.List aria-label="Nhóm tùy chọn" className="grid w-60 shrink-0 content-start gap-1 border-r p-3">
             {shownGroups.map((group) => {
               const { name, icon: GroupIcon } = GROUPS[group];
               return (
                 <Tabs.Trigger
                   key={group}
                   value={group}
-                  className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground flex h-10 items-center gap-2.5 rounded-lg px-3 text-left outline-none focus-visible:ring-3 data-[state=active]:font-medium"
+                  className="text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-ring/50 data-[state=active]:bg-accent data-[state=active]:text-accent-foreground flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2 text-left outline-none focus-visible:ring-3"
                 >
-                  <GroupIcon className="size-4.5 shrink-0" /> {name}
+                  <GroupIcon className="size-5 shrink-0" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{name}</span>
+                    <span className="block truncate text-[0.8125rem] opacity-85" title={summaries[group]}>
+                      {summaries[group]}
+                    </span>
+                  </span>
                   {marks[group] && (
                     <>
-                      <span className="bg-primary ml-auto size-2 rounded-full" aria-hidden />
+                      <span className="bg-primary size-2 shrink-0 rounded-full" aria-hidden />
                       <span className="sr-only">, đã đổi</span>
                     </>
                   )}

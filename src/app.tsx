@@ -23,19 +23,19 @@ import { VoicesScreen } from "@/screens/voices-screen";
 type ScreenId = "speak" | "transcribe" | "dub" | "voices" | "storage" | "settings";
 
 const SCREENS: NavItem<ScreenId>[] = [
-  { id: "speak", label: "Text to Speech", icon: SpeakerHighIcon, group: "create", shortcut: "1" },
-  { id: "transcribe", label: "Speech to Text", icon: SubtitlesIcon, group: "create", shortcut: "2" },
-  { id: "dub", label: "VietSub và Thuyết Minh", icon: FilmSlateIcon, group: "create", shortcut: "3" },
+  { id: "dub", label: "VietSub và Thuyết Minh", icon: FilmSlateIcon, group: "create", shortcut: "1" },
+  { id: "speak", label: "Text to Speech", icon: SpeakerHighIcon, group: "create", shortcut: "2" },
+  { id: "transcribe", label: "Speech to Text", icon: SubtitlesIcon, group: "create", shortcut: "3" },
   { id: "voices", label: "Quản lý giọng", icon: MicrophoneStageIcon, group: "create", shortcut: "4" },
   { id: "storage", label: "Dung lượng", icon: HardDrivesIcon, group: "tools", shortcut: "5" },
 ];
 
-const SHORTCUT_ORDER: ScreenId[] = ["speak", "transcribe", "dub", "voices", "storage", "settings"];
+const SHORTCUT_ORDER: ScreenId[] = ["dub", "speak", "transcribe", "voices", "storage", "settings"];
 
 const isBoolean = (value: unknown): value is boolean => typeof value === "boolean";
 
 export function App() {
-  const [screen, setScreen] = useState<ScreenId>("speak");
+  const [screen, setScreen] = useState<ScreenId>("dub");
   /** How often each screen was pressed in the sidebar while it was already shown. That leads back to its first page. */
   const [homePresses, setHomePresses] = useState<Partial<Record<ScreenId, number>>>({});
   const [status, setStatus] = useState<AppStatus | null>(null);

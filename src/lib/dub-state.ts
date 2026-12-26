@@ -12,6 +12,15 @@ export function stateOf(item: Pick<DubbingSummary, "problem" | "exported" | "tri
   return item.trimmed ? "Có thay đổi, cần dựng lại giọng" : "Chưa đọc xong";
 }
 
+export type StateGroup = "waiting" | "open" | "done";
+
+/** The kinds the list of videos can be narrowed to. */
+export function groupOf(item: Pick<DubbingSummary, "problem" | "exported" | "waitsForReview">): StateGroup {
+  if (item.problem) return "open";
+  if (item.exported) return "done";
+  return item.waitsForReview ? "waiting" : "open";
+}
+
 /** A video was written before, so the user can have it made again. Whether anything changed since is `exported`. */
 export const canRemake = (project: Pick<Dubbing, "waitsForReview" | "lastVideo" | "exports">) =>
   !project.waitsForReview && (project.lastVideo !== null || project.exports.length > 0);
