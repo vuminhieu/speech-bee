@@ -106,7 +106,7 @@ async function readsAloud({ run, call }) {
     return internals.invoke("synthesize", { text: "Xin chào, đây là bài thử.", voice: ${JSON.stringify(voices[0].id)}, speed: 1, saveAs: "Thử", onProgress });
   })()`);
   console.log("Đã đọc:", JSON.stringify(speech).slice(0, 200));
-  const readings = await call("list_readings");
+  const readings = await call("list_readings", { limit: 200 });
   assert.equal(readings.notice, null);
   assert.ok(readings.total > 0, "bản đọc không được lưu");
   return readings.total;
@@ -134,7 +134,7 @@ async function updateFromBefore() {
   install(update, "/UPDATE");
   assert.equal(registered("DisplayVersion"), version);
   await withApp(async (app) => {
-    const saved = await app.call("list_readings");
+    const saved = await app.call("list_readings", { limit: 200 });
     assert.deepEqual([saved.total, saved.notice], [readings, null], "bản đọc cũ không còn đủ");
     const { words, notice } = await app.call("list_words");
     assert.equal(notice, null);
