@@ -42,7 +42,9 @@ export function lineProblem(line: DubLine, readAloud = true): string | null {
   if (needsTranslation(line)) return "Chờ dịch lại";
   // The user emptied it on purpose.
   if (!line.vi) return line.edited ? null : readAloud ? "Chưa dịch được, đang giữ tiếng gốc" : "Chưa dịch được, không có phụ đề";
-  if (line.skip || !line.placed) return null;
+  if (line.skip) return null;
+  if (line.oddWord && !line.edited && readText(line).normalize("NFC").includes(line.oddWord)) return `“${line.oddWord}” có vẻ không phải tiếng Việt, hãy xem lại`;
+  if (!line.placed) return null;
   if (line.placed.speed >= FASTEST) return "Phải đọc rất nhanh, nên viết ngắn hơn";
   if (line.placed.at - line.start > 1) return `Đọc trễ ${(line.placed.at - line.start).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} giây`;
   return null;

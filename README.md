@@ -180,6 +180,7 @@ Có tập mới thì mở phim, bấm **Thêm tập**, hoặc thả lại thư m
 - Bấm **⋯** ở mỗi câu để sửa mốc giờ, tách làm hai, gộp với câu sau, hoặc chọn giọng riêng.
 - **Nhiều giọng:** đánh dấu các câu của một nhân vật rồi chọn giọng cho cả nhóm. Giữ Shift để chọn cả đoạn. Ứng dụng chưa tự nhận ra ai đang nói.
 - Lọc nhanh câu cần xem và câu đã rút gọn cho kịp hình.
+- Bản dịch có từ vô nghĩa thì máy tự dịch lại câu đó. Vẫn còn thì câu nằm trong **Cần xem**, kèm từ bị nghi.
 - Mọi lựa chọn lúc đầu đều đổi lại được sau khi có video: bấm **Tùy chọn**, đổi, rồi bấm **Tạo lại video** ngay trong cửa sổ đó. Cuối cửa sổ ghi máy sẽ làm lại những bước nào và mất bao lâu:
   - **Video và phụ đề**, **Giọng đọc:** chỉ ghi lại video, hoặc đọc lại trước khi ghi.
   - **Bản dịch:** đổi loại video, tên riêng hay ghi chú thì **Dịch lại theo mục này** tự bật. Câu bạn tự sửa được giữ nguyên.

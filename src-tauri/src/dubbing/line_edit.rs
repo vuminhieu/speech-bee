@@ -69,6 +69,7 @@ impl Project {
         line.en = han::join([line.en.as_str(), &next.en].into_iter().filter(|text| !text.is_empty()));
         // A part without a translation would be missing from the whole.
         line.vi = if line.needs_translation() || next.needs_translation() { String::new() } else { both(&line.vi, &next.vi) };
+        line.odd_word = line.odd_word.take().or(next.odd_word);
         line.end = line.end.max(next.end);
         line.edited = !line.vi.is_empty() && (line.edited || next.edited);
         line.en_edited |= next.en_edited;

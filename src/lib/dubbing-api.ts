@@ -52,6 +52,8 @@ export interface DubLine {
   en: string;
   /** The full translation. */
   vi: string;
+  /** A word in `vi` that is no Vietnamese. It means nothing once the word is gone. */
+  oddWord: string | null;
   /** What is really read, when it was worded shorter to fit; null until it is read. */
   spoken: string | null;
   edited: boolean;
