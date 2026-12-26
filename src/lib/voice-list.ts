@@ -82,9 +82,16 @@ export function describeBriefly(voice: Voice): string {
   return words[0].toUpperCase() + words.slice(1);
 }
 
+/** Of the first and the last word: a Vietnamese given name comes last. */
+export function initials(name: string): string {
+  const words = name.normalize("NFC").trim().split(/\s+/);
+  const picked = words.length > 1 ? [words[0], words[words.length - 1]] : words;
+  return picked.map((word) => [...word][0] ?? "").join("").toLocaleUpperCase("vi");
+}
+
 export function voiceTint(voice: Voice): string {
-  if (voice.custom) return "bg-(--region-own)";
-  if (voice.region === "Trung") return "bg-(--region-central)";
-  if (voice.region === "Nam") return "bg-(--region-south)";
-  return "bg-(--region-north)";
+  if (voice.custom) return "bg-(image:--region-own)";
+  if (voice.region === "Trung") return "bg-(image:--region-central)";
+  if (voice.region === "Nam") return "bg-(image:--region-south)";
+  return "bg-(image:--region-north)";
 }

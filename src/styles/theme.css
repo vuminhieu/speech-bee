@@ -64,11 +64,11 @@
   --shortened: #5b3fc4;
   --radius: 0.75rem;
 
-  /* Voice cells, tinted by region. */
-  --region-north: #cfd7ff;
-  --region-central: #e6d5f8;
-  --region-south: #c6ebe3;
-  --region-own: #fbdcc4;
+  /* Voices, coloured by region. White initials have at least 4.5:1 on the lighter end. */
+  --region-north: linear-gradient(140deg, #4a62f5, #1c2896);
+  --region-central: linear-gradient(140deg, #8a5be0, #4c2496);
+  --region-south: linear-gradient(140deg, #0e8577, #0a4a5e);
+  --region-own: linear-gradient(140deg, #b85410, #7a2c0c);
 
   --font-body: "Be Vietnam Pro", sans-serif;
   --font-display: "Bricolage Grotesque Variable", "Be Vietnam Pro", sans-serif;
@@ -111,11 +111,6 @@
   --wave: #666e9c;
   --wave-played: #d5daff;
   --shortened: #b7a4ff;
-
-  --region-north: #2b3a86;
-  --region-central: #48306b;
-  --region-south: #17493f;
-  --region-own: #5c3a22;
 }
 
 @theme {

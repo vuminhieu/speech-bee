@@ -63,7 +63,7 @@ Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nê
 ### Text to Speech
 
 1. Gõ, dán, hoặc kéo tệp Word, `.txt` vào khung chữ.
-2. Bấm một giọng ở khung bên phải. **Nghe thử** để nghe trước.
+2. Bấm một giọng ở khung bên phải. Nút phát trên mỗi giọng để nghe trước, ngôi sao để giọng đó đứng đầu.
 3. Bấm **Đọc** hoặc nhấn `Ctrl+Enter`. Bản đọc hiện ở dưới, bấm **Lưu** để lấy tệp WAV.
 
 ![Gõ văn bản, chọn giọng Mai Anh rồi bấm Đọc](docs/images/doc-van-ban.gif)

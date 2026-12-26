@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Voice } from "./api.ts";
-import { describeBriefly, describeVoice, dubbingVoice, findVoices, groupedVoices, neighbour, NO_FILTER, offeredVoices, shownVoice } from "./voice-list.ts";
+import { describeBriefly, describeVoice, dubbingVoice, findVoices, groupedVoices, initials, neighbour, NO_FILTER, offeredVoices, shownVoice } from "./voice-list.ts";
 
 const preset = (id: string, name: string, part: Partial<Voice> = {}): Voice => ({
   id,
@@ -84,4 +84,8 @@ test("the next voice takes the place of one that goes away", () => {
 test("tight places leave out what goes without saying", () => {
   assert.equal(describeBriefly(maiAnh), "Nữ, miền Bắc, tin tức");
   assert.equal(describeBriefly(preset("x", "X", { gender: null, region: null, style: null })), "Có sẵn");
+});
+
+test("a voice is marked with the first letters of its first and last word", () => {
+  assert.deepEqual(["Hải Đăng", "Thiền Tâm Đức", "adam", " Kênh  cũ ", "a\u0301nh", ""].map(initials), ["HĐ", "TĐ", "A", "KC", "Á", ""]);
 });

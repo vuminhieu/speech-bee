@@ -3,10 +3,11 @@ import { cn } from "cn";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { VoiceAvatar } from "@/components/voice-avatar";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
 import type { Preview } from "@/hooks/use-voice-preview";
 import type { Voice } from "@/lib/api";
-import { describeBriefly, voiceTint } from "@/lib/voice-list";
+import { describeBriefly } from "@/lib/voice-list";
 
 /** What can be done with a voice, the same on its card and in its details. */
 export interface VoiceActions {
@@ -44,12 +45,12 @@ export function VoiceCard({ voice, viewed, forSpeech, forDubbing, preview, onPre
     <li
       data-voice={voice.id}
       className={cn(
-        "has-[[data-view]:focus-visible]:ring-ring/50 relative flex items-center gap-2.5 rounded-xl border py-2 pr-1.5 pl-3 transition-colors duration-150 has-[[data-view]:focus-visible]:ring-3",
+        "has-[[data-view]:focus-visible]:ring-ring/50 relative flex items-center bg-surface-elevated gap-2.5 rounded-full border py-2 pr-2.5 pl-2 transition-colors duration-150 has-[[data-view]:focus-visible]:ring-3",
         // Without the details beside them, no card stands out.
-        viewed ? "@min-[62rem]/screen:border-ring @min-[62rem]/screen:bg-accent/45" : "hover:bg-muted/60",
+        viewed ? "@min-[62rem]/screen:border-ring @min-[62rem]/screen:bg-accent/45" : "hover:border-input",
       )}
     >
-      <span className={cn("hexagon h-8 w-7 shrink-0", voiceTint(voice))} aria-hidden />
+      <VoiceAvatar voice={voice} playing={preview?.voiceId === voice.id && preview.phase === "playing"} />
       <button type="button" data-view aria-pressed={viewed} onClick={view} className="min-w-0 flex-1 cursor-pointer text-left outline-none after:absolute after:inset-0">
         <span className="block truncate font-medium" title={voice.name}>
           {voice.name}
@@ -66,6 +67,7 @@ export function VoiceCard({ voice, viewed, forSpeech, forDubbing, preview, onPre
         <Button
           variant="ghost"
           size="icon"
+          className="rounded-full"
           aria-pressed={voice.favorite}
           aria-label={`Yêu thích ${voice.name}`}
           title={voice.favorite ? "Bỏ yêu thích" : "Yêu thích"}
@@ -92,7 +94,7 @@ function VoiceMenu({ voice, forSpeech, forDubbing, actions, open, onOpenChange }
   return (
     <DropdownMenu open={open} onOpenChange={onOpenChange}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`Thêm lựa chọn cho ${voice.name}`} title="Thêm lựa chọn">
+        <Button variant="ghost" size="icon" className="rounded-full" aria-label={`Thêm lựa chọn cho ${voice.name}`} title="Thêm lựa chọn">
           <DotsThreeIcon weight="bold" />
         </Button>
       </DropdownMenuTrigger>

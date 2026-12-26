@@ -15,7 +15,7 @@ export const SPRING_GENTLE = {
   damping: 30,
 };
 
-/** Tactile pop spring for celebratory badges and honeycomb cells. */
+/** Tactile pop spring for celebratory badges. */
 export const SPRING_POP = {
   type: "spring" as const,
   stiffness: 420,
