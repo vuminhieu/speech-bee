@@ -40,6 +40,11 @@ export function DubLineFocus({ index, line, language, readAloud, voices, usualVo
   }, [takesFocus]);
   const number = index + 1;
   const problem = lineProblem(line, readAloud);
+  const more = (
+    <Button variant="ghost" className="ml-auto shrink-0" size="icon-sm" title="Mốc giờ, tách, gộp" aria-label={`Mốc giờ, tách, gộp câu ${number}`} onClick={() => onTools(index)}>
+      <DotsThreeIcon weight="bold" />
+    </Button>
+  );
   return (
     <section ref={root} aria-label="Câu đang chọn" className="bg-background/50 mt-4 rounded-2xl border p-3.5">
       <div className="mb-2.5 flex flex-wrap items-center gap-1.5">
@@ -55,9 +60,7 @@ export function DubLineFocus({ index, line, language, readAloud, voices, usualVo
             {preview === "playing" ? "Dừng" : "Nghe câu này"}
           </Button>
         )}
-        <Button variant="ghost" size="icon-sm" title="Mốc giờ, tách, gộp" aria-label={`Mốc giờ, tách, gộp câu ${number}`} onClick={() => onTools(index)}>
-          <DotsThreeIcon weight="bold" />
-        </Button>
+        {!readAloud && more}
       </div>
       {line.en && (
         <p lang={language === "chinese" ? "zh" : "en"} className="selectable text-muted-foreground mb-1.5 px-2.5 text-sm [overflow-wrap:anywhere]">
@@ -70,6 +73,7 @@ export function DubLineFocus({ index, line, language, readAloud, voices, usualVo
         <div className="mt-2.5 flex items-center gap-2 text-sm">
           <span className="text-muted-foreground shrink-0 pl-2.5">Giọng</span>
           <DubVoiceSelect label={`Giọng đọc câu ${number}`} className="h-8 w-full max-w-80" voices={voices} usual={usualVoice} value={line.voice} onChange={(voice) => void onChange({ index, voice: voice ?? "" })} />
+          {more}
         </div>
       )}
     </section>
