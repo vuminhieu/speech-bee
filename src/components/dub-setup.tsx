@@ -10,7 +10,6 @@ import { ResultCards, SubtitleForm } from "@/components/dub-result";
 import { DubSample, type ShownVideo } from "@/components/dub-sample";
 import { DubTranslationOptions, DubVoiceOptions, OPTION_GROUPS } from "@/components/dub-settings";
 import { DubSubtitleFile } from "@/components/dub-subtitle-file";
-import { DubFilmCard } from "@/components/dub-film-card";
 import { DubFilmName, DubNewVideos } from "@/components/dub-new-videos";
 import { DubNameField } from "@/components/dub-name-field";
 import { DubWaiting } from "@/components/dub-waiting";
@@ -351,20 +350,11 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
             )}
           </section>
           <DubWaiting videos={toReview(queue.queue, queue.progress, dubbing.list)} disabled={creating} onOpen={(id) => void dubbing.open(id)} />
-          <DubQueuePanel state={queue} disabled={creating} onOpen={(id) => void dubbing.open(id)} />
-          {films.length > 0 && (
-            <section aria-label="Phim" className="mb-8">
-              <h2 className="mb-3 text-lg">Phim</h2>
-              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(12rem,calc(50%-0.5rem)),1fr))] gap-4">
-                {films.map((film) => (
-                  <li key={film.id}>
-                    <DubFilmCard name={film.name} rows={episodesOfFilm(film.id, list, queue.queue, queue.progress)} disabled={creating} onOpen={() => onFilm(film.id)} />
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
+          <DubQueuePanel state={queue} films={films} list={list} disabled={creating} onOpen={(id) => void dubbing.open(id)} onFilm={onFilm} />
           <DubRecent
+            films={films.map((film) => ({ film, rows: episodesOfFilm(film.id, list, queue.queue, queue.progress) }))}
+            order={list.map(({ id }) => id)}
+            onFilm={onFilm}
             list={dubbing.list.filter((item) => !films.some((film) => film.id === item.film?.id) && !queue.queue.items.some((queued) => queued.id === item.id))}
             disabled={creating}
             onOpen={(id) => void dubbing.open(id)}

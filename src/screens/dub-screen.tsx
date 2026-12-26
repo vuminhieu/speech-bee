@@ -1,6 +1,6 @@
 import { ArrowLeftIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AudioFilePicker } from "@/components/audio-file-picker";
 import { DubChineseTools } from "@/components/dub-chinese-tools";
 import { DubDone } from "@/components/dub-done";
@@ -60,7 +60,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   const [filmId, setFilmId] = useState<string | null>(null);
   const film = films.films.find((film) => film.id === filmId) ?? null;
   const [request, setRequest] = useState<{ film: Film; paths: string[] } | null>(null);
-  const approval = useQueueApproval(dubbing, queue);
+  const approval = useQueueApproval(dubbing, queue, setFilmId);
   const tools = useDubbingTools("english");
   const chineseTools = useDubbingTools("chinese");
   /** Where the editor puts its buttons, next to the title. */
@@ -89,6 +89,14 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
     if (current && !running) void dubbing.close();
   });
   const resting = running === null && !finished;
+  const title = useRef<HTMLHeadingElement>(null);
+  const openId = current?.id ?? null;
+  const lastOpen = useRef(openId);
+  useEffect(() => {
+    // After an approval the next episode takes the place of the last one, which nobody would hear about otherwise.
+    if (lastOpen.current !== null && openId !== null && lastOpen.current !== openId) title.current?.focus();
+    lastOpen.current = openId;
+  }, [openId]);
   /** The queue only gives way when it is reading ahead too. */
   const queueWorks = queue.current !== null && queueProgress?.step !== null;
   const ownAhead = useReadAhead(current, resting && !queueWorks);
@@ -154,7 +162,9 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
             <ArrowLeftIcon />
           </Button>
         )}
-        <h1 className="truncate text-2xl">{current?.title}</h1>
+        <h1 ref={title} tabIndex={-1} className="truncate text-2xl outline-none">
+          {current?.title}
+        </h1>
         {current && resting && (
           <Button variant="ghost" size="icon" aria-label={current.film ? "Đổi số tập" : "Đổi tên bản lồng tiếng"} title={current.film ? "Đổi số tập" : "Đổi tên"} onClick={() => setRenaming(true)}>
             <PencilSimpleIcon />
@@ -204,7 +214,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
       {current && !unfinished && (
         // Stays there while it works, so that the place in the table and all choices are kept.
         <div className="animate-scene-enter min-h-0 flex-1" hidden={!resting}>
-          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} ahead={ahead} stopForReview={stopForReview} onApprove={isQueued ? () => void approval.approve(current.id, current.title) : undefined} />
+          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} ahead={ahead} stopForReview={stopForReview} onApprove={isQueued ? () => void approval.approve({ id: current.id, title: current.title, film: current.film?.id ?? null }) : undefined} />
           <DubShareNames count={approval.asked} onAnswer={approval.answer} onClose={approval.close} />
         </div>
       )}

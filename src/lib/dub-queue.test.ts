@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { canOpen, hasWork, inOrder, itemState, moved, nextToReview, queueShare, toReview } from "./dub-queue.ts";
+import { canOpen, grouped, hasWork, inOrder, itemState, movedGroup, nextToReview, queueShare, toReview } from "./dub-queue.ts";
 import type { DubQueue, QueueItem } from "./dub-queue-api.ts";
 import type { DubbingSummary } from "./dubbing-api.ts";
 
 const item = (id: string, part: Partial<QueueItem> = {}): QueueItem => ({
-  id, title: id, language: "chinese", nextStep: "listen", waitsForReview: false, held: false, exported: false, seconds: 60, picture: null, leftOut: null, ...part,
+  id, title: id, film: null, language: "chinese", nextStep: "listen", waitsForReview: false, held: false, exported: false, seconds: 60, picture: null, leftOut: null, ...part,
 });
 const waiting = { nextStep: "read", waitsForReview: true } as const;
 const done = { nextStep: null, exported: true } as const;
@@ -51,7 +51,8 @@ test("the share counts whole videos and the running one", () => {
 });
 
 test("videos move one place", () => {
-  assert.deepEqual([moved(["a", "b", "c"], "b", -1), moved(["a", "b", "c"], "b", 1), moved(["a", "b"], "a", -1)], [["b", "a", "c"], ["a", "c", "b"], ["a", "b"]]);
+  const items = ["a", "b", "c"].map((id) => item(id));
+  assert.deepEqual([movedGroup(items, 1, -1), movedGroup(items, 1, 1), movedGroup(items, 0, -1)], [["b", "a", "c"], ["a", "c", "b"], ["a", "b", "c"]]);
 });
 
 test("translations of the queue are approved first, each video once", () => {
@@ -61,4 +62,30 @@ test("translations of the queue are approved first, each video once", () => {
   // The last step of "busy" is still being finished.
   assert.deepEqual(toReview(all, { id: "busy", step: "translate", share: 1 }, list).map(({ id }) => id), ["a", "c", "alone"]);
   assert.deepEqual(toReview(queue([]), null, []), []);
+});
+
+const episode = (id: string, film: string, number: string, part: Partial<QueueItem> = {}) => item(id, { film: { id: film, name: `Phim ${film}`, episode: number }, ...part });
+
+test("episodes of a film are one entry, where the first of them is", () => {
+  const items = [item("a"), episode("b", "x", "1"), item("c"), episode("d", "y", "7"), episode("e", "x", "2")];
+  assert.deepEqual(grouped(items).map(({ film, items }) => [film, ...items.map(({ id }) => id)]), [[null, "a"], ["x", "b", "e"], [null, "c"], ["y", "d"]]);
+  assert.deepEqual(grouped([]), []);
+});
+
+test("a film moves past its neighbour with all its episodes", () => {
+  const items = [item("a"), episode("b", "x", "1"), item("c"), episode("d", "y", "7"), episode("e", "x", "2")];
+  assert.deepEqual(movedGroup(items, 1, 1), ["a", "c", "b", "e", "d"]);
+  assert.deepEqual(movedGroup(items, 1, -1), ["b", "e", "a", "c", "d"]);
+  assert.deepEqual(movedGroup(items, 3, -1), ["a", "b", "e", "d", "c"]);
+  // At the ends nothing moves, and nothing is lost.
+  assert.deepEqual([movedGroup(items, 0, -1), movedGroup(items, 3, 1)].map((ids) => [...ids].sort().join("")), ["abcde", "abcde"]);
+  assert.deepEqual(movedGroup(items, 0, -1), ["a", "b", "e", "c", "d"]);
+});
+
+test("within a film the next episode by number comes after an approval", () => {
+  const all = queue([episode("t10", "x", "10", waiting), item("alone", waiting), episode("t2", "x", "2", waiting), episode("other", "y", "3", waiting), episode("t3", "x", "3"), episode("t4", "x", "4", waiting)]);
+  assert.equal(nextToReview(all, "t2", "x")?.id, "t4");
+  assert.equal(nextToReview(all, "t4", "x")?.id, "t10");
+  assert.equal(nextToReview(all, "t10", "x")?.id, "t2", "back to one that was left out");
+  assert.equal(nextToReview(all, "other", "y"), null);
 });

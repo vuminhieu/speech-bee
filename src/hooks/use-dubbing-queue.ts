@@ -15,7 +15,7 @@ import {
   retryInDubbingQueue,
   startDubbingQueue,
 } from "@/lib/dub-queue-api";
-import { moved } from "@/lib/dub-queue";
+import { movedGroup } from "@/lib/dub-queue";
 import type { DubbingLanguage, DubbingSettings, SubtitleSource } from "@/lib/dubbing-api";
 import { errorMessage, fileName } from "@/lib/format";
 
@@ -72,8 +72,9 @@ export function useDubbingQueue(onDone: () => void) {
     },
     start: () => tell(startDubbingQueue()),
     pause: () => tell(pauseDubbingQueue()),
-    move: (id: string, by: -1 | 1) => tell(orderDubbingQueue(moved(queue.items.map((item) => item.id), id, by))),
-    remove: (id: string) => tell(removeFromDubbingQueue(id)),
+    /** `index` counts a film as one. */
+    move: (index: number, by: -1 | 1) => tell(orderDubbingQueue(movedGroup(queue.items, index, by))),
+    remove: (...ids: string[]) => tell(Promise.all(ids.map(removeFromDubbingQueue))),
     /** Those that have their video. They stay among the recent ones. */
     clearDone: () => tell(Promise.all(queue.items.filter((item) => item.exported).map((item) => removeFromDubbingQueue(item.id)))),
     retry: (id: string) => tell(retryInDubbingQueue(id)),

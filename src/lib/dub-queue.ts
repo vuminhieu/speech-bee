@@ -2,6 +2,7 @@
 import type { DubQueue, QueueItem, QueueProgress } from "./dub-queue-api.ts";
 import { groupOf } from "./dub-state.ts";
 import type { DubbingSummary } from "./dubbing-api.ts";
+import { compareEpisodes } from "./video-names.ts";
 
 const byName = new Intl.Collator("vi", { numeric: true, sensitivity: "base" });
 const nameOf = (path: string) => path.split(/[\\/]/).pop() ?? path;
@@ -38,10 +39,11 @@ export const canOpen = (item: QueueItem, queue: Pick<DubQueue, "current">, progr
   (item.waitsForReview || item.exported) &&
   (queue.current !== item.id || (progress?.id === item.id && progress.step === null));
 
-/** The next one the user can approve, after `id` in the list, or from its start. */
-export function nextToReview(queue: DubQueue, id: string): QueueItem | null {
-  const at = queue.items.findIndex((item) => item.id === id);
-  const others = [...queue.items.slice(at + 1), ...queue.items.slice(0, Math.max(0, at))];
+/** The next one the user can approve, after `id` in the list, or from its start. With a `film` only among its episodes, by their numbers. */
+export function nextToReview(queue: DubQueue, id: string, film?: string): QueueItem | null {
+  const items = film === undefined ? queue.items : queue.items.filter((item) => item.film?.id === film).sort((a, b) => compareEpisodes(a.film?.episode ?? "", b.film?.episode ?? ""));
+  const at = items.findIndex((item) => item.id === id);
+  const others = [...items.slice(at + 1), ...items.slice(0, Math.max(0, at))];
   return others.find((item) => item.waitsForReview && item.leftOut === null && item.id !== id) ?? null;
 }
 
@@ -63,12 +65,27 @@ export function queueShare(queue: DubQueue, progress: QueueProgress | null): num
   return Math.min(1, (done + own) / counted.length);
 }
 
-/** Moves one place up or down. */
-export function moved(ids: string[], id: string, by: -1 | 1): string[] {
-  const from = ids.indexOf(id);
-  const to = from + by;
-  if (from < 0 || to < 0 || to >= ids.length) return ids;
-  const next = [...ids];
-  [next[from], next[to]] = [next[to], next[from]];
-  return next;
+export interface QueueGroup {
+  /** Id of the film whose episodes these are. Null for a single video. */
+  film: string | null;
+  items: QueueItem[];
+}
+
+/** Episodes of one film are shown together, where the first of them is. */
+export function grouped(items: QueueItem[]): QueueGroup[] {
+  const groups: QueueGroup[] = [];
+  for (const item of items) {
+    const known = item.film && groups.find((group) => group.film === item.film?.id);
+    if (known) known.items.push(item);
+    else groups.push({ film: item.film?.id ?? null, items: [item] });
+  }
+  return groups;
+}
+
+/** All ids after the group at `index` moved one place up or down. Its episodes stay together. */
+export function movedGroup(items: QueueItem[], index: number, by: -1 | 1): string[] {
+  const groups = grouped(items);
+  const to = index + by;
+  if (groups[index] && groups[to]) [groups[index], groups[to]] = [groups[to], groups[index]];
+  return groups.flatMap((group) => group.items.map(({ id }) => id));
 }

@@ -3,7 +3,7 @@ import { type EpisodeRow, type EpisodeState, segmentsOf } from "@/lib/films";
 
 const COLOURS: Record<EpisodeState, string> = {
   done: "bg-success",
-  waiting: "bg-warning",
+  waiting: "bg-honey",
   running: "bg-ring",
   queued: "bg-muted-foreground/25",
   open: "bg-muted-foreground/50",
