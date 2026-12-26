@@ -67,7 +67,7 @@ fn decode(bytes: &[u8], chinese: bool) -> String {
 /// SRT and VTT differ in little that matters here: numbers, headers and notes have no times.
 fn parse(text: &str) -> Vec<Cue> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    let mut cues: Vec<Cue> = Vec::new();
+    let mut found: Vec<(f64, f64, Vec<String>)> = Vec::new();
     let mut lines = text.lines().peekable();
     while let Some(line) = lines.next() {
         let Some((start, end)) = times(line) else { continue };
@@ -79,11 +79,17 @@ fn parse(text: &str) -> Vec<Cue> {
         if lines.peek().is_some_and(|line| times(line).is_some()) && said.last().is_some_and(|last| last.trim().parse::<u32>().is_ok()) {
             said.pop();
         }
-        let text = plain(&said.join(" "));
-        if !text.is_empty() && end > start {
-            cues.push(Cue { start, end, text });
+        if end > start {
+            found.push((start, end, said.into_iter().map(plain).collect()));
         }
     }
+    // Where everything is in capitals, they do not tell who speaks from what is said.
+    let has_small_letters = found.iter().flat_map(|(.., said)| said).any(|line| line.contains(char::is_lowercase));
+    let cue = |(start, end, said): (f64, f64, Vec<String>)| {
+        let text = only_speech(&said, has_small_letters);
+        (!text.is_empty()).then_some(Cue { start, end, text })
+    };
+    let mut cues: Vec<Cue> = found.into_iter().filter_map(cue).collect();
     cues.sort_by(|a, b| a.start.total_cmp(&b.start));
     // Translated and original text are sometimes two entries of the same time.
     cues.dedup_by(|next, kept| next.text == kept.text && next.start < kept.end);
@@ -107,18 +113,75 @@ fn seconds(time: &str) -> Option<f64> {
 /// Without marks for italics, colours and places.
 fn plain(text: &str) -> String {
     let mut plain = String::new();
-    let mut inside = None;
-    for c in text.chars() {
-        match (inside, c) {
-            (None, '<') => inside = Some('>'),
-            (None, '{') => inside = Some('}'),
-            (Some(end), c) if c == end => inside = None,
-            (None, c) => plain.push(c),
-            _ => {}
+    let mut rest = text;
+    while let Some(at) = rest.find(['<', '{']) {
+        let (before, mark) = rest.split_at(at);
+        plain.push_str(before);
+        let end = if mark.starts_with('<') { '>' } else { '}' };
+        // "I <3 you" and "5 < 6" are words. Marks start with a letter, a slash, or in VTT with a time.
+        let is_mark = end == '}' || mark[1..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '/');
+        let length = mark.find(end).filter(|&length| is_mark && !(mark[1..].starts_with(|c: char| c.is_ascii_digit()) && seconds(&mark[1..length]).is_none()));
+        let skipped = length.map_or(1, |length| length + 1);
+        if length.is_none() {
+            plain.push_str(&mark[..1]);
         }
+        rest = &mark[skipped..];
     }
+    plain.push_str(rest);
     let plain = plain.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ");
     plain.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// What is said in one entry. Files for people who cannot hear also tell about noises, music and who speaks, and all of
+/// that would be read aloud.
+fn only_speech(lines: &[String], names_in_capitals: bool) -> String {
+    let kept: Vec<_> = lines.iter().map(|line| without_speaker(line, names_in_capitals)).collect();
+    let mut text = kept.join(" ");
+    // A note may go over two rows.
+    for (open, close) in [('[', ']'), ('【', '】')] {
+        while let Some((start, length)) = text.find(open).and_then(|start| Some((start, text[start..].find(close)?))) {
+            text.replace_range(start..start + length + close.len_utf8(), " ");
+        }
+    }
+    // In round brackets only when there is nothing else: people also say what is written in them.
+    let text = text.replace(['♪', '♫', '♬'], " ");
+    // What is left of "[MAN]: Stop!".
+    let text = text.trim_start_matches([':', ' ']);
+    let is_note = |text: &str| [('(', ')'), ('（', '）')].iter().any(|&(open, close)| text.starts_with(open) && text.find(close) == Some(text.len() - close.len_utf8()));
+    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+    if is_note(&text) || !text.contains(char::is_alphanumeric) { String::new() } else { without_speaker(&text, names_in_capitals) }
+}
+
+/// Without the name in "ANNA: Come here."
+fn without_speaker(line: &str, in_capitals: bool) -> String {
+    /// Longer ones are part of a sentence.
+    const LONGEST_NAME: usize = 30;
+    let (dash, said) = match line.trim_start().strip_prefix(['-', '–', '—']) {
+        Some(said) => ("- ", said.trim_start()),
+        None => ("", line.trim_start()),
+    };
+    let is_name = |name: &str| name.chars().count() <= LONGEST_NAME && name.chars().filter(|c| c.is_uppercase()).count() >= 2 && !name.contains(char::is_lowercase) && !name.contains(['.', '?', '!', ',']);
+    match said.split_once(':') {
+        // The colon in "10:30" has no space behind it.
+        Some((name, rest)) if in_capitals && is_name(name) && (rest.is_empty() || rest.starts_with(char::is_whitespace)) => format!("{dash}{}", rest.trim_start()),
+        _ => line.to_owned(),
+    }
+}
+
+/// Whether the text is Vietnamese, by letters that no other language here has.
+fn is_vietnamese(cues: &[Cue]) -> bool {
+    const LETTERS: &str = "ăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ";
+    let text: Vec<char> = cues.iter().flat_map(|cue| cue.text.to_lowercase().chars().collect::<Vec<_>>()).filter(|c| c.is_alphabetic()).collect();
+    // They are about one letter in five there. A name or two in a text of another language does not count.
+    text.iter().filter(|&&c| LETTERS.contains(c)).count() * 20 > text.len()
+}
+
+/// The same for a file the user chose. Fails when nothing in it can be read.
+pub fn is_vietnamese_file(path: &Path) -> Result<bool, String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let bytes = fs::read(path).map_err(|e| format!("Không mở được tệp phụ đề {name}: {e}"))?;
+    let cues = parse(&decode(&bytes, false));
+    if cues.is_empty() { Err(format!("Không đọc được câu nào trong tệp phụ đề {name}. Hãy dùng tệp SRT hoặc VTT.")) } else { Ok(is_vietnamese(&cues)) }
 }
 
 /// Sentences often run over several entries. Each word gets its share of the time, so that they can be put together like
@@ -173,6 +236,40 @@ mod tests {
         let vtt = "WEBVTT\n\nNOTE x\n\n00:05.000 --> 00:06.250 align:start\nHello\n";
         assert_eq!(parse(vtt), [Cue { start: 5.0, end: 6.25, text: "Hello".into() }]);
         assert!(parse("no subtitles\n1\n").is_empty() && parse("00:01 --> 00:inf\nx\n\n00:-1 --> 00:02\ny\n").is_empty());
+    }
+
+    fn texts(srt: &str) -> Vec<String> {
+        parse(srt).into_iter().map(|cue| cue.text).collect()
+    }
+
+    /// Entries of a second each.
+    fn srt(said: &[&str]) -> String {
+        said.iter().enumerate().map(|(i, text)| format!("{}\n00:00:{i:02},000 --> 00:00:{:02},000\n{text}\n\n", i + 1, i + 1)).collect()
+    }
+
+    #[test]
+    fn only_real_marks_are_taken_out() {
+        let said = ["I <3 the moon so much.", "5 < 6 and 7 > 6", "<i>Go</i> <font color=\"#ff0\">now</font>", "<00:00:01.500>One <c.x>two</c>", "a { b", "x <3> y"];
+        assert_eq!(texts(&srt(&said)), ["I <3 the moon so much.", "5 < 6 and 7 > 6", "Go now", "One two", "a { b", "x <3> y"]);
+    }
+
+    #[test]
+    fn noises_and_speakers_are_not_read() {
+        let said = [
+            "DIEGO: Look, that's my home.", "[engine humming]", "(door\nslams)", "♪ One small step ♪", "♪♪", "- ANNA: Hi.\n- BOB: [laughs] Hello.",
+            "ÔNG BA: Vào đi.", "It is 10:30 now (I think).", "Listen: we go.", "[sad\nmusic] Goodbye.", "【音乐】你好", "[MAN]: Stop!",
+        ];
+        let wanted = ["Look, that's my home.", "One small step", "- Hi. - Hello.", "Vào đi.", "It is 10:30 now (I think).", "Listen: we go.", "Goodbye.", "你好", "Stop!"];
+        assert_eq!(texts(&srt(&said)), wanted);
+        // Without small letters nobody can tell.
+        assert_eq!(texts(&srt(&["HE SAID: GO"])), ["HE SAID: GO"]);
+    }
+
+    #[test]
+    fn vietnamese_is_known_by_its_letters() {
+        let is = |said: &str| is_vietnamese(&parse(&srt(&[said])));
+        assert!(is("Sáng sớm, ong mật rời tổ đi tìm hoa.") && is("Tôi yêu Mặt Trăng"));
+        assert!(!is("Early in the morning, bees leave the hive with Nguyễn.") && !is("你去哪里？") && !is("Où êtes-vous allé, élève?"));
     }
 
     #[test]

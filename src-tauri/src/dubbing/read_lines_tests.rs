@@ -401,3 +401,12 @@ fn a_line_can_have_a_voice_of_its_own() {
     setup.run().unwrap();
     assert_eq!(setup.reader.voices.take(), ["third"]);
 }
+
+#[test]
+fn words_from_a_file_of_the_user_are_never_shortened() {
+    let long = "một hai ba bốn năm sáu bảy tám chín mười mười một mười hai";
+    // Without the original words there was nothing to translate.
+    let mut setup = Setup::new(&[(1.0, "", long), (2.0, "", "tiếp theo")], &["ngắn hơn nhiều"]);
+    setup.run().unwrap();
+    assert_eq!((setup.spoken(0), setup.translator.0.borrow().len()), (long, 1));
+}

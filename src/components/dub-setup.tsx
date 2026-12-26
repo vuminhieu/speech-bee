@@ -25,12 +25,13 @@ import { useGoHome } from "@/hooks/use-go-home";
 import type { Voices } from "@/hooks/use-voices";
 import { DUB_PICTURE_HEIGHT } from "@/lib/dub-layout";
 import { lookToKeep } from "@/lib/dub-look";
+import { isSubtitleFile, skippedText, videosBeside } from "@/lib/dub-drop";
 import { hasWork, inOrder, toReview } from "@/lib/dub-queue";
 import { videosIn } from "@/lib/dub-queue-api";
 import { hasSubtitles, hasVoice, workSeconds } from "@/lib/dub-result";
 import { describeSubtitleFile, describeSubtitles, describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
-import { type DubbingLanguage, type DubbingSettings, LANGUAGE_NAMES, lookAtVideo, type SubtitleSource } from "@/lib/dubbing-api";
-import { baseName, errorMessage, fileSize } from "@/lib/format";
+import { type DubbingLanguage, type DubbingSettings, LANGUAGE_NAMES, lookAtVideo, subtitlesAreVietnamese, type SubtitleSource } from "@/lib/dubbing-api";
+import { baseName, errorMessage, fileName, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
 import type { DubbingChoices } from "@/lib/settings";
 import { roughDuration } from "@/lib/speech-estimate";
@@ -123,11 +124,34 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
     void show(path);
   };
 
-  const pickMany = async (paths: string[]) => {
+  /** Subtitles that were dropped, with the videos that were found with them or without any. */
+  const takeSubtitles = async (path: string, found: string[]) => {
+    const vietnamese = await subtitlesAreVietnamese(path);
+    // Without a video of its own it is for the one that is being prepared, else for the one of the same name.
+    const chosen = found.length > 0 ? found : !away && videos.length > 0 ? videos : (await videosIn(videosBeside(path, VIDEO_EXTENSIONS))).videos.slice(0, 1);
+    if (chosen.length === 0) {
+      toast.error("Hãy chọn video trước, rồi thả tệp phụ đề vào.");
+      return;
+    }
+    if (found.length === 0 && chosen !== videos) pick(chosen[0]);
+    const isOne = chosen.length === 1;
+    // Several videos have one file each, which is looked for beside them.
+    setSubtitles({ path: isOne ? path : null, vietnamese });
+    setSection("file");
+    toast.success(isOne ? `Dùng phụ đề ${vietnamese ? "tiếng Việt" : "tiếng gốc"} ${fileName(path)}` : "Mỗi video sẽ dùng tệp phụ đề cùng tên nằm cạnh nó");
+  };
+
+  const pickMany = async (dropped: string[]) => {
     const adds = videos.length > 1 && !away;
+    const [subtitleFile] = dropped.filter(isSubtitleFile);
+    const paths = dropped.filter((path) => !isSubtitleFile(path));
     try {
-      const found = inOrder([...(adds ? videos : []), ...(await videosIn(paths))]);
-      if (found.length === 0) toast.error("Không thấy video MP4, MOV, MKV hay WebM nào trong những gì bạn chọn.");
+      const { videos: usable, skipped } = await videosIn(paths);
+      if (skipped.length > 0) toast.warning(skippedText(skipped), { duration: 15_000 });
+      const found = inOrder([...(adds ? videos : []), ...usable]);
+      if (paths.length === 0) {
+        // Only subtitles.
+      } else if (found.length === 0) toast.error("Không thấy video MP4, MOV, MKV hay WebM nào trong những gì bạn chọn.");
       else if (found.length === 1) pick(found[0]);
       else {
         if (away) forget();
@@ -138,6 +162,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
         setAway(false);
         choose(found);
       }
+      if (subtitleFile) await takeSubtitles(subtitleFile, paths.length === 0 ? [] : found);
     } catch (e) {
       toast.error(errorMessage(e));
     }
@@ -186,7 +211,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   const chooseLanguage = (next: DubbingLanguage) => {
     setLanguage(next);
     // The file beside the video may be in the other language.
-    if (next !== language && subtitles && !subtitles.vietnamese) setSubtitles({ ...subtitles, path: null });
+    if (language && next !== language && subtitles && !subtitles.vietnamese) setSubtitles({ ...subtitles, path: null });
   };
   const change = (part: Partial<DubbingSettings>) => setChosen((previous) => ({ ...previous, ...part }));
   const readAloud = hasVoice(settings.adds);
@@ -211,7 +236,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
             <AudioFilePicker
               {...picker}
               label="Chọn hoặc kéo video tiếng Anh, tiếng Trung vào cửa sổ"
-              hint="MP4, MOV, MKV, WebM. Chọn được nhiều tập một lúc, hoặc kéo cả thư mục."
+              hint="MP4, MOV, MKV, WebM. Chọn được nhiều tập một lúc, hoặc kéo cả thư mục. Có tệp .srt, .vtt thì thả vào cùng."
               band={isNew ? undefined : "Chọn video"}
               className={isNew ? "min-h-48 flex-col justify-center text-center short:min-h-32" : undefined}
             />
@@ -292,7 +317,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
           size={OPTIONS}
           side={
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-5 pt-1 pb-5">
+              <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-5 pt-1 pb-5">
                 <div className={cn("grid gap-3 rounded-xl border p-3 transition-colors duration-200", !language && "border-ring bg-accent/40")}>
                   <SegmentedChoice label={many ? "Tiếng gốc trong các video" : "Tiếng gốc trong video"} options={LANGUAGES} value={language} onChange={chooseLanguage} />
                   {language === "chinese" && <DubChineseTools tools={chineseTools} />}

@@ -131,7 +131,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
         {voiceName !== null && readAloud && <p className="text-muted-foreground mt-1 px-2.5 text-[0.8125rem]">Giọng: {voiceName}</p>}
         {problem && <p className="text-destructive mt-1 px-2.5 text-[0.8125rem]">{problem}</p>}
         {tooLong && (
-          <p className="text-shortened mt-1 px-2.5 text-[0.8125rem]">{line.edited ? "Có thể quá dài, sẽ phải đọc nhanh" : "Có thể quá dài, ứng dụng có thể rút gọn khi đọc"}</p>
+          <p className="text-shortened mt-1 px-2.5 text-[0.8125rem]">{line.edited || !line.en ? "Có thể quá dài, sẽ phải đọc nhanh" : "Có thể quá dài, ứng dụng có thể rút gọn khi đọc"}</p>
         )}
         {isShortened(line) && (
           <details className="mt-1 px-2.5 text-[0.8125rem]">

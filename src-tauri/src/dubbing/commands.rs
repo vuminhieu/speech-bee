@@ -14,7 +14,7 @@ use super::{
     read_lines::reads_other_words,
     redo::{self, Given, Redo},
     remake::{is_same_kind, last_video, new_place, same_place},
-    subtitle_file::SubtitleFile,
+    subtitle_file::{is_vietnamese_file, SubtitleFile},
     tools::check_models,
     studio::{finished_name, name_for, Studio, DUBBED, PICTURE},
     write_video::is_same_file,
@@ -501,6 +501,12 @@ pub async fn draw_subtitle_sample(app: AppHandle, video: PathBuf, look: Look, se
 #[tauri::command]
 pub async fn subtitles_beside(video: PathBuf, language: Language, vietnamese: bool) -> Result<Option<PathBuf>, String> {
     blocking(move || Ok(SubtitleFile { path: None, vietnamese }.find(&video, language))).await
+}
+
+/// Whether a file of subtitles is in Vietnamese. Fails when it cannot be read.
+#[tauri::command]
+pub async fn subtitles_are_vietnamese(path: PathBuf) -> Result<bool, String> {
+    blocking(move || is_vietnamese_file(&path)).await
 }
 
 /// Takes effect within a second. The queue goes on.

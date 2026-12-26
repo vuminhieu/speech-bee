@@ -43,7 +43,7 @@ export function OptionSection({ icon: SectionIcon, name, summary, open, onToggle
         </button>
       </h2>
       <div id={id} hidden={!open} className="px-3.5 pt-1 pb-4">
-        <div className="grid gap-4">{children}</div>
+        <div className="grid grid-cols-1 gap-4">{children}</div>
       </div>
     </section>
   );

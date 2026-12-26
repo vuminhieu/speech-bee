@@ -227,6 +227,8 @@ export const createDubbing = (video: string, language: DubbingLanguage, settings
   invoke<Dubbing>("create_dubbing", { video, language, settings, stopForReview, subtitles });
 export const subtitlesBeside = (video: string, language: DubbingLanguage, vietnamese: boolean) =>
   invoke<string | null>("subtitles_beside", { video, language, vietnamese });
+/** Fails when nothing in the file can be read. */
+export const subtitlesAreVietnamese = (path: string) => invoke<boolean>("subtitles_are_vietnamese", { path });
 /** Resolves to the path of a picture: a frame of the video with this subtitle, as the finished video would have it. */
 export const drawSubtitleSample = (video: string, look: SubtitleLook, seconds: number, text: string) =>
   invoke<string>("draw_subtitle_sample", { video, look, seconds, text });
