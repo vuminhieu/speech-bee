@@ -2,6 +2,14 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.6.3
+
+- VietSub và Thuyết Minh có bố cục mới, nằm đầu thanh bên và mở sẵn khi vào ứng dụng. Phím tắt đổi theo: Ctrl+1 là VietSub và Thuyết Minh, Ctrl+2 là Text to Speech, Ctrl+3 là Speech to Text.
+- Đổi cỡ, màu, nền của phụ đề là thấy ngay trên hình lớn. Mọi lựa chọn nằm một bên, mục nào đóng lại vẫn ghi bạn đang chọn gì.
+- Lọc video đã làm theo Chờ duyệt, Đang dở, Đã xong. Có nhiều video thì tìm được theo tên.
+- Quay về trang đầu hay mở video khác thì video đang chuẩn bị vẫn còn, bấm Tiếp tục để làm tiếp.
+- Tên riêng và ghi chú được xóa sau mỗi video. Làm phim bộ thì lưu thành Bộ tên để dùng lại.
+
 ## 0.6.2
 
 - Tùy chọn của video đã làm có đủ như lúc đầu: đổi kiểu phụ đề, giọng, tên riêng, tiếng gốc hay tệp phụ đề, rồi bấm Tạo lại video ngay trong cửa sổ đó.
