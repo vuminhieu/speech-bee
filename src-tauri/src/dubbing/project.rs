@@ -145,6 +145,9 @@ pub struct Line {
     pub en_edited: bool,
     /// The full translation; empty until there is one.
     pub vi: String,
+    /// A word in `vi` that is no Vietnamese, though the translator was asked twice. It means nothing once the word is gone.
+    #[serde(default)]
+    pub odd_word: Option<String>,
     /// What is really read: `vi`, or a shorter wording that fits the time better.
     pub spoken: Option<String>,
     /// The user wrote the translation, so it is never reworded.
@@ -162,7 +165,7 @@ pub struct Line {
 
 impl Line {
     pub fn new(start: f64, end: f64, en: String) -> Self {
-        Self { start, end, en, recognised: None, en_edited: false, vi: String::new(), spoken: None, edited: false, skip: false, voice: None, placed: None }
+        Self { start, end, en, recognised: None, en_edited: false, vi: String::new(), odd_word: None, spoken: None, edited: false, skip: false, voice: None, placed: None }
     }
 
     /// Still has to be translated. Lines the user emptied and those that could not be translated do not.
@@ -177,6 +180,7 @@ impl Line {
             // Skipped because it could not be translated: worth another try.
             self.skip = false;
             self.vi.clear();
+            self.odd_word = None;
             self.spoken = None;
             self.placed = None;
         }

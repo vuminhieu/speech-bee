@@ -32,6 +32,7 @@ pub mod tools;
 mod computer;
 mod subtitle_file;
 mod subtitles;
+mod syllables;
 mod timing;
 pub mod transcribe;
 mod transcribe_chinese;

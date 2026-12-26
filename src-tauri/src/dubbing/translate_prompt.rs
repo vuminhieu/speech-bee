@@ -4,6 +4,7 @@ use super::{
     han::{has_han, units},
     names::spellings,
     project::{Kind, Language, Line, Name, Project},
+    syllables::odd_word,
 };
 use std::ops::Range;
 
@@ -72,6 +73,11 @@ pub fn single_without_chinese(background: &str, line: &Line) -> String {
     format!("Every word has to be translated: the answer must not contain any Chinese characters.\n{}", single(background, line))
 }
 
+/// For when the answer had a `word` that does not exist.
+pub fn single_without_word(background: &str, line: &Line, word: &str) -> String {
+    format!("Every word of the answer has to be real Vietnamese. \"{word}\" is not a word: say what is meant instead.\n{}", single(background, line))
+}
+
 /// Asks for another wording of `current`, the translation of `line`, that takes less time to say.
 pub fn shorter(background: &str, line: &Line, current: &str, words: usize) -> String {
     format!(
@@ -92,8 +98,9 @@ pub fn read_shorter(answer: &str, line: &Line, current: &str) -> Option<String> 
     let split = |text| str::split(text, |c: char| !c.is_alphanumeric());
     let known: Vec<_> = split(&line.en).chain(split(&line.vi)).collect();
     let is_new = split(text).filter(is_abbreviation).any(|word| !known.contains(&word));
+    let has_odd_word = odd_word(text, &[&line.en, &line.vi]).is_some();
     let is_shorter = text.split_whitespace().count() < current.split_whitespace().count();
-    (is_shorter && !is_new && !has_han(text) && text.contains(char::is_alphanumeric)).then(|| text.to_owned())
+    (is_shorter && !is_new && !has_odd_word && !has_han(text) && text.contains(char::is_alphanumeric)).then(|| text.to_owned())
 }
 
 /// The translations for `range`, or `None` when one is missing, came twice or cannot be right.

@@ -261,3 +261,44 @@ fn chinese_names_are_translated_and_not_put_into_the_lines() {
     assert!(asked.contains("translations: 祝枝山 translates to Chúc Chi Sơn; 枝山 translates to Chúc Chi Sơn.") && asked.contains("Hán Việt"), "{asked}");
     assert_eq!(project.lines[0].en, "祝枝山，你来了。");
 }
+
+#[test]
+fn a_line_with_a_word_that_does_not_exist_is_asked_again() {
+    let translator = fake(|call, _| Ok(match call { 1 => "1| Chào anh.\n2| Họ đốt Diên Quánguyên.", _ => "Họ đốt Viên Minh Viên." }.into()));
+    let mut project = chinese(&["你好。", "火烧圆明园。"]);
+    run(&mut project, &translator, &Job::default()).unwrap();
+    let got: Vec<_> = project.lines.iter().map(|l| (l.vi.as_str(), l.odd_word.as_deref())).collect();
+    assert_eq!(got, [("Chào anh.", None), ("Họ đốt Viên Minh Viên.", None)]);
+    let asked = translator.asked.borrow();
+    assert!(asked.len() == 2 && asked[1].contains("\"Quánguyên\" is not a word") && asked[1].ends_with("火烧圆明园。"), "{asked:?}");
+}
+
+#[test]
+fn a_word_that_stays_wrong_is_pointed_out() {
+    for second in [Ok("Diên Quánguyên cháy."), Ok(""), Err("lỗi".to_owned())] {
+        let translator = fake(|call, _| if call == 1 { Ok("1| Họ đốt Diên Quánguyên.".into()) } else { second.clone().map(str::to_owned) });
+        let mut project = chinese(&["火烧圆明园。"]);
+        run(&mut project, &translator, &Job::default()).unwrap();
+        let line = &mut project.lines[0];
+        assert_eq!((line.vi.as_str(), line.odd_word.as_deref(), line.skip), ("Họ đốt Diên Quánguyên.", Some("Quánguyên"), false));
+        assert_eq!(translator.asked.borrow().len(), 2);
+        line.forget_translation();
+        assert_eq!(line.odd_word, None);
+    }
+}
+
+#[test]
+fn a_name_the_user_gave_is_not_odd() {
+    let mut project = chinese(&["他来了。"]);
+    project.names = vec![super::super::project::Name { name: "Zoë Brön".into(), heard: "他".into() }];
+    let translator = fake(|_, _| Ok("1| Zoë Brön đến rồi.".into()));
+    run(&mut project, &translator, &Job::default()).unwrap();
+    assert_eq!((translator.asked.borrow().len(), project.lines[0].odd_word.as_ref()), (1, None));
+}
+
+#[test]
+fn a_shorter_wording_with_a_word_that_does_not_exist_is_refused() {
+    let line = Line { vi: "Họ đã đốt cháy Viên Minh Viên rồi.".into(), ..Line::new(0.0, 1.0, "火烧圆明园。".into()) };
+    assert_eq!(translate_prompt::read_shorter("Họ đốt Quánguyên.", &line, &line.vi), None);
+    assert!(translate_prompt::read_shorter("Họ đốt Viên Minh Viên.", &line, &line.vi).is_some());
+}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineAt, lineProblem, linesFor, mayBeTooLong, needsTranslation, passes, readText, replaceAll, subtitleAt } from "./dub-lines.ts";
 
-const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "a", vi, spoken: null, edited: false, skip: false, voice: null, placed: null, ...more });
+const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "a", vi, oddWord: null, spoken: null, edited: false, skip: false, voice: null, placed: null, ...more });
 
 test("the shorter wording is what is read", () => {
   assert.equal(readText(line(0, "đầy đủ", { spoken: "ngắn" })), "ngắn");
@@ -16,6 +16,13 @@ test("only lines that sound wrong are pointed out", () => {
   assert.match(lineProblem(line(5, "a", placed(6.5, 1))) ?? "", /1,5 giây/);
   assert.match(lineProblem(line(5, "", { skip: true })) ?? "", /Chưa dịch/);
   assert.equal(lineProblem(line(5, "a", { skip: true, ...placed(5, 1.35) })), null);
+});
+
+test("a word that does not exist is pointed out until it is gone", () => {
+  const odd = line(5, "đốt Quánguyên", { oddWord: "Quánguyên" });
+  assert.match(lineProblem(odd) ?? "", /“Quánguyên”/);
+  assert.ok(passes(odd, "problems"));
+  for (const more of [{ vi: "đốt vườn" }, { spoken: "đốt vườn" }, { edited: true }, { skip: true }]) assert.equal(lineProblem({ ...odd, ...more }), null);
 });
 
 test("the line at a time of the video is found", () => {
