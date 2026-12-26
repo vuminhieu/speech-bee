@@ -196,6 +196,7 @@ src-tauri/src/          Phần Rust
 
 - Cài cho riêng người dùng, không cần quyền quản trị.
 - Kèm 4 thư viện Visual C++ lấy từ Visual Studio Build Tools của máy đóng gói.
+- Trước khi đóng gói, `scripts/windows-libraries.mjs` soi app, bộ đọc và các công cụ lồng tiếng đã tải. Cần một DLL không được kèm theo thì việc đóng gói dừng lại và nêu tên. DLL có sẵn trong mọi Windows 10 và 11 thì thêm vào danh sách `WINDOWS` ở tệp đó. Phần này không thấy được DLL mà chương trình tự nạp lúc đang chạy.
 - Máy đích cần WebView2. Windows 11 và Windows 10 cập nhật đã có; nếu thiếu, bộ cài tải từ mạng.
 - Gỡ app vẫn để lại thư mục `engines/vieneu/voices` nếu có giọng đã tạo.
 - Engine và mô hình đi kèm được liệt kê ở `src-tauri/tauri.models.conf.json`; phần chung của hai bộ cài ở `src-tauri/tauri.package.conf.json`.
