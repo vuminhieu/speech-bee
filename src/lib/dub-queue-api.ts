@@ -54,8 +54,8 @@ export const orderDubbingQueue = (ids: string[]) => invoke<void>("order_dubbing_
 /** The dubbing itself stays. */
 export const removeFromDubbingQueue = (id: string) => invoke<void>("remove_from_dubbing_queue", { id });
 export const retryInDubbingQueue = (id: string) => invoke<void>("retry_in_dubbing_queue", { id });
-/** The videos among these files and right inside these folders. */
-export const videosIn = (paths: string[]) => invoke<string[]>("videos_in", { paths });
+/** The videos among these files and right inside these folders. `skipped`: others that cannot be used, and folders with videos inside a folder. */
+export const videosIn = (paths: string[]) => invoke<{ videos: string[]; skipped: string[] }>("videos_in", { paths });
 export const countWithoutNames = (id: string) => invoke<number>("count_without_names", { id });
 /** One that is being worked on gets them when its step is over. */
 export const shareNames = (id: string) => invoke<void>("share_names", { id });

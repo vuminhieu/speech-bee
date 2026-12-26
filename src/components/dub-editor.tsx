@@ -265,7 +265,8 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                           value={sameVoice(picked, lines)}
                           onChange={(own) => {
                             const chosen = [...picked];
-                            void changeLines(id, () => chosen.map((index) => ({ index, voice: own ?? "" })));
+                            // The next ones belong to somebody else: still chosen, these would get that voice too.
+                            void changeLines(id, () => chosen.map((index) => ({ index, voice: own ?? "" }))).then((saved) => saved && setPicked((now) => now && new Set()));
                           }}
                         />
                       )}

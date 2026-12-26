@@ -7,6 +7,8 @@ const LONG_PAUSE: f64 = 0.8;
 /// A line this long, in seconds, ends at the next comma, and at the latest when it reaches `LONGEST`.
 const LONG: f64 = 9.0;
 const LONGEST: f64 = 14.0;
+/// Nobody says a word for longer. The recogniser gives the last one before a silence all of that time.
+const LONGEST_WORD: f64 = 2.0;
 /// One or two words, or Chinese characters, have no time of their own: they join the line before when it is this close and stays this short.
 const CLOSE: f64 = 0.4;
 const SHORT: f64 = 7.0;
@@ -35,6 +37,7 @@ pub fn from_tokens(tokens: &[String], starts: &[f32], lengths: &[f32], offset: f
             _ => words.push(Word { text: token.trim_matches([' ', '▁']).to_owned(), start, end }),
         }
     }
+    words.iter_mut().for_each(|word| word.end = word.end.min(word.start + LONGEST_WORD));
     words
 }
 

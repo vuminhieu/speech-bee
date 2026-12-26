@@ -142,8 +142,8 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
         let mut text = line.spoken.as_ref().unwrap_or(&line.vi).clone();
         let voice = project.voice_of(line);
         let mut reading = self.reading(voice, &text).await?;
-        // Settled in an earlier run, or worded by the user.
-        if line.spoken.is_some() || line.edited {
+        // Settled in an earlier run, or worded by the user, maybe in a file of subtitles: then there is no original.
+        if line.spoken.is_some() || line.edited || line.en.is_empty() {
             return Ok((text, reading));
         }
         for attempt in 0..REWRITES {

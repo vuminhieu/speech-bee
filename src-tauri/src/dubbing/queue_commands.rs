@@ -31,20 +31,44 @@ fn is_finished_name(video: &Path) -> bool {
     inside.is_some_and(|inside| labels.iter().any(|label| inside.strip_prefix(label).is_some_and(is_number)))
 }
 
+const VIDEOS: [&str; 5] = ["mp4", "m4v", "mov", "mkv", "webm"];
+/// Videos too, but the app cannot write them again with the same picture.
+const OTHER_VIDEOS: [&str; 14] = ["avi", "wmv", "flv", "ts", "m2ts", "mts", "mpg", "mpeg", "vob", "rm", "rmvb", "3gp", "ogv", "divx"];
+
+fn is_file_of(kinds: &[&str], path: &Path) -> bool {
+    path.extension().is_some_and(|kind| kinds.iter().any(|known| kind.eq_ignore_ascii_case(known))) && path.is_file()
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct FoundVideos {
+    videos: Vec<PathBuf>,
+    /// Videos of kinds that cannot be used, and folders in a folder that have videos: an episode may be missing.
+    skipped: Vec<PathBuf>,
+}
+
 /// The videos among these files and right inside these folders. Finished ones lie beside the originals, and are left out
 /// of folders.
 #[tauri::command]
-pub async fn videos_in(paths: Vec<PathBuf>) -> Result<Vec<PathBuf>, String> {
-    const VIDEOS: [&str; 5] = ["mp4", "m4v", "mov", "mkv", "webm"];
-    let is_video = |path: &PathBuf| path.extension().is_some_and(|kind| VIDEOS.iter().any(|video| kind.eq_ignore_ascii_case(video))) && path.is_file();
-    blocking(move || {
-        let inside = |path: PathBuf| match std::fs::read_dir(&path) {
-            Ok(folder) => folder.flatten().map(|entry| entry.path()).filter(|path| !is_finished_name(path)).collect(),
-            Err(_) => vec![path],
-        };
-        Ok(paths.into_iter().flat_map(inside).filter(is_video).collect())
-    })
-    .await
+pub async fn videos_in(paths: Vec<PathBuf>) -> Result<FoundVideos, String> {
+    blocking(move || Ok(find_videos(paths))).await
+}
+
+fn find_videos(paths: Vec<PathBuf>) -> FoundVideos {
+    let inside = |path: &Path| -> Option<Vec<PathBuf>> { Some(std::fs::read_dir(path).ok()?.flatten().map(|entry| entry.path()).filter(|path| !is_finished_name(path)).collect()) };
+    let mut found = FoundVideos::default();
+    for path in paths {
+        let files = inside(&path);
+        let is_folder = files.is_some();
+        for file in files.unwrap_or_else(|| vec![path]) {
+            let has_videos = |folder: &Path| inside(folder).is_some_and(|files| files.iter().any(|file| is_file_of(&VIDEOS, file) || is_file_of(&OTHER_VIDEOS, file)));
+            if is_file_of(&VIDEOS, &file) {
+                found.videos.push(file);
+            } else if is_file_of(&OTHER_VIDEOS, &file) || (is_folder && has_videos(&file)) {
+                found.skipped.push(file);
+            }
+        }
+    }
+    found
 }
 
 /// Those in the queue that could use the names and notes of this one: in the same language and not approved yet.
@@ -204,6 +228,26 @@ pub async fn retry_in_dubbing_queue(app: AppHandle, id: String) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_folder_has_besides_usable_videos_is_told() {
+        let folder = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
+        for inside in ["Phần 2", "Ảnh"] {
+            std::fs::create_dir_all(folder.join(inside)).unwrap();
+        }
+        for file in ["Tập 1.mp4", "Tập 1 (tiếng Việt).mp4", "Tập 2.MKV", "Tập 3.avi", "Tập 1.srt", "Phần 2/Tập 4.mp4", "Ảnh/bìa.jpg"] {
+            std::fs::write(folder.join(file), "x").unwrap();
+        }
+        let names = |paths: Vec<PathBuf>| {
+            let mut names: Vec<_> = paths.iter().map(|path| path.file_name().unwrap().to_string_lossy().into_owned()).collect();
+            names.sort();
+            names
+        };
+        let found = find_videos(vec![folder.clone(), folder.join("Tập 3.avi"), folder.join("Tập 1.srt")]);
+        assert_eq!(names(found.videos), ["Tập 1.mp4", "Tập 2.MKV"]);
+        assert_eq!(names(found.skipped), ["Phần 2", "Tập 3.avi", "Tập 3.avi"]);
+        std::fs::remove_dir_all(folder).unwrap();
+    }
 
     #[test]
     fn finished_videos_are_known_by_their_names() {

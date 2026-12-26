@@ -136,7 +136,7 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 
 ![Chọn Tiếng Trung làm tiếng gốc của video](docs/images/long-tieng-tieng-trung.png)
 
-**Phim bộ** thì chọn nhiều tập một lúc, hoặc kéo cả thư mục vào. Các tập vào **Hàng đợi** và được làm lần lượt:
+**Phim bộ** thì chọn nhiều tập một lúc, hoặc kéo cả thư mục vào. Tệp loại khác như `.avi` và thư mục con bị bỏ qua, ứng dụng sẽ báo tên. Các tập vào **Hàng đợi** và được làm lần lượt:
 
 1. Chọn tiếng gốc, giọng và **Bộ tên đã lưu** dùng chung, rồi bấm **Thêm … video vào hàng đợi**.
 2. Máy chép lời và dịch hết các tập, để chạy qua đêm được. Máy tính không tự ngủ khi đang làm.
@@ -155,7 +155,7 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Mặc định phụ đề được **in vào hình** để luôn hiện khi đăng lên mạng; hình phải nén lại và không có tệp `.srt`. Chọn **Lớp rời** để giữ nguyên hình gốc, không nén lại, kèm tệp `.srt` bật tắt được.
 - **Dừng để duyệt bản dịch** trước khi đọc hoặc ghi phụ đề: sửa câu Việt, hoặc sửa câu gốc máy nghe sai rồi dịch lại một lượt những câu đó. Câu có thể quá dài được đánh dấu. Bỏ chọn trước khi bắt đầu nếu muốn chạy một mạch.
 - **Kiểu phụ đề:** chọn cỡ, màu, viền hoặc nền, và độ cao của phụ đề in vào hình. Khoanh vùng có phụ đề gốc để làm mờ hoặc phủ đen; phụ đề Việt nằm vào đó. Hình xem trước giống hệt video ra. Vùng che có mặt suốt video.
-- **Có sẵn tệp `.srt` hoặc `.vtt`** thì khỏi phải nghe: tệp tiếng gốc thì máy chỉ dịch, tệp tiếng Việt thì máy chỉ đọc và ghi video. Tệp cùng tên nằm cạnh video được tự tìm ra, kể cả khi thêm nhiều tập một lúc.
+- **Có sẵn tệp `.srt` hoặc `.vtt`** thì khỏi phải nghe: tệp tiếng gốc thì máy chỉ dịch, tệp tiếng Việt thì máy chỉ đọc và ghi video. Thả tệp vào cửa sổ, ứng dụng tự nhận ra tiếng Việt hay tiếng gốc; tệp cùng tên nằm cạnh video cũng được tự tìm ra, kể cả khi thêm nhiều tập một lúc. Ghi chú như `[tiếng nhạc]` và tên người nói viết hoa như `ANNA:` được bỏ đi, còn lời Việt trong tệp không bị rút ngắn.
 - Video HDR in phụ đề thì được đổi về màu thường, để màu đúng ở mọi nơi. Chọn **Lớp rời** thì giữ nguyên HDR.
 - Trong lúc bạn duyệt, máy **đọc sẵn** giọng Việt. Duyệt xong chỉ đọc lại những câu bạn vừa sửa, nên có video nhanh hơn nhiều.
 - Thấy tiến độ theo phần trăm và thời gian còn lại; ở tab khác hay thu nhỏ ứng dụng vẫn thấy.

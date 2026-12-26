@@ -22,6 +22,14 @@ fn tokens_become_words_with_times() {
 }
 
 #[test]
+fn a_silence_does_not_belong_to_the_word_before_it() {
+    let tokens = [" So", " big", ".", " Go", "."].map(String::from);
+    let lines = sentences(&from_tokens(&tokens, &[1.0, 1.4, 1.6, 14.0, 14.3], &[0.4, 0.2, 12.4, 0.3, 0.1], 0.0));
+    let got: Vec<_> = lines.iter().map(|line| (line.en.as_str(), line.start, line.end)).collect();
+    assert_eq!(got, [("So big.", 1.0, 3.4), ("Go.", 14.0, 14.4)]);
+}
+
+#[test]
 fn sentences_end_at_marks_and_keep_their_times() {
     let lines = sentences(&said("Where are you going now? I am going home today!", 2.0));
     let got: Vec<_> = lines.iter().map(|l| (l.en.as_str(), l.start, l.end)).collect();

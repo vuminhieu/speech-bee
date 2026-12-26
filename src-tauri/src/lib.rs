@@ -145,6 +145,7 @@ pub fn run() -> ExitCode {
             dubbing::commands::read_dubbing_ahead,
             dubbing::commands::draw_subtitle_sample,
             dubbing::commands::subtitles_beside,
+            dubbing::commands::subtitles_are_vietnamese,
             dubbing::queue_commands::dubbing_queue,
             dubbing::queue_commands::videos_in,
             dubbing::queue_commands::count_without_names,

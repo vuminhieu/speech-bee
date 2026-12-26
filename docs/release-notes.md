@@ -2,6 +2,16 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.7.1
+
+- Thả tệp phụ đề .srt, .vtt thẳng vào cửa sổ, riêng hoặc cùng với video. Ứng dụng tự nhận ra tiếng Việt hay tiếng gốc.
+- Phụ đề có ghi chú tiếng động, nốt nhạc hoặc tên người nói viết hoa thì các phần đó không còn bị đọc thành lời. Chữ sau dấu < không còn bị mất.
+- Lời Việt trong tệp phụ đề của bạn được giữ nguyên, không bị rút ngắn.
+- Nhiều giọng: gán giọng cho một nhân vật xong, các câu đó tự bỏ chọn, nên giọng của nhân vật sau không còn đè lên.
+- Câu ngắn trước đoạn im lặng không còn nằm quá lâu trên màn hình. Video đã chép lời từ trước giữ mốc giờ cũ.
+- Thả cả thư mục thì ứng dụng báo tên những tệp và thư mục con bị bỏ qua.
+- Bảng tùy chọn không còn bị cắt chữ khi bật che phụ đề gốc.
+
 ## 0.7.0
 
 - Giao diện mới màu xanh, có nền trắng và nền xanh đêm. Màu vàng giờ chỉ báo việc đang chờ bạn hoặc cần xem lại.
