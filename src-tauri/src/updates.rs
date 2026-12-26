@@ -1,6 +1,7 @@
 //! Commands of the update screen: new versions of the app, and the engine and models that go with it.
 
 use crate::{
+    app_log,
     activity::Activity,
     ai_components::{self, ComponentStatus, InstallProgress},
     commands::blocking,
@@ -131,7 +132,12 @@ pub async fn install_app_update(activity: State<'_, Activity>, library: State<'_
     };
     // The installer replaces files next to the engine.
     tts.stop().await;
-    update.install(installer).map_err(|e| format!("Không mở được bộ cài: {e}"))
+    // The updater ends the app without the usual way out.
+    app_log::close();
+    update.install(installer).map_err(|e| {
+        app_log::note("update", &e.to_string());
+        format!("Không mở được bộ cài: {e}")
+    })
 }
 
 /// Stops a download. What has arrived of the engine and models is kept for the next time.

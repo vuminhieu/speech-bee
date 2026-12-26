@@ -3,7 +3,7 @@
 // Usage: node scripts/test-installer.mjs <old setup.exe>
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { root } from "./ai-components.mjs";
@@ -112,11 +112,19 @@ async function readsAloud({ run, call }) {
   return readings.total;
 }
 
+const log = () => readFileSync(join(data, "logs", "app.log"), "utf8");
+
 async function cleanInstall() {
   rmSync(data, { recursive: true, force: true });
   install(setup);
   assert.equal(registered("DisplayVersion"), version);
-  await withApp(readsAloud);
+  await withApp(async (app) => {
+    await readsAloud(app);
+    await app.run('setTimeout(() => { throw new Error("log test"); }), 0');
+    await until("Ghi nhật ký", 10, () => log().includes(" page Error: log test"));
+  });
+  assert.match(log(), /^\S+ started .*\n[^]*\n\S+ closed \n$/);
+  assert.ok(!log().includes("cut-off"));
   await uninstall();
   console.log("Đạt: cài mới, đọc, gỡ.");
 }

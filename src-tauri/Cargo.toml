@@ -23,6 +23,7 @@ serde_json = { version = "1", features = ["raw_value"] }
 tokio = { version = "1", features = ["macros", "sync", "time"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 uuid = { version = "1", features = ["v4"] }
+time = { version = "0.3", features = ["formatting"] }
 # Talks to the TTS engine on 127.0.0.1 and downloads the engine and models.
 reqwest = { version = "0.13", default-features = false, features = ["json", "multipart", "rustls-no-provider", "system-proxy"] }
 # The same TLS provider as the updater plugin.

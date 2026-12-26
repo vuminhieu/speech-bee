@@ -4,7 +4,7 @@ App desktop chạy offline: đọc văn bản tiếng Việt, nhân bản giọn
 
 ## Cần có
 
-- Windows 10/11 x64, Node.js 24, Rust stable từ 1.94, Visual Studio Build Tools (C++)
+- Windows 10/11 x64, Node.js 24, rustup (tự tải bản Rust ghi trong `rust-toolchain.toml`), Visual Studio Build Tools (C++)
 
 ## Chạy lần đầu
 
@@ -115,6 +115,7 @@ src-tauri/src/          Phần Rust
 - **Văn bản của VietNote** qua hai bước: đổi chữ thành số ("hai không hai lăm" → "2025"), rồi mô hình dấu câu thêm `, . ?` và viết hoa. Dấu câu tính trên cả bản ghi nên câu nằm vắt qua hai đoạn vẫn liền. Bước này dùng `onnxruntime.dll` trong `engines/vieneu/runtime/`. Mỗi tiến trình chỉ tạo được một `Environment`, nên app giữ nó lại cho những lần nạp mô hình sau.
 - **Âm thanh tạm** nằm trong thư mục cache của app và bị xóa ở lần mở sau. Bản đọc xong được chuyển ngay sang `readings/`; nghe thử giọng thì không.
 - **Một app một lúc:** `tauri-plugin-single-instance` phải được đăng ký đầu tiên. App thứ hai mà chạy tới `setup` sẽ xóa âm thanh của app thứ nhất.
+- **Nhật ký lỗi** ở `logs/app.log`, mã ở `app_log.rs`: lúc mở và đóng, panic của Rust, lỗi không ai xử lý của giao diện. Dòng `cut-off` nghĩa là lần chạy trước không đóng bình thường, ví dụ thư viện gốc bị sập.
 - **Dữ liệu đã lưu** nằm trong `speech-bee.db`, mã ở `saved/`.
   - Đổi bảng thì thêm một bước vào cuối `STEPS`, không sửa bước đã phát hành. Phiên bản là `PRAGMA user_version`; kho của bản mới hơn thì không đụng tới.
   - Trước khi đổi bảng, app chép kho cũ ra `speech-bee.version-<số>.db` ở cùng thư mục. Không chép được thì không đổi. Chỉ giữ bản sao gần nhất.

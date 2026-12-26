@@ -10,6 +10,7 @@ on:
       - .github/workflows/installer.yml
       - ai-components.json
       - package-lock.json
+      - rust-toolchain.toml
       - scripts/**
       - src-tauri/Cargo.lock
       - src-tauri/capabilities/**
@@ -39,7 +40,8 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: rustup toolchain install stable --profile minimal
+      # The version in rust-toolchain.toml.
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
