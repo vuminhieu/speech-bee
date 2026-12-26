@@ -171,7 +171,7 @@ Có tập mới thì mở phim, bấm **Thêm tập**, hoặc thả lại thư m
 - Một tệp có hai tập thì ghi số là `7-8`, tập phụ thì `7.5`. Phim chia nhiều phần thì mỗi phần là một phim riêng.
 - **Bỏ nhóm phim** đưa các tập về thành video riêng. **Xóa phim** xóa mọi tập; video gốc luôn còn.
 - Những video không cùng một phim thì chọn **Các video riêng** và đặt tên từng cái.
-- **Thêm cách xưng hô** ghi sẵn câu dặn vào ghi chú cho máy dịch, ví dụ người bán gọi khách là "ngài". Nên ghi một cách hay gặp nhất, vì máy dễ dùng lẫn cho người khác; phần còn lại đổi khi duyệt.
+- **Thêm cách xưng hô** (phim tiếng Trung) ghi sẵn câu dặn vào ghi chú cho máy dịch, ví dụ người bán gọi khách là "ngài". Nên ghi một cách hay gặp nhất, vì máy dễ dùng lẫn cho người khác; phần còn lại đổi khi duyệt.
 - **Bộ tên đã lưu** giữ tên riêng và ghi chú để dùng cho video khác, ngoài phim đang làm.
 - Trong hàng đợi, đổi thứ tự, tạm dừng và chạy tiếp lúc nào cũng được. Tập bị lỗi được bỏ qua kèm lý do, có nút **Thử lại**. Mở lại ứng dụng thì hàng đứng yên tới khi bấm **Chạy tiếp**.
 - Duyệt một tập có tên riêng mới thì ứng dụng hỏi có dùng cho các tập chưa duyệt và tập thêm sau của phim đó không. Tập đã dịch được dịch lại, câu bạn đã sửa giữ nguyên.
@@ -249,7 +249,7 @@ Khi có bản mới, một khung nhỏ hiện ở góc dưới. Bấm **Cập nh
 - Chép lời nạp cả tệp âm thanh vào RAM, khoảng 700 MB cho mỗi giờ ở 48 kHz.
 - Dấu câu do VietNote thêm đôi khi sai, nhất là dấu phẩy.
 - Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Chữ in trong hình không được dịch. Phụ đề Trung in sẵn thì che được khi chọn **In vào hình**.
-- Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, hãy ghi cách xưng hô hay gặp nhất rồi đổi phần còn lại khi duyệt. Tên riêng có thể chép sai. Muốn nhiều giọng thì tự chọn giọng cho từng nhóm câu.
+- Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, nhất là với phim tiếng Anh, hãy dùng **Đổi xưng hô** khi duyệt. Tên riêng có thể chép sai. Muốn nhiều giọng thì tự chọn giọng cho từng nhóm câu.
 - Phụ đề có sẵn trong tệp MP4, MOV không được giữ khi chọn **Lồng tiếng** hoặc in phụ đề vào hình, vì trình phát sẽ tự bật nó.
 
 ## Lỗi thường gặp

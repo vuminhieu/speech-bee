@@ -68,6 +68,8 @@ src/                    Giao diện React
 ├── lib/new-film.ts     Đặt tên và số tập khi thêm video; có test
 ├── lib/films.ts        Các tập của một phim, trạng thái và việc làm được; có test
 ├── lib/dub-lines.ts    Câu cần xem, tìm và thay; có test
+├── lib/dub-address.ts  Đổi xưng hô trong các câu đã chọn; có test
+├── lib/address-note.ts Câu dặn máy dịch về xưng hô; có test
 └── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, dữ liệu đã lưu ở saved-api.ts, cài đặt ở settings-api.ts
 src-tauri/src/          Phần Rust
 ├── commands.rs         Các lệnh giao diện gọi được
@@ -144,6 +146,8 @@ src-tauri/src/          Phần Rust
   - **Tiếng gốc** là `language` trong `project.json`; thiếu là tiếng Anh. Lời gốc luôn nằm ở trường `en`, kể cả tiếng Trung: đổi tên trường sẽ làm hỏng hồ sơ cũ. Mô hình tiếng Trung ở danh sách tải riêng để người chỉ làm tiếng Anh không bị chặn.
   - **Chép lời tiếng Trung:** Silero VAD cắt theo khoảng lặng, Qwen3-ASR chép, rồi bộ căn tìm mốc từng chữ. Đừng bỏ bước cắt: qua khoảng lặng dài, bộ căn đặt chữ lệch tới 3,4 giây. Bảng tên được đưa làm gợi ý; với tiếng động ngắn, mô hình có khi chép lại cả bảng hoặc lặp mãi, nên `repeats_hints` và `is_too_much` bắt nghe lại rồi bỏ.
   - Tiếng Trung không có dấu cách: đếm độ dài bằng `han::units`, đừng dùng `split_whitespace`. Bản dịch còn chữ Hán bị từ chối và hỏi lại.
+  - **Từ vô nghĩa** (`syllables.rs`): từ có dấu tiếng Việt nhưng không phải âm tiết hợp lệ thì hỏi lại riêng câu đó. Vẫn sai thì giữ bản dịch và ghi từ ấy vào `oddWord`; `lineProblem` trong `dub-lines.ts` chỉ báo khi từ còn trong câu, nên không phải xóa trường này. Báo nhầm thì thêm từ vào `USUAL`.
+  - **Xưng hô:** đã đo, mô hình dịch chỉ giữ được một chiều dù dặn thế nào, kể cả khi biết ai nói từng câu; hỏi lại từng câu để sửa xưng hô thì hỏng lời dịch. Với tiếng Anh, câu dặn còn làm sai thêm, nên `DubAddressNote` chỉ hiện cho phim tiếng Trung. Vì vậy phần đổi khi duyệt dùng luật thay chữ, không hỏi mô hình.
   - Đổi tiếng gốc xóa mọi câu và các tệp âm thanh, vì mỗi tiếng có thể là một luồng khác.
   - **Tùy chọn** của video đã làm (`dub-options.tsx`) gọi `redo_dubbing` (`redo.rs`): áp dụng lựa chọn mới rồi quên từ bước ghi, bước dịch hoặc từ đầu; `remake_dubbing` hay `run_dubbing` làm phần còn lại. Mọi thứ có thể khiến video không làm được (tệp phụ đề hỏng, thiếu chỗ, không ghi đè được) được thử trên bản sao trước khi bỏ lời cũ. `dub-redo.ts` tính các bước và thời gian để hiện ra, nên đổi luật ở `edit.rs` thì sửa cả ở đó.
   - Sửa câu gốc khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
