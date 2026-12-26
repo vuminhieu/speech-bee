@@ -390,7 +390,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   return (
     <div className="flex min-h-0 flex-1 flex-col" hidden={hidden}>
       <header className="flex min-h-19 items-center gap-2 px-7 pt-6 pb-4">
-        <Button variant="ghost" size="icon" aria-label="Về trang đầu" title={known ? "Về trang phim, video vẫn được giữ" : "Về trang đầu, video vẫn được giữ"} disabled={creating} onClick={leave}>
+        <Button variant="ghost" size="icon" aria-label={known ? "Về trang phim" : "Về trang đầu"} title={known ? "Về trang phim, video vẫn được giữ" : "Về trang đầu, video vẫn được giữ"} disabled={creating} onClick={leave}>
           <ArrowLeftIcon />
         </Button>
         <h1 ref={title} tabIndex={-1} className={listed ? "truncate text-2xl outline-none" : "sr-only"} title={name}>

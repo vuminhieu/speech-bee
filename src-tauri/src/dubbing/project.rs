@@ -465,15 +465,16 @@ impl Project {
 
 /// `own` names and notes with those of another episode, which count more.
 pub fn with_names((own, own_notes): (&[Name], &str), (names, notes): (&[Name], &str)) -> (Vec<Name>, String) {
-    let own = own.iter().filter(|own| !names.iter().any(|name| name.name.trim() == own.name.trim())).cloned();
-    let names = names.iter().cloned().chain(own).collect();
+    let others = own.iter().filter(|own| !names.iter().any(|name| name.name.trim() == own.name.trim())).cloned();
+    // The same ones in another order would look like a change.
+    let all = if names.iter().all(|name| own.contains(name)) { own.to_vec() } else { names.iter().cloned().chain(others).collect() };
     // Both may matter: what is said about this episode alone was written by the user too.
     let notes = match (own_notes.trim(), notes.trim()) {
         (own, new) if own.contains(new) => own_notes.to_owned(),
         ("", new) => new.to_owned(),
         (own, new) => format!("{new}\n{own}"),
     };
-    (names, notes)
+    (all, notes)
 }
 
 #[cfg(test)]
