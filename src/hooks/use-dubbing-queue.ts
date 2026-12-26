@@ -54,7 +54,7 @@ export function useDubbingQueue(onDone: () => void) {
     queue,
     progress,
     adding,
-    /** Resolves to whether at least one was added. */
+    /** Resolves to the ids of those that were added. */
     add: async (videos: NewVideo[], film: ForFilm | null, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, afterFirst: boolean, subtitles: SubtitleSource | null) => {
       setAdding(true);
       try {
@@ -62,10 +62,10 @@ export function useDubbingQueue(onDone: () => void) {
         if (ids.length > 0) toast.success(ids.length === 1 ? "Đã thêm 1 video vào hàng đợi" : `Đã thêm ${ids.length} video vào hàng đợi`);
         for (const { video, reason } of refused) toast.error(`${fileName(video)}: ${reason}`, { duration: 15_000 });
         if (lacksSpace) toast.warning(`Có thể không đủ chỗ cho cả hàng đợi. ${lacksSpace}`, { duration: 20_000 });
-        return ids.length > 0;
+        return ids;
       } catch (e) {
         toast.error(errorMessage(e));
-        return false;
+        return [];
       } finally {
         setAdding(false);
       }

@@ -10,6 +10,7 @@ import { ResultCards, SubtitleForm } from "@/components/dub-result";
 import { DubSample, type ShownVideo } from "@/components/dub-sample";
 import { DubTranslationOptions, DubVoiceOptions, OPTION_GROUPS } from "@/components/dub-settings";
 import { DubSubtitleFile } from "@/components/dub-subtitle-file";
+import { DubFilmCard } from "@/components/dub-film-card";
 import { DubFilmName, DubNewVideos } from "@/components/dub-new-videos";
 import { DubNameField } from "@/components/dub-name-field";
 import { DubWaiting } from "@/components/dub-waiting";
@@ -31,8 +32,9 @@ import { hasWork, inOrder, toReview } from "@/lib/dub-queue";
 import { videosIn } from "@/lib/dub-queue-api";
 import { hasSubtitles, hasVoice, workSeconds } from "@/lib/dub-result";
 import { describeSubtitleFile, describeSubtitles, describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
-import { type DubbingLanguage, type DubbingSettings, LANGUAGE_NAMES, lookAtVideo, subtitlesAreVietnamese, type SubtitleSource } from "@/lib/dubbing-api";
-import { type Film, listFilms } from "@/lib/film-api";
+import { type DubbingLanguage, type DubbingSettings, LANGUAGE_NAMES, lookAtVideo, openDubbing, subtitlesAreVietnamese, type SubtitleSource } from "@/lib/dubbing-api";
+import type { Film } from "@/lib/film-api";
+import { episodesOfFilm } from "@/lib/films";
 import { baseName, errorMessage, fileName, fileSize } from "@/lib/format";
 import { isFilm, knownFilmFor, type Naming, newVideos, NO_NAMES, sorted, stopReason, withVideos } from "@/lib/new-film";
 import type { PaneSize } from "@/lib/pane-width";
@@ -56,6 +58,13 @@ interface Props {
   notice: ReactNode;
   dubbing: DubbingState;
   queue: DubbingQueueState;
+  films: Film[];
+  /** Videos or folders the user chose as more episodes of a film. Another object for each time. */
+  request: { film: Film; paths: string[] } | null;
+  /** They are here now, with the options of the film. */
+  onRequestReady: () => void;
+  /** Shows the page of a film. */
+  onFilm: (id: string) => void;
   chineseTools: DubbingToolsState;
   voices: Voices;
   /** Id of the voice the user chose for new dubbings. */
@@ -73,11 +82,10 @@ type Section = "subtitles" | "voice" | "translation" | "file";
 const ROOMY = 800;
 
 /** The first page with all videos, and the one where a new video is prepared. */
-export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, chineseTools, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
+export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, films, request, onRequestReady, onFilm, chineseTools, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
   /** Several are made one after the other, all with the same options. */
   const [videos, setVideos] = useState<string[]>([]);
   const [naming, setNaming] = useState<Naming>(NO_NAMES);
-  const [films, setFilms] = useState<Film[]>([]);
   /** Films these videos do not belong to, says the user. */
   const [refused, setRefused] = useState<string[]>([]);
   /** The one of them whose picture is shown. */
@@ -110,8 +118,6 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   };
 
   const { list } = dubbing;
-  // Only what is shown here depends on them, so nothing is said when they cannot be read.
-  useEffect(() => void listFilms().then(setFilms, () => {}), [list]);
 
   /** Those that the film does not have yet. */
   const without = (film: string, paths: string[]) => {
@@ -194,6 +200,38 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
     }
   };
 
+  const prepareEpisodes = async (film: Film, dropped: string[]) => {
+    const [subtitleFile] = dropped.filter(isSubtitleFile);
+    try {
+      const { videos: usable, skipped } = await videosIn(dropped.filter((path) => !isSubtitleFile(path)));
+      if (skipped.length > 0) toast.warning(skippedText(skipped), { duration: 15_000 });
+      const left = without(film.id, usable);
+      if (left.length === 0) return void toast.info(usable.length === 0 ? "Không thấy video MP4, MOV, MKV hay WebM nào trong những gì bạn chọn." : "Các video này đều đã có trong phim.");
+      const next = { ...withVideos(NO_NAMES, left), known: film.id };
+      setNaming(next);
+      setChosen(film.settings ?? { ...usualChoices, notes: "", names: [], voice: "" });
+      setLanguage(film.language);
+      setSubtitles(null);
+      setRefused([]);
+      setAway(false);
+      choose(sorted(left, next));
+      onRequestReady();
+      if (subtitleFile) await takeSubtitles(subtitleFile, left);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  };
+  useEffect(() => {
+    if (request) void prepareEpisodes(request.film, request.paths);
+    // Only once for each request.
+  }, [request]);
+
+  /** Back to where the user came from. What was chosen is kept. */
+  const leave = () => {
+    setAway(true);
+    if (known) onFilm(known.id);
+  };
+
   // While they are added it is too late to leave them out.
   useGoHome(homePresses, () => !creating && setAway(true));
 
@@ -227,10 +265,13 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
       const film = known ? { known: known.id } : inFilm ? { new: naming.film.trim() } : null;
       const added = await queue.add(newVideos(videos, naming), film, language, settings, stopForReview, many && afterFirst, subtitles);
       setCreating(false);
-      if (!added) return;
+      if (added.length === 0) return;
       choose([]);
       forget();
       await dubbing.reload();
+      // Its episodes are followed there. Without it they are still in the queue.
+      const filmId = film && (known?.id ?? (await openDubbing(added[0]).catch(() => null))?.film?.id);
+      if (filmId) onFilm(filmId);
       return;
     }
     await dubbing.create(videos[0], naming.names[videos[0]]?.trim() || null, language, settings, stopForReview, subtitles, () => {
@@ -311,8 +352,20 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
           </section>
           <DubWaiting videos={toReview(queue.queue, queue.progress, dubbing.list)} disabled={creating} onOpen={(id) => void dubbing.open(id)} />
           <DubQueuePanel state={queue} disabled={creating} onOpen={(id) => void dubbing.open(id)} />
+          {films.length > 0 && (
+            <section aria-label="Phim" className="mb-8">
+              <h2 className="mb-3 text-lg">Phim</h2>
+              <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(12rem,calc(50%-0.5rem)),1fr))] gap-4">
+                {films.map((film) => (
+                  <li key={film.id}>
+                    <DubFilmCard name={film.name} rows={episodesOfFilm(film.id, list, queue.queue, queue.progress)} disabled={creating} onOpen={() => onFilm(film.id)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
           <DubRecent
-            list={dubbing.list.filter((item) => !queue.queue.items.some((queued) => queued.id === item.id))}
+            list={dubbing.list.filter((item) => !films.some((film) => film.id === item.film?.id) && !queue.queue.items.some((queued) => queued.id === item.id))}
             disabled={creating}
             onOpen={(id) => void dubbing.open(id)}
             onRemove={(id, withVideos) => void dubbing.remove(id, withVideos)}
@@ -347,7 +400,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   return (
     <div className="flex min-h-0 flex-1 flex-col" hidden={hidden}>
       <header className="flex min-h-19 items-center gap-2 px-7 pt-6 pb-4">
-        <Button variant="ghost" size="icon" aria-label="Về trang đầu" title="Về trang đầu, video vẫn được giữ" disabled={creating} onClick={() => setAway(true)}>
+        <Button variant="ghost" size="icon" aria-label="Về trang đầu" title={known ? "Về trang phim, video vẫn được giữ" : "Về trang đầu, video vẫn được giữ"} disabled={creating} onClick={leave}>
           <ArrowLeftIcon />
         </Button>
         <h1 ref={title} tabIndex={-1} className={listed ? "truncate text-2xl outline-none" : "sr-only"} title={name}>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AudioFilePicker } from "@/components/audio-file-picker";
 import { DubChineseTools } from "@/components/dub-chinese-tools";
 import { DubDone } from "@/components/dub-done";
+import { DubFilm } from "@/components/dub-film";
 import { DubEditor } from "@/components/dub-editor";
 import { DubPicture } from "@/components/dub-picture";
 import { DubLanguageSwitch } from "@/components/dub-language-switch";
@@ -16,11 +17,13 @@ import { TaskError } from "@/components/task-error";
 import { Button } from "@/components/ui/button";
 import { useDubbing } from "@/hooks/use-dubbing";
 import { useDubbingQueue } from "@/hooks/use-dubbing-queue";
+import { useFilms } from "@/hooks/use-films";
 import { useQueueApproval } from "@/hooks/use-queue-approval";
 import { useGoHome } from "@/hooks/use-go-home";
 import { useReadAhead } from "@/hooks/use-read-ahead";
 import { useDubbingTools } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
+import type { Film } from "@/lib/film-api";
 import { DUB_COLUMNS } from "@/lib/dub-layout";
 import { queueShare } from "@/lib/dub-queue";
 import { percent } from "@/lib/format";
@@ -52,6 +55,11 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   const dubbing = useDubbing();
   const videoQueue = useDubbingQueue(() => void dubbing.reload());
   const { queue, progress: queueProgress } = videoQueue;
+  const films = useFilms(dubbing.list, dubbing.reload);
+  /** Id of the film whose page is shown, also behind an open episode. */
+  const [filmId, setFilmId] = useState<string | null>(null);
+  const film = films.films.find((film) => film.id === filmId) ?? null;
+  const [request, setRequest] = useState<{ film: Film; paths: string[] } | null>(null);
   const approval = useQueueApproval(dubbing, queue);
   const tools = useDubbingTools("english");
   const chineseTools = useDubbingTools("chinese");
@@ -77,6 +85,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   }, [changes, refresh]);
   // Work that is running stays in view, like without the arrow in the title.
   useGoHome(homePresses, () => {
+    setFilmId(null);
     if (current && !running) void dubbing.close();
   });
   const resting = running === null && !finished;
@@ -105,12 +114,16 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   return (
     <div className="flex h-full flex-col">
       <DubSetup
-        hidden={!preparing}
+        hidden={!preparing || film !== null}
         active={active}
         homePresses={homePresses}
         notice={notice}
         dubbing={dubbing}
         queue={videoQueue}
+        films={films.films}
+        request={request}
+        onRequestReady={() => setFilmId(null)}
+        onFilm={setFilmId}
         chineseTools={chineseTools}
         voices={voices}
         usualVoice={usualVoice}
@@ -119,9 +132,25 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
         stopForReview={stopForReview}
         onStopForReview={setStopForReview}
       />
+      {film && (
+        <DubFilm
+          key={film.id}
+          film={film}
+          hidden={!preparing}
+          active={active}
+          notice={notice}
+          films={films}
+          dubbing={dubbing}
+          queue={videoQueue}
+          voices={voices.voices}
+          usualSettings={{ ...usualChoices, notes: "", names: [], voice: usualVoice ?? "" }}
+          onAdd={(paths) => setRequest({ film, paths })}
+          onLeave={() => setFilmId(null)}
+        />
+      )}
       <header hidden={preparing} className="flex min-h-19 items-center gap-2 px-7 pt-6 pb-4">
         {current && !running && (
-          <Button variant="ghost" size="icon" aria-label="Về danh sách video" onClick={() => void dubbing.close()}>
+          <Button variant="ghost" size="icon" aria-label={film ? "Về trang phim" : "Về danh sách video"} title={film ? "Về trang phim" : "Về danh sách video"} onClick={() => void dubbing.close()}>
             <ArrowLeftIcon />
           </Button>
         )}
