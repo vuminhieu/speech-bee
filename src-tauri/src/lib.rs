@@ -1,5 +1,6 @@
 mod activity;
 mod ai_components;
+mod app_log;
 mod audio;
 mod commands;
 mod document;
@@ -40,12 +41,13 @@ pub fn run() -> ExitCode {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let handle = app.handle();
+            let logs = app.path().app_log_dir()?;
+            fs::create_dir_all(&logs)?;
+            app_log::start(&logs);
             // Clips are temporary. Readings move from here to the saved ones as soon as they are finished.
             let cache = paths::audio_cache(handle)?;
             let _ = fs::remove_dir_all(&cache);
             fs::create_dir_all(&cache)?;
-            let logs = app.path().app_log_dir()?;
-            fs::create_dir_all(&logs)?;
 
             let root = paths::DataRoot::locate(handle)?;
             // Before the engine starts: undo a replacement that was cut off, by a power failure for example.
@@ -90,6 +92,7 @@ pub fn run() -> ExitCode {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            app_log::log_page_error,
             commands::app_status,
             commands::list_voices,
             commands::synthesize,
@@ -189,6 +192,7 @@ pub fn run() -> ExitCode {
             if let RunEvent::Exit = event {
                 app.state::<tts::TtsEngine>().shutdown();
                 app.state::<saved::Store>().close();
+                app_log::close();
             }
         });
     ExitCode::SUCCESS

@@ -268,7 +268,7 @@ Khi có bản mới, một khung nhỏ hiện ở góc dưới. Bấm **Cập nh
 |---|---|
 | Windows 10/11 x64 | Chưa kiểm tra trên macOS |
 | Node.js 24 | Kèm npm |
-| Rust stable | Từ 1.94 |
+| Rust | Bản ghi trong `rust-toolchain.toml`, rustup tự tải |
 | Visual Studio Build Tools | Chọn phần phát triển C++ |
 
 ### Các bước
@@ -363,6 +363,7 @@ Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `mo
 | Bản chép lời | `speech-bee.db` ở cùng thư mục |
 | Phim và tùy chọn chung của phim, cài đặt, bảng cách đọc, bộ tên, giọng yêu thích, giọng ẩn, tên mới của giọng có sẵn | `speech-bee.db` ở cùng thư mục |
 | Bản lồng tiếng | `%LOCALAPPDATA%\vn.speechbee.desktop\dubbing\`, khoảng 4 GB cho phim 100 phút. Xóa hoặc dọn trong màn **VietSub và Thuyết Minh** hay **Dung lượng** |
+| Nhật ký lỗi | `%LOCALAPPDATA%\vn.speechbee.desktop\logs\app.log`. Chỉ nằm trên máy, có thể chứa đường dẫn tệp |
 | Bản nháp đang nhập | Bộ nhớ cục bộ của ứng dụng |
 | Âm thanh nghe thử | Thư mục cache, bị xóa ở lần mở sau |
 
