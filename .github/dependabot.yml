@@ -1,0 +1,29 @@
+# One pull request a month for each kind. Security updates come at once, apart from this.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    commit-message: { prefix: "build" }
+    groups:
+      npm: { patterns: ["*"] }
+  - package-ecosystem: cargo
+    directory: /src-tauri
+    schedule: { interval: monthly }
+    commit-message: { prefix: "build" }
+    groups:
+      cargo: { patterns: ["*"] }
+    ignore:
+      # Tied to native libraries that are tested with the models, see docs/development-guide.md.
+      - dependency-name: sherpa-onnx
+      - dependency-name: ort
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    commit-message: { prefix: "ci" }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: rust-toolchain
+    directory: /
+    schedule: { interval: monthly }
+    commit-message: { prefix: "build" }
