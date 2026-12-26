@@ -34,6 +34,7 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
 | `npm run package` | Tạo bộ cài Windows trong `release/` |
+| `npm run release` | Kiểm tra, đóng gói và đăng phiên bản trên `main` lên GitHub Releases. Thêm `-- --check` để chỉ kiểm tra |
 
 GitHub Actions (`.github/workflows/test.yml`) chạy các test không cần mô hình và card đồ họa ở mỗi pull request và mỗi lần đẩy lên `main`. Các test còn lại phải chạy tay trước khi phát hành.
 
@@ -109,6 +110,7 @@ src-tauri/src/          Phần Rust
 - **Một app một lúc:** `tauri-plugin-single-instance` phải được đăng ký đầu tiên. App thứ hai mà chạy tới `setup` sẽ xóa âm thanh của app thứ nhất.
 - **Dữ liệu đã lưu** nằm trong `speech-bee.db`, mã ở `saved/`.
   - Đổi bảng thì thêm một bước vào cuối `STEPS`, không sửa bước đã phát hành. Phiên bản là `PRAGMA user_version`; kho của bản mới hơn thì không đụng tới.
+  - Trước khi đổi bảng, app chép kho cũ ra `speech-bee.version-<số>.db` ở cùng thư mục. Không chép được thì không đổi. Chỉ giữ bản sao gần nhất.
   - Kho hỏng được đổi tên thành `speech-bee.damaged-…` rồi tạo kho mới. Không mở được vì lý do khác thì app vẫn chạy, chỉ không lưu.
   - Xóa là ghi `deleted_at`. Tệp chỉ mất khi thông báo Hoàn tác đóng hoặc ở lần mở sau, và chỉ với dòng còn dấu đó.
   - Đừng viết mã dọn "WAV không có dòng": sau khi thay kho hỏng, đó là toàn bộ âm thanh của người dùng.
@@ -202,10 +204,18 @@ Làm một lần:
 
 Mỗi lần phát hành:
 
-1. Tăng `version` trong `src-tauri/tauri.conf.json` và thêm mục cùng tên vào `docs/release-notes.md`.
-2. Chạy `npm run package`, nhập mật khẩu khóa khi được hỏi. Muốn khỏi nhập mỗi lần, ghi mật khẩu vào `~/.tauri/speech-bee-password.txt`. Tệp này là chữ thường, nằm ngoài kho mã: ai đọc được nó và khóa thì ký được bản cập nhật giả, nên đừng chép hay đồng bộ nó đi đâu.
-3. Cài thử bộ cài đầy đủ.
-4. Tạo bản phát hành với thẻ `v<phiên bản>` và đính kèm cả ba tệp. Không đánh dấu **pre-release**, nếu không app sẽ không thấy.
+1. Tăng `version` trong `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` và `src-tauri/Cargo.lock`, rồi thêm mục cùng tên vào `docs/release-notes.md`.
+2. Chạy `npm run package` và cài thử bộ cài đầy đủ.
+3. Mở pull request, chờ test đạt rồi gộp vào `main`. Nhánh `main` không nhận commit đẩy thẳng.
+4. Trên `main`, chạy `npm run release`, nhập mật khẩu khóa khi được hỏi. Muốn khỏi nhập mỗi lần, ghi mật khẩu vào `~/.tauri/speech-bee-password.txt`. Tệp này là chữ thường, nằm ngoài kho mã: ai đọc được nó và khóa thì ký được bản cập nhật giả, nên đừng chép hay đồng bộ nó đi đâu.
+
+`npm run release` dừng lại khi còn thay đổi chưa commit, `main` khác trên GitHub, số phiên bản không khớp, bản đó đã phát hành, hoặc test trên GitHub chưa đạt. Test đang chạy thì lệnh chờ. Sau đó lệnh đóng gói lại, kiểm chữ ký, tải lên bản nháp, so SHA-256 từng tệp rồi mới phát hành. Hỏng giữa chừng thì chạy lại: bản nháp được dùng tiếp.
+
+### Khi bản mới bị lỗi
+
+1. Ngừng phát bản lỗi: `gh release edit v<bản tốt trước đó> --latest`. Máy chưa cập nhật sẽ không thấy bản lỗi nữa.
+2. Máy đã cập nhật không tự lùi được. Sửa lỗi rồi phát hành số phiên bản cao hơn.
+3. Máy nào phải quay về bản cũ ngay: đóng app, chuyển `speech-bee.db` cùng tệp `-wal` và `-shm` (nếu có) trong `%LOCALAPPDATA%\vn.speechbee.desktop\` sang chỗ khác. Đổi tên `speech-bee.version-<số>.db` thành `speech-bee.db`, rồi cài bộ cài đầy đủ của bản cũ. Những gì lưu sau lần nâng cấp không có trong bản sao này. Bản sao chỉ có khi bản mới đã đổi kho dữ liệu; không có thì bỏ qua bước chuyển tệp.
 
 Mô hình VietNote trong bộ cài đầy đủ có giấy phép CC BY-NC-SA 4.0: chỉ chia sẻ phi thương mại và phải ghi nguồn.
 

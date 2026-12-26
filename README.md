@@ -296,6 +296,7 @@ Lần biên dịch Rust đầu tiên mất vài phút. Script tải bỏ qua nh�
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
 | `npm run package` | Tạo bộ cài Windows trong `release/` |
+| `npm run release` | Kiểm tra, đóng gói và đăng phiên bản trên `main` lên GitHub Releases. Thêm `-- --check` để chỉ kiểm tra |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Chạy test Rust |
 
 ## Kiến trúc
@@ -384,9 +385,11 @@ Giao diện chưa có test tự động, trừ phần tính toán trong `src/lib
 
 ## Đóng gói và ra bản mới
 
-1. Tăng `version` trong `src-tauri/tauri.conf.json` và thêm mục cùng tên vào [nội dung phát hành](docs/release-notes.md).
-2. Chạy `npm run package`.
-3. Đăng các tệp trong `release/` lên GitHub Releases với thẻ `v<phiên bản>`.
+1. Tăng `version` trong `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` và `src-tauri/Cargo.lock`, rồi thêm mục cùng tên vào [nội dung phát hành](docs/release-notes.md).
+2. Gộp vào `main` qua pull request.
+3. Trên `main`, chạy `npm run release`.
+
+Chỉ cần bộ cài để dùng thử thì chạy `npm run package`.
 
 Lần đầu phải tạo khóa ký. Xem [hướng dẫn phát triển](docs/development-guide.md#phát-hành-và-khóa-ký).
 
