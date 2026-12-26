@@ -57,6 +57,14 @@ pub struct Studio {
     program: PathBuf,
 }
 
+/// The lines have the times of a video of another length.
+fn refuse_other_video(project: &Project, seconds: f64) -> Result<(), String> {
+    if project.source.as_ref().is_some_and(|known| !project.lines.is_empty() && (known.seconds - seconds).abs() > 1.0) {
+        return Err("Video này không dài bằng video đã chép lời. Hãy chọn đúng video gốc, hoặc lồng tiếng nó như một video mới.".into());
+    }
+    Ok(())
+}
+
 impl Studio {
     pub fn new(root: DataRoot, projects: PathBuf, logs: &Path, program: PathBuf) -> Self {
         Self { projects, program, ffmpeg: Ffmpeg::in_root(&root), translator: LlamaServer::new(&root, logs.join("translator.log")), root }
@@ -125,6 +133,11 @@ impl Studio {
         needs
     }
 
+    /// Fails when the video is gone, or another one that the lines do not belong to. Changes nothing, unlike `check_source`.
+    pub fn check_video(&self, project: &Project) -> Result<(), String> {
+        refuse_other_video(project, self.video(project)?.seconds)
+    }
+
     /// Looks whether the video is still the one the project was made from. Its sound is taken out again when the file
     /// changed, and another film is refused.
     pub fn check_source(&self, project: &mut Project) -> Result<(), String> {
@@ -135,9 +148,7 @@ impl Studio {
         if project.source.as_ref() == Some(&found) {
             return Ok(());
         }
-        if project.source.as_ref().is_some_and(|known| !project.lines.is_empty() && (known.seconds - seconds).abs() > 1.0) {
-            return Err("Video này không dài bằng video đã chép lời. Hãy chọn đúng video gốc, hoặc lồng tiếng nó như một video mới.".into());
-        }
+        refuse_other_video(project, seconds)?;
         if project.source.is_some() {
             for name in [ORIGINAL, BACKGROUND] {
                 let _ = fs::remove_file(self.projects.join(&project.id).join(name));

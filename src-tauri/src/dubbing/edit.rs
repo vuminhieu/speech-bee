@@ -104,11 +104,16 @@ impl Project {
             self.undo(&[Step::Write]);
         }
         self.look = settings.look;
+        if Self::told(self.kind, &self.names, &self.notes) != Self::told(settings.kind, &settings.names, &settings.notes) {
+            // What the user wrote does not come from the translator.
+            self.translation_is_old |= self.lines.iter().any(|line| !line.vi.is_empty() && !line.edited && !line.en.is_empty());
+        }
         (self.kind, self.notes, self.names) = (settings.kind, settings.notes, settings.names);
         (self.voice, self.original_voice) = (settings.voice, settings.original_voice);
         if translate_again {
             self.lines.iter_mut().for_each(Line::forget_translation);
             self.approved = false;
+            self.translation_is_old = false;
             self.undo(&[Step::Translate, Step::Read, Step::Mix, Step::Write]);
         }
     }
@@ -120,6 +125,7 @@ impl Project {
         self.lines.clear();
         // Everything is made anew, so nothing is missing.
         self.trimmed = false;
+        self.translation_is_old = false;
         self.approved = false;
         self.undo(&Step::ALL);
     }

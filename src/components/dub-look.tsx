@@ -26,8 +26,8 @@ const COVERS = [
 ] as const;
 
 interface Props {
-  /** Path of the video the sample is taken from. */
-  video: string;
+  /** Path of the video the sample is taken from. Null while none is chosen. */
+  video: string | null;
   /** Its length in seconds, when that is known. */
   seconds: number | null;
   look: SubtitleLook;
@@ -39,14 +39,14 @@ export function DubLook({ video, seconds, look, onChange }: Props) {
   const [open, setOpen] = useState(false);
   return (
     <div>
-      <Button variant="outline" size="sm" className="mt-2" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" className="mt-2" disabled={video === null} onClick={() => setOpen(true)}>
         <PaintBrushIcon /> Kiểu chữ và che chữ có sẵn
       </Button>
-      <p className="text-muted-foreground mt-1.5 text-sm">{describeLook(look)}.</p>
+      <p className="text-muted-foreground mt-1.5 text-sm">{video === null ? "Chọn video trước để xem thử cỡ, màu và vị trí." : `${describeLook(look)}.`}</p>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent title="Kiểu phụ đề" className="max-w-5xl">
           <DialogDescription className="sr-only">Xem trước phụ đề trên một khung hình của video</DialogDescription>
-          {open && <LookEditor video={video} seconds={seconds} look={look} onChange={onChange} />}
+          {open && video !== null && <LookEditor video={video} seconds={seconds} look={look} onChange={onChange} />}
           <Button size="lg" className="mt-5 w-full" onClick={() => setOpen(false)}>
             Xong
           </Button>
@@ -56,13 +56,16 @@ export function DubLook({ video, seconds, look, onChange }: Props) {
   );
 }
 
-function LookEditor({ video, seconds, look, onChange }: Props) {
+/** Its choices beside a frame of the video that shows them. */
+export function LookEditor({ video, seconds, look, onChange }: Props & { video: string }) {
   const length = seconds ?? 600;
   const [at, setAt] = useState(Math.round(length * 0.3));
   const [sample, setSample] = useState<{ url: string | null; busy: boolean; error: string | null }>({ url: null, busy: true, error: null });
   const newest = useRef(0);
   /** Where the pointer went down, and the area drawn so far. */
   const [drawing, setDrawing] = useState<{ from: { x: number; y: number }; area: ReturnType<typeof areaBetween> } | null>(null);
+  /** Width of the picture for a height of one. */
+  const [shape, setShape] = useState(16 / 9);
   const picture = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -90,7 +93,9 @@ function LookEditor({ video, seconds, look, onChange }: Props) {
       <div>
         <div
           ref={picture}
-          className={cn("relative overflow-hidden rounded-xl bg-black select-none", !sample.url && "grid aspect-video place-items-center text-white/70", cover && "cursor-crosshair touch-none")}
+          // A tall video would push everything else out of the window.
+          style={{ maxWidth: `calc(52vh * ${shape})` }}
+          className={cn("relative mx-auto overflow-hidden rounded-xl bg-black select-none", !sample.url && "grid aspect-video place-items-center text-white/70", cover && "cursor-crosshair touch-none")}
           onPointerDown={(event) => {
             if (!cover || event.button !== 0) return;
             event.currentTarget.setPointerCapture(event.pointerId);
@@ -107,7 +112,7 @@ function LookEditor({ video, seconds, look, onChange }: Props) {
           }}
           onPointerCancel={() => setDrawing(null)}
         >
-          {sample.url ? <img src={sample.url} alt="Khung hình mẫu có phụ đề" draggable={false} className="block w-full" /> : !sample.error && <SpinnerIcon className="size-8 animate-spin" />}
+          {sample.url ? <img src={sample.url} alt="Khung hình mẫu có phụ đề" draggable={false} onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => naturalHeight > 0 && setShape(naturalWidth / naturalHeight)} className="block w-full" /> : !sample.error && <SpinnerIcon className="size-8 animate-spin" />}
           {shown && sample.url && (
             <div
               role="slider"
@@ -153,7 +158,7 @@ function LookEditor({ video, seconds, look, onChange }: Props) {
             value={!cover ? "none" : cover.solid ? "solid" : "blur"}
             onChange={(kind) => onChange(withCover(look, kind === "none" ? null : (cover ?? USUAL_COVER), kind === "solid"))}
           />
-          <p className="text-muted-foreground mt-1.5 text-sm">Vùng này được che suốt video, và phụ đề Việt nằm vào đó.</p>
+          {cover && <p className="text-muted-foreground mt-1.5 text-sm">Vùng này được che suốt video, và phụ đề Việt nằm vào đó.</p>}
         </div>
         <Button variant="ghost" size="sm" className="justify-self-start" disabled={JSON.stringify(look) === JSON.stringify(USUAL_LOOK)} onClick={() => onChange(USUAL_LOOK)}>
           Trả về kiểu ban đầu

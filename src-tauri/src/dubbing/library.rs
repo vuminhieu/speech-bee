@@ -1,7 +1,6 @@
 //! All dubbing projects on this computer, and the one that is being worked on.
 
 use super::{
-    edit::Settings,
     exports::{finished_videos, trash_videos, Deleted, FinishedVideos, Kept},
     job::Job,
     project::{Language, Project, Step},
@@ -210,10 +209,12 @@ impl Library {
         }
     }
 
-    /// Starts from the beginning in another language. The sounds go, because they may come from another sound track.
-    pub fn change_language(&self, id: &str, language: Language, settings: Option<Settings>) -> Result<Project, String> {
+    /// Like `change`, for a dubbing that is made from the beginning again. The sounds go, because they may come from
+    /// another sound track.
+    pub fn start_over(&self, id: &str, change: impl FnOnce(&mut Project) -> Result<(), String>) -> Result<Project, String> {
         self.change_files(id, |project| {
-            // First, because a sound that stays would be mixed into the video later.
+            change(project)?;
+            // Before it is saved, because a sound that stays would be mixed into the video later.
             for name in TRIMMED_FILES {
                 let path = self.projects.join(id).join(name);
                 match fs::remove_file(&path) {
@@ -221,10 +222,6 @@ impl Library {
                     _ => {}
                 }
             }
-            if let Some(settings) = settings {
-                project.change_settings(settings, false);
-            }
-            project.listen_again(language);
             Ok(())
         })
     }
@@ -534,7 +531,7 @@ mod tests {
             temp.0.stop_ahead();
             assert_eq!(count(), 3);
             read_ahead(scope, &temp.0, &id, &stopped);
-            temp.0.change_language(&id, Language::Chinese, None).unwrap();
+            temp.0.start_over(&id, |p| { p.listen_again(Language::Chinese); Ok(()) }).unwrap();
             assert_eq!(count(), 4);
             read_ahead(scope, &temp.0, &id, &stopped);
             temp.0.delete(&id).unwrap();
@@ -592,9 +589,9 @@ mod tests {
         let folder = temp.0.projects.join(&id);
         [ORIGINAL, BACKGROUND, DUBBED, PICTURE].iter().for_each(|name| fs::write(folder.join(name), "x").unwrap());
         let running = temp.begin(&id).unwrap();
-        assert!(temp.0.change_language(&id, Language::Chinese, None).is_err() && folder.join(ORIGINAL).is_file());
+        assert!(temp.0.start_over(&id, |p| { p.listen_again(Language::Chinese); Ok(()) }).is_err() && folder.join(ORIGINAL).is_file());
         drop(running);
-        temp.0.change_language(&id, Language::Chinese, None).unwrap();
+        temp.0.start_over(&id, |p| { p.listen_again(Language::Chinese); Ok(()) }).unwrap();
         let project = Project::open(&temp.0.projects, &id).unwrap();
         assert_eq!((project.language, project.next_step(), project.lines.len(), project.trimmed), (Language::Chinese, Some(Step::Listen), 0, false));
         assert_eq!([ORIGINAL, BACKGROUND, DUBBED, PICTURE].map(|name| folder.join(name).is_file()), [false, false, false, true]);

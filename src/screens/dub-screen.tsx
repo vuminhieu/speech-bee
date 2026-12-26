@@ -147,19 +147,19 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
               <DubChineseTools tools={chineseTools} />
             </div>
           )}
-          <Button size="lg" disabled={lacksModels} onClick={() => void dubbing.run(current.id)}>
+          <Button size="lg" disabled={lacksModels} onClick={() => void dubbing.goOn(current.id)}>
             <PlayIcon weight="fill" /> Làm tiếp
           </Button>
           {/* A wrong choice is mostly noticed when nothing was understood. */}
           <div className="mt-8 max-w-md border-t pt-4">
-            <DubLanguageSwitch project={current} chineseTools={chineseTools} onListen={(language) => void dubbing.listenAgain(current.id, language, current)} />
+            <DubLanguageSwitch project={current} chineseTools={chineseTools} onListen={(language) => void dubbing.redo(current.id, current, { from: "words", language, subtitles: null }, true, false)} />
           </div>
         </div>
       )}
       {current && !unfinished && (
         // Stays there while it works, so that the place in the table and all choices are kept.
         <div className="animate-scene-enter min-h-0 flex-1" hidden={!resting}>
-          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} ahead={ahead} onApprove={isQueued ? () => void approval.approve(current.id, current.title) : undefined} />
+          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} ahead={ahead} stopForReview={stopForReview} onApprove={isQueued ? () => void approval.approve(current.id, current.title) : undefined} />
           <DubShareNames count={approval.asked} onAnswer={approval.answer} onClose={approval.close} />
         </div>
       )}

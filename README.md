@@ -167,10 +167,15 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 - Duyệt một tập có tên riêng mới thì ứng dụng hỏi có dùng cho các tập chưa duyệt không. Tập đã dịch được dịch lại, câu bạn đã sửa giữ nguyên.
 - Bật **Chờ duyệt tập đầu rồi mới dịch các tập sau** khi phim chưa có bộ tên.
 - Video mới bắt đầu với các tùy chọn của lần trước. Tiếng gốc và ô **Dừng để duyệt bản dịch** thì không, để không làm nhầm cả video.
-- Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì bấm **Nghe lại theo bảng tên** trong **Tùy chọn**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
+- Với phim tiếng Trung, ghi trước tên người và từ chuyên môn bằng chữ Hán kèm tên Việt: máy nghe và dịch đều đúng hơn. Thêm tên sau khi đã chép lời thì mở **Tùy chọn**, mục **Nguồn lời**, chọn **Nghe lại**. Lỡ chọn nhầm tiếng gốc cũng đổi được ở đó. Cả hai cách đều làm mất lời đã sửa.
 - Bấm **⋯** ở mỗi câu để sửa mốc giờ, tách làm hai, gộp với câu sau, hoặc chọn giọng riêng.
 - **Nhiều giọng:** đánh dấu các câu của một nhân vật rồi chọn giọng cho cả nhóm. Giữ Shift để chọn cả đoạn. Ứng dụng chưa tự nhận ra ai đang nói.
 - Lọc nhanh câu cần xem và câu đã rút gọn cho kịp hình.
+- Mọi lựa chọn lúc đầu đều đổi lại được sau khi có video: bấm **Tùy chọn**, đổi, rồi bấm **Tạo lại video** ngay trong cửa sổ đó. Cuối cửa sổ ghi máy sẽ làm lại những bước nào và mất bao lâu:
+  - **Video và phụ đề**, **Giọng đọc:** chỉ ghi lại video, hoặc đọc lại trước khi ghi.
+  - **Bản dịch:** đổi loại video, tên riêng hay ghi chú thì **Dịch lại theo mục này** tự bật. Câu bạn tự sửa được giữ nguyên.
+  - **Nguồn lời:** đổi tiếng gốc, nghe lại, hoặc dùng tệp `.srt`, `.vtt`. Mọi câu đã sửa sẽ mất, ứng dụng hỏi lại trước.
+  - Bỏ chọn **Dừng để duyệt bản dịch** thì máy làm một mạch tới khi có video. **Chỉ lưu** giữ lựa chọn mà chưa tạo lại.
 - Sửa lời, đổi giọng hay tùy chọn sau khi đã có video thì hiện nút **Tạo lại video**: AI chỉ đọc lại câu đã sửa, rồi ghi video mới. Mỗi lần được chọn **Lưu thành tệp mới** (bản cũ giữ nguyên) hoặc **Ghi đè bản cũ**.
 - Dừng hoặc tắt ứng dụng lúc nào cũng được, lần sau làm tiếp.
 - **Dọn tệp nặng** của bản đã xuất, lấy lại khoảng 75 đến 80% dung lượng mà vẫn sửa và xuất lại được.

@@ -2,6 +2,13 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.6.2
+
+- Tùy chọn của video đã làm có đủ như lúc đầu: đổi kiểu phụ đề, giọng, tên riêng, tiếng gốc hay tệp phụ đề, rồi bấm Tạo lại video ngay trong cửa sổ đó.
+- Cuối cửa sổ ghi rõ máy sẽ làm lại những bước nào và mất bao lâu. Chỉ phần cần thiết được làm lại, chọn lưu tệp mới hoặc ghi đè.
+- Đổi loại video, tên riêng hay ghi chú thì ứng dụng tự đề nghị dịch lại. Muốn làm một mạch thì tắt Dừng để duyệt bản dịch.
+- Các tùy chọn được chia nhóm dễ tìm hơn, và nút Kiểu chữ luôn hiện khi chọn In vào hình.
+
 ## 0.6.1
 
 - Làm phim bộ: chọn nhiều tập hoặc kéo cả thư mục vào, máy làm lần lượt trong Hàng đợi, để chạy qua đêm được. Duyệt tập này trong khi tập khác đang chạy.
