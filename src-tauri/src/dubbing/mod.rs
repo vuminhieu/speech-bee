@@ -35,6 +35,6 @@ pub mod transcribe;
 mod transcribe_chinese;
 pub mod translate;
 mod translate_prompt;
-#[cfg_attr(not(test), expect(dead_code, reason = "videos are still called like their originals"))]
+#[cfg_attr(not(test), expect(dead_code, reason = "nothing knows about episodes yet"))]
 mod video_names;
 mod write_video;

@@ -142,7 +142,7 @@ pub async fn add_to_dubbing_queue(app: AppHandle, videos: Vec<PathBuf>, language
             let made = if is_known {
                 Err("Video này đã có trong hàng đợi.".to_owned())
             } else {
-                make_project(&app, video.clone(), language, settings.clone(), stop_for_review, subtitles.clone())
+                make_project(&app, video.clone(), None, language, settings.clone(), stop_for_review, subtitles.clone())
             };
             match made.and_then(|project| store.add_to_queue(&project.id, added.ids.first().filter(|_| after_first && stop_for_review).map(String::as_str)).map(|()| project.id)) {
                 Ok(id) => {

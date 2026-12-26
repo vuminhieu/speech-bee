@@ -199,7 +199,7 @@ export function useDubbing() {
       lost.current = false;
       setError(null);
       try {
-        const dubbing = await createDubbing(video, language, settings, stopForReview, subtitles);
+        const dubbing = await createDubbing(video, null, language, settings, stopForReview, subtitles);
         show(dubbing);
         onCreated();
         await run(dubbing.id);

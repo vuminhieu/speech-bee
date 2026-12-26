@@ -7,7 +7,7 @@ import { RenameDialog } from "@/components/rename-dialog";
 import { FilterChips } from "@/components/filter-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { groupOf, type StateGroup, stateOf } from "@/lib/dub-state";
+import { groupOf, RENAME_EFFECT, type StateGroup, stateOf } from "@/lib/dub-state";
 import { type DubbingSummary, fileUrl } from "@/lib/dubbing-api";
 import { baseName, clock, fileSize } from "@/lib/format";
 import { plainText } from "@/lib/plain-text";
@@ -125,6 +125,7 @@ export function DubRecent({ list, disabled, onOpen, onRemove, onTrim, onRename }
       {renaming && (
         <RenameDialog
           title="Đổi tên bản lồng tiếng"
+          effect={RENAME_EFFECT}
           name={renaming.title}
           usual={baseName(renaming.video)}
           onClose={() => setRenaming(null)}

@@ -308,7 +308,7 @@ impl Studio {
         };
 
         // The kind of file always fits the picture, whatever name was asked for.
-        let out = project.output.clone().unwrap_or_else(|| free_name(&finished_name(&video, adds))).with_extension(video.container.extension());
+        let out = project.output.clone().unwrap_or_else(|| free_name(&project.first_place(adds, video.container.extension()))).with_extension(video.container.extension());
         project.output = Some(out.clone());
         let text = subtitles::to_srt(&cues);
         let new_subtitles = folder.join("subtitles.new.srt");
@@ -391,11 +391,6 @@ pub fn undo_missing(folder: &Path, project: &mut Project) -> bool {
 }
 
 /// Next to the original.
-pub fn finished_name(video: &Video, adds: Adds) -> PathBuf {
-    let name = video.path.file_stem().unwrap_or_default().to_string_lossy();
-    video.path.with_file_name(format!("{name} ({}).{}", adds.label(), video.container.extension()))
-}
-
 /// What to call the next video when the last one was called `earlier`: `film (vietsub).mp4` after `film (tiếng Việt).mp4`,
 /// so that one kind does not replace another. Names the user made up stay.
 pub fn name_for(earlier: &Path, adds: Adds) -> PathBuf {

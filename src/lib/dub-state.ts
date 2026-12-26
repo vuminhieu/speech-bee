@@ -12,6 +12,9 @@ export function stateOf(item: Pick<DubbingSummary, "problem" | "exported" | "tri
   return item.trimmed ? "Có thay đổi, cần dựng lại giọng" : "Chưa đọc xong";
 }
 
+/** Said where a video is renamed. */
+export const RENAME_EFFECT = "Video ghi từ bây giờ dùng tên mới. Tệp đã có trên máy giữ nguyên tên.";
+
 export type StateGroup = "waiting" | "open" | "done";
 
 /** The kinds the list of videos can be narrowed to. */

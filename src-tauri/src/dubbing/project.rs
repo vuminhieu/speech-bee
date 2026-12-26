@@ -189,9 +189,12 @@ pub struct Project {
     version: u32,
     pub id: String,
     pub video: PathBuf,
-    /// Given by the user, and only shown in the app.
+    /// Given by the user. Videos that are written from then on have it too.
     #[serde(default)]
     pub name: Option<String>,
+    /// The last video still has the name from before, and the next new one gets the present one.
+    #[serde(default)]
+    pub renamed: bool,
     #[serde(default)]
     pub language: Language,
     pub kind: Kind,
@@ -255,6 +258,7 @@ impl Project {
             id: uuid::Uuid::new_v4().simple().to_string(),
             video,
             name: None,
+            renamed: false,
             language: Language::English,
             kind,
             notes: String::new(),
@@ -377,6 +381,8 @@ impl Project {
 
     /// Call it only when the video was written to its end.
     pub fn remember_export(&mut self, export: Export) {
+        // One that was replaced kept its old name.
+        self.renamed &= self.exports.iter().any(|known| known.path == export.path);
         self.exports.retain(|known| known.path != export.path && !is_same_file(&known.path, &export.path));
         self.exports.push(export);
     }

@@ -27,7 +27,11 @@ impl Temp {
 
     /// A saved dubbing of `film.mp4` that was exported to these places.
     fn exported(&self, places: &[&str]) -> (Project, Video) {
-        let original = self.file("film.mp4");
+        self.exported_from("film.mp4", places)
+    }
+
+    fn exported_from(&self, original: &str, places: &[&str]) -> (Project, Video) {
+        let original = self.file(original);
         let mut project = Project::new(original.clone(), Kind::Film, "a".into());
         for place in places {
             let path = self.file(place);
@@ -57,6 +61,17 @@ fn a_new_video_goes_beside_the_last_one() {
     assert_eq!(new_place(&project, &video), temp.0.join("out/film (tiếng Việt 3).mp4"));
     project.adds = Adds::Subtitles;
     assert_eq!(new_place(&project, &video), temp.0.join("out/film (vietsub).mp4"));
+}
+
+#[test]
+fn a_video_without_a_name_is_called_exactly_like_the_original() {
+    let temp = Temp::new();
+    let (project, video) = temp.exported_from("Phim  lạ .v2.mp4", &[]);
+    assert_eq!(new_place(&project, &video), temp.0.join("Phim  lạ .v2 (tiếng Việt).mp4"));
+    // Another place for the original changes nothing about the next name.
+    let (mut project, video) = temp.exported(&["film (tiếng Việt).mp4"]);
+    project.video = temp.file("moved.mp4");
+    assert_eq!(new_place(&project, &video), temp.0.join("film (tiếng Việt 2).mp4"));
 }
 
 #[test]
@@ -131,4 +146,129 @@ fn a_video_open_in_a_player_is_refused_at_once() {
     assert!(same_place(&temp.projects(), &project, &video).unwrap_err().contains("đang mở"));
     drop(open);
     assert!(same_place(&temp.projects(), &project, &video).is_ok());
+}
+
+/// Like the window does it.
+fn rename(project: &mut Project, typed: &str) {
+    let name = project.name_from(typed).unwrap();
+    project.rename(name);
+}
+
+/// Writes a video there, as the last step does it.
+fn write(temp: &Temp, project: &mut Project, name: &str) {
+    let path = temp.file(name);
+    project.remember_export(Export::of(&path, None).unwrap());
+    project.output = Some(path);
+}
+
+#[test]
+fn a_video_is_called_like_the_user_named_it() {
+    let temp = Temp::new();
+    let (mut project, video) = temp.exported(&[]);
+    rename(&mut project, "Hố đen: là gì?");
+    assert_eq!(project.title(), "Hố đen: là gì?");
+    assert_eq!(new_place(&project, &video), temp.0.join("Hố đen là gì (tiếng Việt).mp4"));
+    temp.file("Hố đen là gì (tiếng Việt).mp4");
+    assert_eq!(new_place(&project, &video), temp.0.join("Hố đen là gì (tiếng Việt 2).mp4"));
+    project.adds = Adds::Voice;
+    assert_eq!(new_place(&project, &video), temp.0.join("Hố đen là gì (lồng tiếng).mp4"));
+    rename(&mut project, "");
+    assert_eq!(new_place(&project, &video), temp.0.join("film (lồng tiếng).mp4"));
+}
+
+#[test]
+fn a_name_that_no_file_can_have_is_refused() {
+    let (project, _) = Temp::new().exported(&[]);
+    assert!(project.name_from("???").unwrap_err().contains("tên tệp"));
+    assert!(project.name_from(&"dài ".repeat(48)).is_err_and(|e| e.contains("đường dẫn")), "with its folder");
+    // The name it has anyway, which must stay what it is.
+    assert_eq!(project.name_from("film"), Ok(None));
+    let spaced = Project::new("D:/Phim  lạ.mp4".into(), Kind::Film, "a".into());
+    assert_eq!(spaced.name_from("Phim  lạ"), Ok(None));
+    // Saved by a version that did not look.
+    let mut old = project;
+    old.name = Some("???".into());
+    assert_eq!(old.file_stem(), "film");
+}
+
+#[test]
+fn after_a_new_name_the_next_video_has_it() {
+    let temp = Temp::new();
+    let (mut project, video) = temp.exported(&["out/film (tiếng Việt 2).mp4"]);
+    rename(&mut project, "Hố đen");
+    assert_eq!(new_place(&project, &video), temp.0.join("out/Hố đen (tiếng Việt).mp4"), "in the folder of the last one");
+    project.save(&temp.projects()).unwrap();
+    assert_eq!(same_place(&temp.projects(), &project, &video), Ok(temp.0.join("out/film (tiếng Việt 2).mp4")), "to be replaced it keeps its name");
+    // Written over under the old name: a new file still gets the new one.
+    write(&temp, &mut project, "out/film (tiếng Việt 2).mp4");
+    assert_eq!(new_place(&project, &video), temp.0.join("out/Hố đen (tiếng Việt).mp4"));
+    write(&temp, &mut project, "out/Hố đen (tiếng Việt).mp4");
+    assert_eq!(new_place(&project, &video), temp.0.join("out/Hố đen (tiếng Việt 2).mp4"));
+    // And once more, also back to the first.
+    rename(&mut project, "Lỗ đen");
+    rename(&mut project, "Lỗ đen sâu");
+    assert_eq!(new_place(&project, &video), temp.0.join("out/Lỗ đen sâu (tiếng Việt).mp4"));
+    rename(&mut project, "");
+    assert_eq!(new_place(&project, &video), temp.0.join("out/film (tiếng Việt).mp4"));
+}
+
+#[test]
+fn a_name_from_the_save_window_stays() {
+    let temp = Temp::new();
+    let (mut project, video) = temp.exported(&["của tôi.mp4"]);
+    rename(&mut project, "Hố đen");
+    assert_eq!(new_place(&project, &video), temp.0.join("của tôi 2.mp4"));
+    // Chosen after the new name.
+    let (mut project, video) = temp.exported(&["film (tiếng Việt).mp4"]);
+    rename(&mut project, "Hố đen");
+    write(&temp, &mut project, "bản cuối.mp4");
+    assert_eq!(new_place(&project, &video), temp.0.join("bản cuối 2.mp4"));
+}
+
+#[test]
+fn a_name_from_before_files_followed_it_is_used_from_now_on() {
+    let temp = Temp::new();
+    let (mut project, video) = temp.exported(&["film (tiếng Việt).mp4"]);
+    project.name = Some("Hố đen".into());
+    let mut saved = serde_json::to_value(&project).unwrap();
+    saved.as_object_mut().unwrap().remove("renamed").unwrap();
+    let project: Project = serde_json::from_value(saved).unwrap();
+    assert_eq!(new_place(&project, &video), temp.0.join("Hố đen (tiếng Việt).mp4"));
+}
+
+#[test]
+fn a_place_nothing_was_written_to_is_left_with_the_old_name() {
+    let temp = Temp::new();
+    let (mut project, _) = temp.exported(&[]);
+    // Cancelled while it was written.
+    project.output = Some(temp.0.join("film (tiếng Việt 2).mp4"));
+    rename(&mut project, "Hố đen");
+    assert_eq!(project.output, None);
+    // The user chose these.
+    for chosen in ["bản cuối.mp4", "out/film (tiếng Việt).mp4"] {
+        project.output = Some(temp.0.join(chosen));
+        rename(&mut project, "");
+        rename(&mut project, "Hố đen");
+        assert_eq!(project.output, Some(temp.0.join(chosen)));
+    }
+    // An earlier video is still the one to show.
+    let (mut project, _) = temp.exported(&["film (tiếng Việt).mp4"]);
+    let last = project.output.clone();
+    project.output = Some(temp.0.join("film (tiếng Việt 2).mp4"));
+    rename(&mut project, "Hố đen");
+    assert_eq!(project.output, last);
+    rename(&mut project, "Lỗ đen");
+    assert_eq!(project.output, last, "it is there");
+}
+
+#[test]
+fn the_save_window_suggests_the_name() {
+    let temp = Temp::new();
+    let (mut project, video) = temp.exported(&[]);
+    rename(&mut project, "Hố đen");
+    assert_eq!(suggested_place(&project, &video, Adds::Subtitles), temp.0.join("Hố đen (vietsub).mp4"));
+    let (mut project, video) = temp.exported(&["out/film (tiếng Việt).mp4"]);
+    assert_eq!(suggested_place(&project, &video, Adds::Voice), temp.0.join("out/film (lồng tiếng).mp4"));
+    rename(&mut project, "Hố đen");
+    assert_eq!(suggested_place(&project, &video, Adds::Voice), temp.0.join("out/Hố đen (lồng tiếng).mp4"));
 }

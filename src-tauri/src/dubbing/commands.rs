@@ -13,17 +13,17 @@ use super::{
     project::{Adds, Language, Project, Step},
     read_lines::reads_other_words,
     redo::{self, Given, Redo},
-    remake::{is_same_kind, last_video, new_place, same_place},
+    remake::{is_same_kind, last_video, new_place, same_place, suggested_place},
     subtitle_file::{is_vietnamese_file, SubtitleFile},
     tools::check_models,
-    studio::{finished_name, name_for, Studio, DUBBED, PICTURE},
+    studio::{Studio, DUBBED, PICTURE},
     write_video::is_same_file,
 };
 use crate::{
     activity::Activity,
     paths::DataRoot,
     commands::{blocking, explore, keep_clip, new_cache_file, words_now, Clip},
-    saved::{checked_name, Store},
+    saved::Store,
     tts::TtsEngine,
 };
 use serde::Serialize;
@@ -150,18 +150,19 @@ pub async fn look_at_video(app: AppHandle, video: PathBuf) -> Result<VideoLook, 
 /// Checks the video and makes a project for it. Nothing is done yet. With `stop_for_review` the work will stop after the
 /// translation, until `approve_dubbing`.
 #[tauri::command]
-pub async fn create_dubbing(app: AppHandle, video: PathBuf, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Dubbing, String> {
+pub async fn create_dubbing(app: AppHandle, video: PathBuf, name: Option<String>, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Dubbing, String> {
     blocking(move || {
         check_models(&app.state::<DataRoot>(), language)?;
-        make_project(&app, video, language, settings, stop_for_review, subtitles).map(|project| shown(&app, project))
+        make_project(&app, video, name.as_deref(), language, settings, stop_for_review, subtitles).map(|project| shown(&app, project))
     })
     .await
 }
 
-/// Leaves nothing behind when the video cannot be dubbed.
-pub fn make_project(app: &AppHandle, video: PathBuf, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Project, String> {
+/// Leaves nothing behind when the video cannot be dubbed. Without a `name` it is called like the video.
+pub fn make_project(app: &AppHandle, video: PathBuf, name: Option<&str>, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Project, String> {
     let (studio, projects) = (app.state::<Studio>(), &app.state::<Library>().projects);
     let mut project = Project::new(video, settings.kind, settings.voice.clone());
+    project.name = project.name_from(name.unwrap_or_default())?;
     project.language = language;
     project.approved = !stop_for_review;
     let folder = Project::folder(projects, &project.id)?;
@@ -281,9 +282,9 @@ pub async fn delete_dubbing(app: AppHandle, id: String) -> Result<(), String> {
 
 #[tauri::command]
 pub async fn rename_dubbing(app: AppHandle, id: String, name: String) -> Result<Dubbing, String> {
-    let name = checked_name(&name)?;
     let change = move |p: &mut Project| {
-        p.name = name;
+        let name = p.name_from(&name)?;
+        p.rename(name);
         Ok(())
     };
     blocking(move || app.state::<Library>().change(&id, change).map(|project| shown(&app, project))).await
@@ -390,7 +391,7 @@ pub async fn export_dubbing(
         let project = Project::open(&app.state::<Library>().projects, &id)?;
         project.check_approved()?;
         let video = app.state::<Studio>().probe(&project.video)?;
-        let earlier = project.output.as_deref().map_or_else(|| finished_name(&video, adds), |earlier| name_for(earlier, adds));
+        let earlier = suggested_place(&project, &video, adds);
         let extension = video.container.extension();
         let mut dialog = app.dialog().file().add_filter("Video", &[extension]);
         if let Some(window) = app.get_webview_window("main") {

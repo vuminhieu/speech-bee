@@ -222,9 +222,9 @@ export function installDubbingTools(language: DubbingLanguage, onProgress: (prog
 export const listDubbings = () => invoke<DubbingSummary[]>("list_dubbings");
 /** Fails when the video cannot be dubbed, and says why. */
 export const lookAtVideo = (video: string) => invoke<VideoLook>("look_at_video", { video });
-/** With `stopForReview` the work stops after the translation, until it is approved. */
-export const createDubbing = (video: string, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, subtitles: SubtitleSource | null) =>
-  invoke<Dubbing>("create_dubbing", { video, language, settings, stopForReview, subtitles });
+/** With `stopForReview` the work stops after the translation, until it is approved. Without a name it is called like the video. */
+export const createDubbing = (video: string, name: string | null, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, subtitles: SubtitleSource | null) =>
+  invoke<Dubbing>("create_dubbing", { video, name, language, settings, stopForReview, subtitles });
 export const subtitlesBeside = (video: string, language: DubbingLanguage, vietnamese: boolean) =>
   invoke<string | null>("subtitles_beside", { video, language, vietnamese });
 /** Fails when nothing in the file can be read. */
@@ -243,7 +243,7 @@ export const changeDubbingSettings = (id: string, settings: DubbingSettings) => 
 /** Fails while lines wait for a new translation. */
 export const approveDubbing = (id: string) => invoke<Dubbing>("approve_dubbing", { id });
 export const moveDubbingVideo = (id: string, video: string) => invoke<Dubbing>("move_dubbing_video", { id, video });
-/** An empty name brings back the one of the video. */
+/** Videos that are written from then on have the name too. An empty one brings back the one of the video. */
 export const renameDubbing = (id: string, name: string) => invoke<Dubbing>("rename_dubbing", { id, name });
 export const deleteDubbing = (id: string) => invoke<void>("delete_dubbing", { id });
 export const finishedVideos = (id: string) => invoke<FinishedVideos>("finished_videos", { id });

@@ -10,19 +10,22 @@ interface Props {
   name: string;
   /** Shown while nothing is typed: what it is called then. Without it a name is needed. */
   usual?: string;
+  /** What the new name means for files. */
+  effect?: string;
   onClose: () => void;
   onRename: (name: string) => void;
 }
 
 /** Mount it only while it is open, so that it starts with the present name. */
-export function RenameDialog({ title, name, usual, onClose, onRename }: Props) {
+export function RenameDialog({ title, name, usual, effect = "Chỉ đổi tên hiện trong ứng dụng, tệp trên máy giữ nguyên tên.", onClose, onRename }: Props) {
   const [text, setText] = useState(name);
   const missing = usual === undefined && text.trim() === "";
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent title={title}>
         <DialogDescription className="text-muted-foreground mb-3 text-sm">
-          Chỉ đổi tên hiện trong ứng dụng, tệp trên máy giữ nguyên tên.{usual !== undefined && " Để trống để dùng lại tên ban đầu."}
+          {effect}
+          {usual !== undefined && " Để trống để dùng lại tên ban đầu."}
         </DialogDescription>
         <form
           onSubmit={(e) => {

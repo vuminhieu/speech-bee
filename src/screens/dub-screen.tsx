@@ -23,6 +23,7 @@ import { useDubbingTools } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
 import { DUB_COLUMNS } from "@/lib/dub-layout";
 import { queueShare } from "@/lib/dub-queue";
+import { RENAME_EFFECT } from "@/lib/dub-state";
 import { baseName, percent } from "@/lib/format";
 import type { DubbingChoices } from "@/lib/settings";
 
@@ -134,6 +135,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
         {current && resting && renaming && (
           <RenameDialog
             title="Đổi tên bản lồng tiếng"
+            effect={RENAME_EFFECT}
             name={current.title}
             usual={baseName(current.video)}
             onClose={() => setRenaming(false)}
