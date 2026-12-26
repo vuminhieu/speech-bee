@@ -31,12 +31,12 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 sha2 = "0.11"
 # Pinned: ships a matching prebuilt native library, linked statically.
 sherpa-onnx = "=2.0.4"
-symphonia = { version = "0.5", features = ["mp3", "aac", "isomp4"] }
+symphonia = { version = "0.6", features = ["mp3", "aac", "isomp4"] }
 hound = "3.5"
 # Read text out of Word files: .docx is XML in a ZIP file, .doc is an OLE compound file.
 zip = { version = "9.10", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-quick-xml = "0.42"
-cfb = "0.14"
+quick-xml = "0.43"
+cfb = "0.17"
 encoding_rs = "0.8"
 unicode-normalization = "0.1"
 # Runs VietNote's punctuation model with the ONNX Runtime library that ships with the TTS engine,
@@ -45,15 +45,15 @@ ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "
 realfft = "3.5"
 tokenizers = { version = "0.23", default-features = false, features = ["fancy-regex"] }
 regex = "1"
-fancy-regex = "0.14"
+fancy-regex = "0.17"
 # Finished videos go to the recycle bin, so that a mistake can be undone. Only used in `dubbing/exports.rs`.
 trash = { version = "5.4", default-features = false, features = ["coinit_apartmentthreaded"] }
-fs4 = { version = "0.13", default-features = false, features = ["sync"] }
+fs4 = { version = "1.1", default-features = false, features = ["sync"] }
 
 [target.'cfg(windows)'.dependencies]
 win32job = "2"
 # Asks for the memory of the computer and its graphics cards, and keeps it awake during long work. The version Tauri uses.
-windows = { version = "0.62", features = ["Win32_Graphics_Dxgi", "Win32_System_Power", "Win32_System_SystemInformation"] }
+windows = { version = "0.101", features = ["Win32_Graphics_Dxgi", "Win32_System_Power", "Win32_System_SystemInformation"] }
 
 # Checking hundreds of megabytes takes minutes without optimisation.
 [profile.dev.package.sha2]
