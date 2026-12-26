@@ -337,6 +337,43 @@ fn an_older_database_keeps_its_readings() {
 }
 
 #[test]
+fn the_database_is_kept_as_it_was_before_a_change() {
+    let temp = Temp::new();
+    let version = STEPS.len() - 1;
+    let backup = temp.0.join(format!("speech-bee.version-{version}.db"));
+    let older = temp.0.join("speech-bee.version-1.db");
+    let cut_off = temp.0.join(format!("speech-bee.version-{version}.db.part"));
+    fs::write(&older, "older").unwrap();
+    fs::write(&cut_off, "cut off").unwrap();
+    let old = connect(&temp.database(), Duration::from_secs(1), &STEPS[..version]).ok().unwrap();
+    assert!(!backup.exists(), "a new database needs no backup");
+    old.execute("INSERT INTO settings VALUES ('theme', 'dark')", []).unwrap();
+    // Still open, so the row is only in the side file.
+    let store = temp.open();
+    assert_eq!(store.readings(200).notice, None);
+    assert!(!older.exists() && !cut_off.exists());
+    drop((store, old));
+
+    // The older app can open it.
+    let kept = connect(&backup, Duration::from_secs(1), &STEPS[..version]).ok().unwrap();
+    assert_eq!(kept.query_row("SELECT value FROM settings", [], |row| row.get::<_, String>(0)).unwrap(), "dark");
+}
+
+#[test]
+fn without_a_backup_the_database_is_not_changed() {
+    let temp = Temp::new();
+    let version = STEPS.len() - 1;
+    drop(connect(&temp.database(), Duration::from_secs(1), &STEPS[..version]).ok().unwrap());
+    // A folder where the backup should be.
+    let blocked = temp.0.join(format!("speech-bee.version-{version}.db"));
+    fs::create_dir(&blocked).unwrap();
+    assert!(temp.open().readings(200).notice.is_some());
+    assert!(connect(&temp.database(), Duration::from_secs(1), &STEPS[..version]).is_ok());
+    fs::remove_dir(&blocked).unwrap();
+    assert_eq!(temp.open().readings(200).notice, None);
+}
+
+#[test]
 fn transcripts_survive_a_restart() {
     let temp = Temp::new();
     let source = temp.0.join("Họp nhóm.mp3");

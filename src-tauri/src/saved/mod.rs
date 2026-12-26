@@ -351,14 +351,42 @@ fn connect(path: &Path, patience: Duration, steps: &[&str]) -> Result<Connection
     }
     db.pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))?;
     if !missing.is_empty() {
+        if version > 0 {
+            back_up(&db, path, version)?;
+        }
         let change = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for step in missing {
             change.execute_batch(step)?;
         }
         change.pragma_update(None, "user_version", steps.len() as i64)?;
         change.commit()?;
+        remove_older_backups(path, version);
     }
     Ok(db)
+}
+
+const BACKUP: &str = "speech-bee.version-";
+
+/// Keeps the database as it was, because an older app cannot open it after the change.
+/// When this fails the database stays unchanged, and the next start tries again.
+fn back_up(db: &Connection, path: &Path, version: i64) -> Result<(), Trouble> {
+    let backup = path.with_file_name(format!("{BACKUP}{version}.db"));
+    // Only a complete copy gets the final name.
+    let part = backup.with_extension("db.part");
+    if part.exists() {
+        fs::remove_file(&part)?;
+    }
+    // Unlike a copy of the file, this includes what is still in the side files.
+    db.execute("VACUUM INTO ?1", [part.to_string_lossy()])?;
+    fs::rename(&part, &backup)?;
+    Ok(())
+}
+
+/// One backup is enough, and what the user deleted should not stay in old ones for ever.
+fn remove_older_backups(path: &Path, newest: i64) {
+    for version in 1..newest {
+        let _ = fs::remove_file(path.with_file_name(format!("{BACKUP}{version}.db")));
+    }
 }
 
 /// The side files go first: a new database would take over old ones left next to it.
