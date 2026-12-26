@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aheadText, canReadAhead, canRemake, soundNotice, stateOf } from "./dub-state.ts";
+import { aheadText, canReadAhead, canRemake, groupOf, soundNotice, stateOf } from "./dub-state.ts";
 
 const item = { problem: null, exported: false, trimmed: false, nextStep: "read", waitsForReview: false, translated: 3, lines: 4 } as const;
 const sound = { path: "dubbed.wav", version: 1 };
@@ -69,4 +69,11 @@ test("only a video that was written can be made again, and not before the approv
   assert.equal(canRemake({ ...project, lastVideo: "film (tiếng Việt).mp4" }), true);
   assert.equal(canRemake({ ...project, exports: [{ path: "gone.mp4" }] }), true);
   assert.equal(canRemake({ ...project, lastVideo: "film (tiếng Việt).mp4", waitsForReview: true }), false);
+});
+
+test("each video belongs to the group its state says", () => {
+  assert.equal(groupOf(item), "open");
+  assert.equal(groupOf({ ...item, waitsForReview: true }), "waiting");
+  assert.equal(groupOf({ ...item, exported: true, waitsForReview: true }), "done");
+  assert.equal(groupOf({ ...item, exported: true, problem: "hỏng" }), "open");
 });

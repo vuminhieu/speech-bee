@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
 import { ArrowLeftIcon, PencilSimpleIcon, PlayIcon } from "@phosphor-icons/react";
+import { cn } from "cn";
+import { useEffect, useState } from "react";
 import { AudioFilePicker } from "@/components/audio-file-picker";
 import { DubChineseTools } from "@/components/dub-chinese-tools";
 import { DubDone } from "@/components/dub-done";
 import { DubEditor } from "@/components/dub-editor";
+import { DubPicture } from "@/components/dub-picture";
 import { DubLanguageSwitch } from "@/components/dub-language-switch";
 import { DubShareNames } from "@/components/dub-share-names";
 import { DubProgress } from "@/components/dub-progress";
@@ -19,6 +21,7 @@ import { useGoHome } from "@/hooks/use-go-home";
 import { useReadAhead } from "@/hooks/use-read-ahead";
 import { useDubbingTools } from "@/hooks/use-dubbing-tools";
 import type { Voices } from "@/hooks/use-voices";
+import { DUB_COLUMNS } from "@/lib/dub-layout";
 import { queueShare } from "@/lib/dub-queue";
 import { baseName, percent } from "@/lib/format";
 import type { DubbingChoices } from "@/lib/settings";
@@ -92,15 +95,37 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
 
   if (tools.needed) return <DubTools tools={tools} />;
 
+  const preparing = current === null && running === null;
+  const notice = error && !running && (
+    <div className="px-7 pb-4">
+      <TaskError message={error} />
+    </div>
+  );
+
   return (
     <div className="flex h-full flex-col">
-      <header className="flex min-h-19 items-center gap-2 px-7 pt-6 pb-4">
+      <DubSetup
+        hidden={!preparing}
+        active={active}
+        homePresses={homePresses}
+        notice={notice}
+        dubbing={dubbing}
+        queue={videoQueue}
+        chineseTools={chineseTools}
+        voices={voices}
+        usualVoice={usualVoice}
+        usualChoices={usualChoices}
+        onChoices={onChoices}
+        stopForReview={stopForReview}
+        onStopForReview={setStopForReview}
+      />
+      <header hidden={preparing} className="flex min-h-19 items-center gap-2 px-7 pt-6 pb-4">
         {current && !running && (
           <Button variant="ghost" size="icon" aria-label="Về danh sách video" onClick={() => void dubbing.close()}>
             <ArrowLeftIcon />
           </Button>
         )}
-        <h1 className="truncate text-2xl">{current ? current.title : "VietSub và Thuyết Minh"}</h1>
+        <h1 className="truncate text-2xl">{current?.title}</h1>
         {current && resting && (
           <Button variant="ghost" size="icon" aria-label="Đổi tên bản lồng tiếng" title="Đổi tên" onClick={() => setRenaming(true)}>
             <PencilSimpleIcon />
@@ -118,11 +143,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
         <div ref={setActions} hidden={!resting} className="ml-auto flex shrink-0 gap-2" />
       </header>
 
-      {error && !running && (
-        <div className="px-7 pb-4">
-          <TaskError message={error} />
-        </div>
-      )}
+      {!preparing && notice}
       {running && <DubProgress running={running} picture={current?.picture ?? null} waitsForQueue={queue.current !== null && queue.current !== running.id} onCancel={dubbing.cancel} />}
       {!running && finished && current && <DubDone project={current} voices={voices.voices} onEdit={dubbing.edit} onExport={(adds, burn) => void dubbing.exportVideo(current.id, adds, burn)} />}
       {resting && current && !current.videoFound && (
@@ -138,21 +159,22 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
           />
         </div>
       )}
-      {!running && !current && <DubSetup active={active} dubbing={dubbing} queue={videoQueue} chineseTools={chineseTools} voices={voices} usualVoice={usualVoice} usualChoices={usualChoices} onChoices={onChoices} stopForReview={stopForReview} onStopForReview={setStopForReview} />}
       {!running && current && unfinished && current.videoFound && (
-        <div className="px-7">
-          <p className="mb-4">{current.nextStep === "listen" ? "Video này chưa được chép lời." : "Bản dịch chưa xong."} Phần đã làm vẫn được giữ.</p>
-          {lacksModels && (
-            <div className="mb-4 max-w-md">
-              <DubChineseTools tools={chineseTools} />
+        <div className={cn("animate-scene-enter min-h-0 flex-1 content-start overflow-y-auto", DUB_COLUMNS)}>
+          <DubPicture path={current.picture} />
+          <div className="grid content-start gap-5">
+            <div>
+              <p className="mb-1 text-lg font-semibold">{current.nextStep === "listen" ? "Video này chưa được chép lời" : "Bản dịch chưa xong"}</p>
+              <p className="text-muted-foreground">Phần đã làm vẫn được giữ.</p>
             </div>
-          )}
-          <Button size="lg" disabled={lacksModels} onClick={() => void dubbing.goOn(current.id)}>
-            <PlayIcon weight="fill" /> Làm tiếp
-          </Button>
-          {/* A wrong choice is mostly noticed when nothing was understood. */}
-          <div className="mt-8 max-w-md border-t pt-4">
-            <DubLanguageSwitch project={current} chineseTools={chineseTools} onListen={(language) => void dubbing.redo(current.id, current, { from: "words", language, subtitles: null }, true, false)} />
+            {lacksModels && <DubChineseTools tools={chineseTools} />}
+            <Button className="h-11 text-base" disabled={lacksModels} onClick={() => void dubbing.goOn(current.id)}>
+              <PlayIcon weight="fill" /> Làm tiếp
+            </Button>
+            {/* A wrong choice is mostly noticed when nothing was understood. */}
+            <div className="border-t pt-4">
+              <DubLanguageSwitch project={current} chineseTools={chineseTools} onListen={(language) => void dubbing.redo(current.id, current, { from: "words", language, subtitles: null }, true, false)} />
+            </div>
           </div>
         </div>
       )}

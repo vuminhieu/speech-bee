@@ -25,6 +25,8 @@ export function SubtitleFileButton({ video, language, value, onChange }: { video
   const { vietnamese } = value;
   // Most have the same name as the video.
   useEffect(() => {
+    // Chosen before this was shown again.
+    if (value.path !== null) return;
     let left = false;
     void subtitlesBeside(video, language, vietnamese).then((path) => !left && path && onChange({ path, vietnamese }), () => {});
     return () => {
