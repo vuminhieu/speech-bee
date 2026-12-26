@@ -3,13 +3,13 @@ import { cn } from "cn";
 import { useState } from "react";
 import { DubDeleteDialog } from "@/components/dub-delete-dialog";
 import { DubTrimDialog } from "@/components/dub-trim-dialog";
-import { RenameDialog } from "@/components/rename-dialog";
+import { DubRename } from "@/components/dub-rename";
 import { FilterChips } from "@/components/filter-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { groupOf, RENAME_EFFECT, type StateGroup, stateOf } from "@/lib/dub-state";
+import { groupOf, type StateGroup, stateOf } from "@/lib/dub-state";
 import { type DubbingSummary, fileUrl } from "@/lib/dubbing-api";
-import { baseName, clock, fileSize } from "@/lib/format";
+import { clock, fileSize } from "@/lib/format";
 import { plainText } from "@/lib/plain-text";
 
 const FILTERS: { id: StateGroup | "all"; name: string }[] = [
@@ -28,10 +28,12 @@ interface Props {
   onRemove: (id: string, withVideos: boolean) => void;
   onTrim: (id: string) => void;
   onRename: (id: string, name: string) => void;
+  /** One of them was changed. */
+  onChanged: () => void;
 }
 
 /** Dubbings on this computer, finished or not. */
-export function DubRecent({ list, disabled, onOpen, onRemove, onTrim, onRename }: Props) {
+export function DubRecent({ list, disabled, onOpen, onRemove, onTrim, onRename, onChanged }: Props) {
   const [deleting, setDeleting] = useState<DubbingSummary | null>(null);
   const [renaming, setRenaming] = useState<DubbingSummary | null>(null);
   const [trimming, setTrimming] = useState<DubbingSummary | null>(null);
@@ -100,7 +102,7 @@ export function DubRecent({ list, disabled, onOpen, onRemove, onTrim, onRename }
                 </Button>
               )}
               {item.problem === null && (
-                <Button variant="secondary" size="icon-sm" className="shadow-sm" aria-label={`Đổi tên ${item.title}`} title="Đổi tên" disabled={disabled} onClick={() => setRenaming(item)}>
+                <Button variant="secondary" size="icon-sm" className="shadow-sm" aria-label={`${item.film ? "Đổi số tập của" : "Đổi tên"} ${item.title}`} title={item.film ? "Đổi số tập" : "Đổi tên"} disabled={disabled} onClick={() => setRenaming(item)}>
                   <PencilSimpleIcon />
                 </Button>
               )}
@@ -123,14 +125,7 @@ export function DubRecent({ list, disabled, onOpen, onRemove, onTrim, onRename }
         />
       )}
       {renaming && (
-        <RenameDialog
-          title="Đổi tên bản lồng tiếng"
-          effect={RENAME_EFFECT}
-          name={renaming.title}
-          usual={baseName(renaming.video)}
-          onClose={() => setRenaming(null)}
-          onRename={(name) => onRename(renaming.id, name)}
-        />
+        <DubRename dubbing={renaming} onClose={() => setRenaming(null)} onRename={(name) => onRename(renaming.id, name)} onChanged={onChanged} />
       )}
       {trimming && <DubTrimDialog name={trimming.title} bytes={trimming.freeable} onClose={() => setTrimming(null)} onTrim={() => onTrim(trimming.id)} />}
     </section>
