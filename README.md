@@ -71,7 +71,8 @@ Sau khi cài, ứng dụng chiếm khoảng 940 MB. Bộ cài chưa ký số nê
 - Nhập, dán, hoặc mở tệp `.docx`, `.doc`, `.txt` bằng nút **Mở tệp** hay kéo thả.
 - Tự đổi phông cũ `.VnTime` (TCVN3) sang Unicode. Phông VNI chỉ được cảnh báo.
 - Đọc cả bài, đọc phần bôi đen, hoặc đọc từ con trỏ. Mỗi lần tối đa 200.000 ký tự.
-- Chỉnh tốc độ từ 0,5× đến 2×, theo dõi tiến độ và hủy giữa chừng.
+- Bấm số tốc độ cạnh nút **Đọc** để chỉnh từ 0,5× đến 2×. Theo dõi tiến độ và hủy giữa chừng.
+- Bấm tên giọng trên thanh dưới bài để tới giọng đó trong danh sách.
 - Tự lưu bản nháp và mọi bản đọc, mở lại ứng dụng vẫn còn. Đổi tên bản đọc, xóa bản không cần, có **Hoàn tác**.
 - Lưu bản đọc thành tệp WAV.
 

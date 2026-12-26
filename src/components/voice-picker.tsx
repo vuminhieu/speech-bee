@@ -1,6 +1,6 @@
 import { StarIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { VoiceAvatar } from "@/components/voice-avatar";
 import { VoicePreviewButton } from "@/components/voice-preview-button";
@@ -29,7 +29,13 @@ const GENDERS: { id: GenderFilter; label: string }[] = [
 
 const GRID = "grid grid-cols-[repeat(auto-fill,minmax(min(15rem,100%),1fr))] gap-1.5";
 
-export function VoicePicker({ voices, selected, select, mark, reload, loading, error }: Voices) {
+interface Props {
+  voices: Voices;
+  /** Another number whenever the voice in use should be shown. */
+  searches: number;
+}
+
+export function VoicePicker({ voices: { voices, selected, select, mark, reload, loading, error }, searches }: Props) {
   const [filter, setFilter] = useState<RegionFilter>("all");
   const [gender, setGender] = useState<GenderFilter>("all");
   const { preview, toggle } = useVoicePreview();
@@ -41,6 +47,18 @@ export function VoicePicker({ voices, selected, select, mark, reload, loading, e
     const matchGender = gender === "all" || v.custom || v.gender === gender;
     return matchRegion && matchGender;
   });
+
+  useEffect(() => {
+    if (searches === 0) return;
+    // The filters may leave it out.
+    setFilter("all");
+    setGender("all");
+    requestAnimationFrame(() => {
+      const chosen = list.current?.querySelector<HTMLElement>("input:checked");
+      chosen?.focus({ preventScroll: true });
+      chosen?.parentElement?.scrollIntoView({ block: "center" });
+    });
+  }, [searches]);
 
   const favor = async (voice: Voice) => {
     if (!(await mark(voice.id, { favorite: !voice.favorite }))) return;
@@ -55,18 +73,8 @@ export function VoicePicker({ voices, selected, select, mark, reload, loading, e
   return (
     <section aria-label="Chọn giọng đọc" className="bg-background/35 flex min-h-0 flex-1 flex-col">
       <header className="px-5 pt-5 pb-3.5">
-        <div className="bg-surface-elevated studio-surface flex items-center gap-3 rounded-2xl border p-3.5">
-          {selected ? <VoiceAvatar voice={selected} playing={isPlaying(selected)} className="size-11 text-base" /> : <span className="bg-muted size-11 shrink-0 rounded-full" aria-hidden />}
-          <div className="mr-auto min-w-0">
-            <h2 className="truncate text-lg leading-snug">{selected?.name ?? "Chọn giọng"}</h2>
-            <p className="text-muted-foreground truncate text-xs">
-              {selected ? describeVoice(selected) : loading ? "Đang mở bộ đọc…" : "Chưa có giọng nào"}
-            </p>
-          </div>
-          {selected && <VoicePreviewButton voice={selected} preview={preview} onToggle={(id, playing) => void toggle(id, playing)} />}
-        </div>
-
-        <div className="mt-3.5 flex flex-wrap gap-1.5">
+        <h2 className="mb-3 text-lg">Giọng đọc</h2>
+        <div className="flex flex-wrap gap-1.5">
           {FILTERS.map(({ id, label, dot }) => (
             <button
               key={id}

@@ -154,7 +154,7 @@ export function TextSheet({ active, textarea, draft, onEdit, onReplace, onSelect
 
       {hovering && (
         <div className="bg-accent/95 text-accent-foreground border-ring absolute inset-0 z-20 grid place-content-center justify-items-center gap-2.5 rounded-2xl border-2 border-dashed backdrop-blur-[2px]">
-          <span className="hexagon bg-primary text-primary-foreground grid h-14 w-12 place-items-center shadow-(--shadow-primary)">
+          <span className="bg-primary text-primary-foreground grid size-14 place-items-center rounded-full shadow-(--shadow-primary)">
             <FileTextIcon weight="duotone" className="size-7" />
           </span>
           <p className="font-heading text-base font-semibold">Thả tệp Word hoặc .txt vào đây</p>

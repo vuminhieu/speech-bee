@@ -1,7 +1,8 @@
 import { FileTextIcon } from "@phosphor-icons/react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { MAX_SPEED, MIN_SPEED, SpeechControls } from "@/components/speech-controls";
+import { SpeechControls } from "@/components/speech-controls";
+import { MAX_SPEED, MIN_SPEED } from "@/components/speed-choice";
 import { SplitView } from "@/components/split-view";
 import { TakesPanel } from "@/components/takes-panel";
 import { TaskError } from "@/components/task-error";
@@ -30,6 +31,8 @@ export function SpeakScreen({ active, voices, readings }: { active: boolean; voi
   const [expanded, setExpanded] = useState(() => isLong(draft.text));
   const [speed, setSpeed] = useStoredState("speed", 1, isSpeed);
   const [openId, setOpenId] = useState<string | null>(null);
+  /** How often the voice in use was looked for in the list. */
+  const [voiceSearches, setVoiceSearches] = useState(0);
   const { running, error, speak, cancel } = useSpeech();
   const textarea = useRef<HTMLTextAreaElement>(null);
   const voice = voices.selected;
@@ -82,7 +85,7 @@ export function SpeakScreen({ active, voices, readings }: { active: boolean; voi
   };
 
   return (
-    <SplitView id="speak" label="Giọng đọc" narrow="keep" size={VOICES} side={<VoicePicker {...voices} />}>
+    <SplitView id="speak" label="Giọng đọc" narrow="keep" size={VOICES} side={<VoicePicker voices={voices} searches={voiceSearches} />}>
       <section className="flex h-full min-h-0 flex-col p-7 pb-5 short:pt-4">
         <div className="mb-4 flex items-baseline justify-between gap-5 short:mb-2">
           <h1 className="shrink-0 text-2xl">Text to Speech</h1>
@@ -106,6 +109,8 @@ export function SpeakScreen({ active, voices, readings }: { active: boolean; voi
             onToggleExpanded={readings.takes.length > 0 ? () => setExpanded(!expanded) : undefined}
           >
             <SpeechControls
+              voice={voice}
+              onShowVoice={() => setVoiceSearches((count) => count + 1)}
               chars={target.length}
               isSelection={selected !== ""}
               blocked={blocked()}
