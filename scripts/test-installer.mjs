@@ -58,12 +58,7 @@ async function uninstall() {
 /** Opens the installed app, lets `work` call its commands from the page, and closes it like the user would. */
 async function withApp(work) {
   const folder = registered("InstallLocation");
-  spawn(join(folder, PROGRAM), {
-    cwd: folder,
-    detached: true,
-    stdio: "ignore",
-    env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT} --remote-allow-origins=*` },
-  }).unref();
+  spawn(join(folder, PROGRAM), { cwd: folder, detached: true, stdio: "ignore" }).unref();
   const page = await until("Mở ứng dụng", 90, async () => {
     const pages = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
     return pages.find((target) => target.type === "page" && target.url.includes("tauri"));
@@ -149,5 +144,8 @@ async function updateFromBefore() {
   console.log(`Đạt: nâng từ ${before} lên ${version}, dữ liệu còn đủ.`);
 }
 
+// Opens the page to this script. GitHub runs everything as administrator, where WebView2 ignores the environment variable for it.
+const policy = "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
+execFileSync("reg", ["add", policy, "/v", PROGRAM, "/t", "REG_SZ", "/d", `--remote-debugging-port=${PORT} --remote-allow-origins=*`, "/f"]);
 await cleanInstall();
 await updateFromBefore();

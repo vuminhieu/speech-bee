@@ -33,10 +33,17 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `npm test` | Test script tải và `src/lib/` |
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
-| `npm run package` | Tạo bộ cài Windows trong `release/` |
+| `npm run package` | Tạo bộ cài Windows trong `release/`. Thêm `-- --unsigned` để đóng gói thử không cần khóa ký |
 | `npm run release` | Kiểm tra, đóng gói và đăng phiên bản trên `main` lên GitHub Releases. Thêm `-- --check` để chỉ kiểm tra |
 
 GitHub Actions (`.github/workflows/test.yml`) chạy các test không cần mô hình và card đồ họa ở mỗi pull request và mỗi lần đẩy lên `main`. Các test còn lại phải chạy tay trước khi phát hành.
+
+`.github/workflows/installer.yml` đóng gói trên máy sạch, không dùng khóa ký, rồi chạy `scripts/test-installer.mjs`:
+
+- Cài mới bộ cài đầy đủ, mở app, đọc một câu, gỡ app.
+- Cài bản đang phát hành, tạo dữ liệu, nâng lên bản mới, xem dữ liệu còn đủ và app vẫn đọc được.
+
+Workflow này chạy ở mỗi lần đẩy lên `main` và ở pull request có sửa phần đóng gói hoặc kho dữ liệu. Nó không thử nút cập nhật trong app, chép lời và lồng tiếng.
 
 ## Cấu trúc
 
@@ -209,7 +216,7 @@ Mỗi lần phát hành:
 3. Mở pull request, chờ test đạt rồi gộp vào `main`. Nhánh `main` không nhận commit đẩy thẳng.
 4. Trên `main`, chạy `npm run release`, nhập mật khẩu khóa khi được hỏi. Muốn khỏi nhập mỗi lần, ghi mật khẩu vào `~/.tauri/speech-bee-password.txt`. Tệp này là chữ thường, nằm ngoài kho mã: ai đọc được nó và khóa thì ký được bản cập nhật giả, nên đừng chép hay đồng bộ nó đi đâu.
 
-`npm run release` dừng lại khi còn thay đổi chưa commit, `main` khác trên GitHub, số phiên bản không khớp, bản đó đã phát hành, hoặc test trên GitHub chưa đạt. Test đang chạy thì lệnh chờ. Sau đó lệnh đóng gói lại, kiểm chữ ký, tải lên bản nháp, so SHA-256 từng tệp rồi mới phát hành. Hỏng giữa chừng thì chạy lại: bản nháp được dùng tiếp.
+`npm run release` dừng lại khi còn thay đổi chưa commit, `main` khác trên GitHub, số phiên bản không khớp, bản đó đã phát hành, hoặc một trong hai workflow trên GitHub chưa đạt. Workflow đang chạy thì lệnh chờ. Sau đó lệnh đóng gói lại, kiểm chữ ký, tải lên bản nháp, so SHA-256 từng tệp rồi mới phát hành. Hỏng giữa chừng thì chạy lại: bản nháp được dùng tiếp.
 
 ### Khi bản mới bị lỗi
 
