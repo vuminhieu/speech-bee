@@ -2,6 +2,12 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.9.1
+
+- Câu được rút gọn cho kịp hình ít bị sai nghĩa hơn. Trước đây "không bán cho ông ấy" có lúc thành "không bán ông".
+- Đổi lại, một số câu dài được đọc nhanh hơn một chút thay vì bị cắt ngắn.
+- Video đã lồng tiếng từ trước giữ nguyên lời đọc cũ.
+
 ## 0.9.0
 
 - Đổi xưng hô cho cả nhân vật: khi duyệt, bấm Theo nhân vật, chọn các câu, rồi Đổi xưng hô, ví dụ "ông" thành "chú". Xem trước được từng chỗ và có Hoàn tác.

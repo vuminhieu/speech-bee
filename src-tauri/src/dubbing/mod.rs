@@ -24,6 +24,7 @@ mod remake;
 mod remembered_answers;
 pub mod remove_voice;
 mod run;
+mod same_meaning;
 pub mod sentences;
 mod sound;
 mod stft;

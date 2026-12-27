@@ -4,6 +4,7 @@ use super::{
     fit::{words_that_fit, Slot, COMFORTABLE},
     job::Job,
     project::{Line, Project, Step},
+    same_meaning::keeps_meaning,
     translate::Translator,
     translate_prompt as prompt,
 };
@@ -30,6 +31,8 @@ const VOICE_READINGS: &str = "voice-readings.txt";
 /// Goes into the names of readings. Raise it when the same text would sound different.
 const READING_VERSION: &str = "1";
 const REWRITES: usize = 2;
+/// The share of the words that fit to ask for after an answer that was still too long.
+const TIGHTER: f64 = 0.85;
 /// Lines of up to this many words lose their meaning when they get shorter. They are read faster instead.
 const TOO_SHORT_TO_REWORD: usize = 5;
 const REWRITE_TOKENS: u32 = 160;
@@ -146,14 +149,21 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
         if line.spoken.is_some() || line.edited || line.en.is_empty() {
             return Ok((text, reading));
         }
-        for attempt in 0..REWRITES {
+        let mut margin = 1.0;
+        for _ in 0..REWRITES {
             let (need, words) = (slot.need(reading.seconds()), text.split_whitespace().count());
             if need <= COMFORTABLE || words <= TOO_SHORT_TO_REWORD {
                 break;
             }
-            let question = prompt::shorter(background, line, &text, words_that_fit(words, need, attempt));
+            let question = prompt::shorter(background, line, &text, words_that_fit(words, need, margin));
+            margin = TIGHTER;
             let answer = self.twice(|| self.translator.ask(&question, REWRITE_TOKENS)).await?;
             let Some(shorter) = prompt::read_shorter(&answer, line, &text) else { continue };
+            if !keeps_meaning(&text, &shorter) {
+                // Room for the words that were missing: as many as can still be read at a natural speed.
+                margin = COMFORTABLE;
+                continue;
+            }
             // The longer reading is still there when this one fails.
             let Ok(other) = self.reading(voice, &shorter).await else {
                 self.job.check()?;
