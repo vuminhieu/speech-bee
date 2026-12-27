@@ -78,14 +78,17 @@ pub fn single_without_word(background: &str, line: &Line, word: &str) -> String 
     format!("Every word of the answer has to be real Vietnamese. \"{word}\" is not a word: say what is meant instead.\n{}", single(background, line))
 }
 
-/// Asks for another wording of `current`, the translation of `line`, that takes less time to say.
+/// Asks for another wording of `current`, the translation of `line`, that takes less time to say. Told to
+/// reword freely, the model says other things: it may only leave words out.
 pub fn shorter(background: &str, line: &Line, current: &str, words: usize) -> String {
     format!(
         "[Background Information]\n{background}\n\n[Source Text]\n{}\n\n[Current translation]\n{current}\n\n[Translation Tasks]\n\
-         1. The current translation has {} Vietnamese words and is too long to be spoken in time. Rewrite it in at most {words} words.\n\
-         2. Keep the key facts, names and numbers. Drop fillers, repetition and polite padding.\n\
-         3. Write complete, natural Vietnamese that is easy to understand by ear. Do not introduce abbreviations.\n\
-         4. Only output the shorter Vietnamese line.",
+         1. The current translation has {} Vietnamese words and is too long to be spoken in time. Shorten it to about {words} words.\n\
+         2. Shorten it by leaving out fillers, repetition and polite padding. Keep the other words of the current translation as they are.\n\
+         3. The meaning must not change: who does what to whom, negations, names and numbers stay, and a question stays a question. \
+         Rather use a few more words than change the meaning.\n\
+         4. Write complete, natural Vietnamese that is easy to understand by ear. Do not introduce abbreviations.\n\
+         5. Only output the shorter Vietnamese line.",
         line.en,
         current.split_whitespace().count()
     )

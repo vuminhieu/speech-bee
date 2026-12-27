@@ -64,9 +64,9 @@ impl Slot {
     }
 }
 
-/// How many words to ask for when a reading of `words` words has to be `need` times shorter.
-pub fn words_that_fit(words: usize, need: f64, attempt: usize) -> usize {
-    let margin = if attempt == 0 { 1.0 } else { 0.85 };
+/// How many words to ask for when a reading of `words` words has to be `need` times shorter. `margin` is 1 for just as
+/// many as fit at normal speed.
+pub fn words_that_fit(words: usize, need: f64, margin: f64) -> usize {
     ((words as f64 / need * margin) as usize).max(2)
 }
 

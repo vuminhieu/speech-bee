@@ -87,6 +87,6 @@ fn the_last_line_ends_with_the_video() {
 
 #[test]
 fn fewer_words_are_asked_for_when_the_first_try_was_too_long() {
-    assert_eq!((words_that_fit(12, 1.5, 0), words_that_fit(12, 1.5, 1)), (8, 6));
-    assert_eq!(words_that_fit(3, 9.0, 1), 2);
+    assert_eq!((words_that_fit(12, 1.5, 1.0), words_that_fit(12, 1.5, 0.85)), (8, 6));
+    assert_eq!(words_that_fit(3, 9.0, 0.85), 2);
 }

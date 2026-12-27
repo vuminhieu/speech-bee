@@ -126,9 +126,9 @@ fn lines_are_read_into_one_track_as_long_as_the_video() {
 #[test]
 fn the_measured_length_decides_not_the_word_count() {
     // Eight words fit into four seconds easily, but this number takes nine words of time by itself.
-    let mut setup = Setup::new(&[(0.0, "42,000 pounds of cargo arrived.", "42.000 pound hàng hóa đã đến"), (3.0, "Next.", "tiếp")], &["hàng đã đến"]);
+    let mut setup = Setup::new(&[(0.0, "42,000 pounds of cargo arrived.", "42.000 pound hàng hóa đã đến"), (3.2, "Next.", "tiếp")], &["42.000 pound đã đến"]);
     setup.run().unwrap();
-    assert_eq!(setup.spoken(0), "hàng đã đến");
+    assert_eq!(setup.spoken(0), "42.000 pound đã đến");
     assert!(setup.translator.1.borrow()[0].contains("42,000 pounds of cargo arrived."));
 }
 
@@ -162,6 +162,26 @@ fn a_rewrite_may_not_add_abbreviations() {
     setup.run().unwrap();
     assert_eq!(setup.spoken(0), "công nghệ NASA tiến xa");
     assert!(setup.translator.1.borrow()[0].contains("abbreviations"));
+}
+
+const NOT_SOLD: &str = "tôi nhất quyết không bán cho ông ấy đâu nhé";
+
+#[test]
+fn a_rewrite_that_says_something_else_is_asked_for_again_with_more_words() {
+    let mut setup = Setup::new(&[(0.0, "I did not sell it to him.", NOT_SOLD), (2.0, "Next.", "tiếp")], &["tôi không bán ông", "tôi không bán cho ông ấy"]);
+    setup.run().unwrap();
+    assert_eq!(setup.spoken(0), "tôi không bán cho ông ấy");
+    // The wrong one was not even read.
+    assert_eq!(setup.asked(), [NOT_SOLD, "tôi không bán cho ông ấy", "tiếp"]);
+    let asked = setup.translator.1.borrow();
+    assert!(asked[0].contains("to about 6 words") && asked[1].contains("to about 7 words"), "{asked:?}");
+}
+
+#[test]
+fn a_line_that_only_gets_shorter_with_another_meaning_keeps_its_words() {
+    let mut setup = Setup::new(&[(0.0, "I did not sell it to him.", NOT_SOLD), (2.0, "Next.", "tiếp")], &["tôi không bán ông", "tôi bán cho ông ấy"]);
+    setup.run().unwrap();
+    assert_eq!((setup.spoken(0), setup.placed(0).speed), (NOT_SOLD, FASTEST));
 }
 
 #[test]
