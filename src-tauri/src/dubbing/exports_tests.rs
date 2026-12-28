@@ -341,3 +341,32 @@ fn the_recycle_bin_takes_a_file() {
     to_recycle_bin(&file).unwrap();
     assert!(!file.exists());
 }
+
+#[test]
+fn problems_belong_to_the_newest_video_that_is_there() {
+    let folder = std::env::temp_dir().join(format!("speech-bee-problems-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&folder).unwrap();
+    let mut project = Project::new("film.mp4".into(), Kind::Film, "a".into());
+    assert_eq!(places_to_watch(&project), 0);
+    let problem = Problem { fault: crate::dubbing::compare::Fault::OtherSound, from: 1.0, until: 2.0 };
+    for (name, problems) in [("a.mp4", Some(vec![problem; 2])), ("b.mp4", Some(vec![problem])), ("c.mp4", None)] {
+        fs::write(folder.join(name), "x").unwrap();
+        project.remember_export(Export { problems, ..Export::of(&folder.join(name), None).unwrap() });
+    }
+    // Nobody looked into the newest one.
+    assert_eq!(places_to_watch(&project), 0);
+    fs::remove_file(folder.join("c.mp4")).unwrap();
+    assert_eq!(places_to_watch(&project), 1);
+    fs::remove_file(folder.join("b.mp4")).unwrap();
+    assert_eq!(places_to_watch(&project), 2);
+    accept_video(&mut project);
+    assert_eq!(places_to_watch(&project), 0);
+    assert_eq!(project.exports[1].problems.as_ref().map(Vec::len), Some(1), "others keep theirs");
+    fs::remove_dir_all(&folder).unwrap();
+
+    // Version 0.9.1 did not look into videos.
+    let mut saved = serde_json::to_value(&project.exports[1]).unwrap();
+    assert_eq!(saved["problems"][0]["fault"], "otherSound");
+    saved.as_object_mut().unwrap().remove("problems");
+    assert_eq!(serde_json::from_value::<Export>(saved).unwrap().problems, None);
+}

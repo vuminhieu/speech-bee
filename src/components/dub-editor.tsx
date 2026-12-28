@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { DubAddress } from "@/components/dub-address-dialog";
+import { DubCheck } from "@/components/dub-check";
 import { DubExport } from "@/components/dub-export";
 import { DubLineFocus } from "@/components/dub-line-focus";
 import { DubLineTools } from "@/components/dub-line-tools";
@@ -20,6 +21,7 @@ import type { DubbingState } from "@/hooks/use-dubbing";
 import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import { useClipPreview } from "@/hooks/use-clip-preview";
 import type { Voice } from "@/lib/api";
+import { problemsOf } from "@/lib/dub-check";
 import { isSame } from "@/lib/dub-redo";
 import { hasVoice } from "@/lib/dub-result";
 import { between } from "@/lib/dub-line-edit";
@@ -55,6 +57,8 @@ interface Props {
   stopForReview: boolean;
   /** For a video of the queue, which makes the rest by itself. */
   onApprove?: () => void;
+  /** A line to show, chosen elsewhere. Another object each time. */
+  goTo: { line: number } | null;
 }
 
 /** The voice all of them have, or null. */
@@ -63,7 +67,7 @@ function sameVoice(picked: ReadonlySet<number>, lines: DubLine[]): string | null
   return others.every((voice) => voice === first) ? (first ?? null) : null;
 }
 
-export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead, stopForReview, onApprove }: Props) {
+export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead, stopForReview, onApprove, goTo }: Props) {
   const { id, language, voice, adds, burnSubtitles, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
   const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
@@ -128,6 +132,22 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
     // Not while the user types.
     if (now >= 0 && !(document.activeElement instanceof HTMLTextAreaElement)) setChosen({ index: now, typing: false });
   }, [now]);
+  const goToLine = useCallback(
+    (index: number) => {
+      const line = lines[index];
+      if (!line) return;
+      // A filter could hide it.
+      setFilter("all");
+      setChosen({ index, typing: false });
+      player.current?.play(Math.min(line.start, line.placed?.at ?? line.start));
+    },
+    [lines],
+  );
+  const lastGoTo = useRef(goTo);
+  useEffect(() => {
+    if (goTo && goTo !== lastGoTo.current) goToLine(goTo.line);
+    lastGoTo.current = goTo;
+  }, [goTo, goToLine]);
   // Lines can be joined.
   const focused = Math.min(chosen.index, lines.length - 1);
   useEffect(() => {
@@ -149,6 +169,9 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
   const show = () => showDubbedVideo(id).catch((e) => toast.error(errorMessage(e)));
   const isThere = project.output !== null && project.outputBytes !== null;
   const isSaved = isThere && project.exported;
+  /** Something was found, which has to be seen without scrolling. */
+  const isOdd = isSaved && (problemsOf(project)?.length ?? 0) > 0;
+  const check = <DubCheck project={project} onLine={goToLine} onAccept={() => void dubbing.acceptVideo(id)} className="my-3" />;
   const notice = soundNotice(project);
   const remakes = canRemake(project) && (!project.exported || typed);
   const isGone = (id: string) => !voices.some((known) => known.id === id);
@@ -315,6 +338,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
               ) : (
                 <p className="text-muted-foreground text-sm">Không phát được video này trong ứng dụng. Bạn vẫn sửa lời và xuất như thường.</p>
               )}
+              {isOdd && check}
               {lines[focused] && (
                 <div onInput={() => setTyped(true)}>
                   <DubLineFocus
@@ -350,6 +374,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                   </Button>
                 </div>
               )}
+              {isSaved && !isOdd && check}
               {project.exported && !isThere && <p className="text-muted-foreground mt-4 text-sm">Tệp video đã xuất không còn ở chỗ cũ. Bấm “Xuất video” để tạo lại.</p>}
             </div>
           </SplitView>

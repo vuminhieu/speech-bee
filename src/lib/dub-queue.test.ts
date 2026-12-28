@@ -5,7 +5,7 @@ import type { DubQueue, QueueItem } from "./dub-queue-api.ts";
 import type { DubbingSummary } from "./dubbing-api.ts";
 
 const item = (id: string, part: Partial<QueueItem> = {}): QueueItem => ({
-  id, title: id, film: null, language: "chinese", nextStep: "listen", waitsForReview: false, held: false, exported: false, seconds: 60, picture: null, leftOut: null, ...part,
+  id, title: id, film: null, language: "chinese", nextStep: "listen", waitsForReview: false, held: false, exported: false, placesToWatch: 0, seconds: 60, picture: null, leftOut: null, ...part,
 });
 const waiting = { nextStep: "read", waitsForReview: true } as const;
 const done = { nextStep: null, exported: true } as const;
@@ -24,6 +24,12 @@ test("every video says what happens with it", () => {
   assert.equal(says("b", { id: "a", step: "translate", share: 0.9 }).text, "Đang chuẩn bị…");
   assert.equal(itemState(all.items[1], { current: "b", active: false }, null).text, "Đang dừng…");
   assert.match(itemState(all.items[0], { current: "a", active: true }, { id: "a", step: null, share: 0.5 }).text, /đọc sẵn 50%/);
+});
+
+test("a finished video says when it should be looked at", () => {
+  const says = (part: Partial<QueueItem>) => itemState(item("a", part), queue([]), null);
+  assert.deepEqual(says(done), { text: "Đã có video", tone: "done" });
+  assert.deepEqual(says({ ...done, placesToWatch: 3 }), { text: "Đã có video, 3 chỗ nên xem lại", tone: "ready" });
 });
 
 test("a translation can be opened when its step is over", () => {

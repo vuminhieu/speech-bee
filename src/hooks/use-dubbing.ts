@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  acceptDubbedVideo,
   approveDubbing,
   cancelDubbing,
   changeDubbingLines,
@@ -232,6 +233,7 @@ export function useDubbing() {
       }
       await reload();
     },
+    acceptVideo: (id: string) => update(() => acceptDubbedVideo(id)),
     /** The one that is open. */
     rename: (id: string, name: string) => update(() => renameDubbing(id, name)),
     renameListed: async (id: string, name: string) => {

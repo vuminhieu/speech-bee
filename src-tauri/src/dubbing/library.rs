@@ -2,7 +2,7 @@
 
 use super::{
     film::InFilm,
-    exports::{finished_videos, trash_videos, Deleted, FinishedVideos, Kept},
+    exports::{finished_videos, places_to_watch, trash_videos, Deleted, FinishedVideos, Kept},
     job::Job,
     project::{Language, Project, Step},
     read_lines::VOICE_TRACK,
@@ -48,6 +48,8 @@ pub struct Summary {
     pub freeable: u64,
     /// Its video was written, and nothing was changed since.
     pub exported: bool,
+    /// Places of its video where something may be wrong.
+    places_to_watch: usize,
     pub trimmed: bool,
     next_step: Option<Step>,
     waits_for_review: bool,
@@ -343,6 +345,7 @@ impl Library {
                 bytes,
                 freeable: trimmable(&folder, &p).unwrap_or(0),
                 exported: p.is_finished(Step::Write),
+                places_to_watch: places_to_watch(&p),
                 trimmed: p.trimmed,
                 next_step: p.next_step(),
                 waits_for_review: p.waits_for_review(),
@@ -364,6 +367,7 @@ impl Library {
                 bytes,
                 freeable: 0,
                 exported: false,
+                places_to_watch: 0,
                 trimmed: false,
                 next_step: None,
                 waits_for_review: false,

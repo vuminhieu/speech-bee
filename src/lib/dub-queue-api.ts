@@ -14,6 +14,8 @@ export interface QueueItem {
   held: boolean;
   /** Its video was written. It may have been changed since. */
   exported: boolean;
+  /** Places of that video where something may be wrong. */
+  placesToWatch: number;
   seconds: number | null;
   /** Path of a frame of the video. */
   picture: string | null;

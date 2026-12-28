@@ -162,6 +162,7 @@ Có tập mới thì mở phim, bấm **Thêm tập**, hoặc thả lại thư m
 - Trong lúc bạn duyệt, máy **đọc sẵn** giọng Việt. Duyệt xong chỉ đọc lại những câu bạn vừa sửa, nên có video nhanh hơn nhiều.
 - Thấy tiến độ theo phần trăm và thời gian còn lại; ở tab khác hay thu nhỏ ứng dụng vẫn thấy.
 - Xong là có tệp ngay cạnh video gốc, tập phim thì trong thư mục con của phim, tên `… (tiếng Việt).mp4`, `… (vietsub).mp4` hoặc `… (lồng tiếng).mp4`, không ghi đè tệp có sẵn. Bấm để mở thư mục, xem video, hoặc lưu thêm bản ở nơi khác.
+- **Tự kiểm video:** ghi xong, ứng dụng mở lại tệp và so với video gốc cùng tiếng đã trộn. Có chỗ khác lạ thì hiện mốc giờ để bạn xem, cả trong hàng đợi và trang của phim. Máy có thể báo nhầm: xem thấy ổn thì bấm **Đã xem, video ổn**.
 - Giữ lời gốc nhỏ ở dưới giọng Việt theo ba mức (mặc định là **Vừa**), hoặc bỏ hẳn. Nhạc và tiếng động luôn được giữ.
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
 - Sửa lời từng câu ngay trong ô chữ (Enter để lưu và sang câu sau, Esc để bỏ chữ vừa gõ), nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
@@ -250,6 +251,7 @@ Khi có bản mới, một khung nhỏ hiện ở góc dưới. Bấm **Cập nh
 - Dấu câu do VietNote thêm đôi khi sai, nhất là dấu phẩy.
 - Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Chữ in trong hình không được dịch. Phụ đề Trung in sẵn thì che được khi chọn **In vào hình**.
 - Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, nhất là với phim tiếng Anh, hãy dùng **Đổi xưng hô** khi duyệt. Tên riêng có thể chép sai. Muốn nhiều giọng thì tự chọn giọng cho từng nhóm câu.
+- Tự kiểm video chỉ tìm chỗ hỏng khi ghi: hình bị cụt hoặc sai, tiếng bị mất, câu đọc bị sót. Nó không biết bản dịch hay giọng đọc có đúng không, và có thể bỏ sót chỗ hỏng rất ngắn: tiếng mất khoảng một giây, hình hỏng dưới nửa phút ở phim dài.
 - Phụ đề có sẵn trong tệp MP4, MOV không được giữ khi chọn **Lồng tiếng** hoặc in phụ đề vào hình, vì trình phát sẽ tự bật nó.
 
 ## Lỗi thường gặp

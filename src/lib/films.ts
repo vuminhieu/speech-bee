@@ -1,4 +1,5 @@
 /** The episodes of a film, and what can be done with each. */
+import { watchText } from "./dub-check.ts";
 import type { DubQueue, QueueItem, QueueProgress } from "./dub-queue-api.ts";
 import { canOpen, itemState } from "./dub-queue.ts";
 import { stateOf } from "./dub-state.ts";
@@ -17,6 +18,8 @@ export interface EpisodeRow {
   state: EpisodeState;
   /** What is said about it. */
   text: string;
+  /** Its video should be looked at. */
+  warns: boolean;
   /** Finished part of its work, 0 to 1, while it is worked on. */
   share: number | null;
   /** Null when there is nothing to do, or not yet. */
@@ -43,6 +46,7 @@ export function episodesOfFilm(film: string, list: DubbingSummary[], queue: DubQ
     if (summary.film?.id !== film) return [];
     const item = items.get(summary.id);
     const state = stateIn(summary, item, queue.current);
+    const warns = state === "done" && summary.placesToWatch > 0;
     const isBusy = item !== undefined && item.waitsForReview && !canOpen(item, queue, progress);
     const menu: EpisodeMenu[] = [];
     if (state === "queued") menu.push("first");
@@ -57,7 +61,8 @@ export function episodesOfFilm(film: string, list: DubbingSummary[], queue: DubQ
         episode: summary.film.episode,
         summary,
         state,
-        text: state === "done" ? (summary.trimmed ? "Đã xong, đã dọn tệp nặng" : "Đã xong") : item && state !== "broken" ? itemState(item, queue, progress).text.replace(/ bản dịch$/, "") : stateOf(summary).replace(/ bản dịch$/, ""),
+        text: state === "done" ? ["Đã xong", warns && watchText(summary.placesToWatch), summary.trimmed && "đã dọn tệp nặng"].filter(Boolean).join(", ") : item && state !== "broken" ? itemState(item, queue, progress).text.replace(/ bản dịch$/, "") : stateOf(summary).replace(/ bản dịch$/, ""),
+        warns,
         share: state === "running" && progress?.id === summary.id && progress.step !== null ? progress.share : null,
         action: isBusy ? null : ACTIONS[state],
         menu,

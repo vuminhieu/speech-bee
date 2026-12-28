@@ -1,5 +1,6 @@
 /** What the screen says about the queue of videos. */
 import type { DubQueue, QueueItem, QueueProgress } from "./dub-queue-api.ts";
+import { watchText } from "./dub-check.ts";
 import { groupOf } from "./dub-state.ts";
 import type { DubbingSummary } from "./dubbing-api.ts";
 import { compareEpisodes } from "./video-names.ts";
@@ -27,6 +28,7 @@ export function itemState(item: QueueItem, queue: Pick<DubQueue, "current" | "ac
   // Some steps notice it only after a few seconds.
   if (isCurrent && !queue.active) return { text: "Đang dừng…", tone: "running" };
   if (isCurrent) return { text: own?.step ? `${STEPS[own.step]}, ${Math.floor(own.share * 100)}%` : "Đang chuẩn bị…", tone: "running" };
+  if (item.exported && item.placesToWatch > 0) return { text: `Đã có video, ${watchText(item.placesToWatch)}`, tone: "ready" };
   if (item.exported) return { text: "Đã có video", tone: "done" };
   if (item.held) return { text: "Chờ bạn duyệt tập đầu", tone: "idle" };
   if (item.nextStep === "listen" || item.nextStep === "translate") return { text: "Chưa tới lượt", tone: "idle" };

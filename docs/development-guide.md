@@ -57,6 +57,7 @@ src/                    Giao diện React
 ├── components/split-view.tsx  Hai khung với vạch kéo được, dùng ở mọi màn trừ phần Giao diện và Cập nhật
 ├── lib/pane-width.ts   Giới hạn và cách đổi bề rộng khung; có test
 ├── lib/playback.ts     Mỗi lúc chỉ phát một âm thanh
+├── lib/dub-check.ts    Câu chữ cho kết quả tự kiểm video; có test
 ├── lib/dub-state.ts    Chữ và nút theo trạng thái bản lồng tiếng; có test
 ├── lib/dub-result.ts   Ba loại video, bước cần làm và thời gian dự kiến; có test
 ├── lib/dub-summary.ts  Tóm tắt các lựa chọn, hiện ở mục đang đóng; có test
@@ -101,6 +102,7 @@ src-tauri/src/          Phần Rust
 │   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
 │   ├── remove_voice.rs, stft.rs   Tách lời, ở tiến trình riêng
 │   ├── mix.rs, sound.rs, subtitles.rs, write_video.rs   Trộn, phụ đề, ghi tệp
+│   ├── check_video.rs, compare.rs   Mở lại video đã ghi, so với bản gốc và tiếng đã trộn
 ├── pinned_tools.rs     Tải, giải nén công cụ và mô hình lồng tiếng; cùng danh sách và dấu với scripts/fetch-pinned-files.mjs
 ├── activity.rs         Không cho thay engine khi đang đọc, tạo giọng, chép lời
 ├── audio.rs            Đọc MP3/M4A/WAV..., ghi WAV, cắt file dài
@@ -153,6 +155,12 @@ src-tauri/src/          Phần Rust
   - **Tùy chọn** của video đã làm (`dub-options.tsx`) gọi `redo_dubbing` (`redo.rs`): áp dụng lựa chọn mới rồi quên từ bước ghi, bước dịch hoặc từ đầu; `remake_dubbing` hay `run_dubbing` làm phần còn lại. Mọi thứ có thể khiến video không làm được (tệp phụ đề hỏng, thiếu chỗ, không ghi đè được) được thử trên bản sao trước khi bỏ lời cũ. `dub-redo.ts` tính các bước và thời gian để hiện ra, nên đổi luật ở `edit.rs` thì sửa cả ở đó.
   - Sửa câu gốc khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
   - Hình chỉ được chép (`-c:v copy`), trừ khi in phụ đề vào hình. Vietsub chép cả tiếng gốc. Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
+  - **Tự kiểm video** (`check_video.rs`, phép so ở `compare.rs`) chạy cuối bước ghi. Kết quả nằm trong `problems` của `Export`; `None` là chưa kiểm. Kiểm lỗi hay bị hủy thì video vẫn tính là đã ghi.
+    - Luôn so với bản gốc hoặc `dubbed.wav`, đừng tìm "đoạn đen" hay "đoạn lặng": phim nào cũng có.
+    - Đừng đếm khung hình. Video in phụ đề không có các khung trước mốc 0 mà bản gốc vẫn giữ (3.597 so với 3.810 ở một mẫu), dù trình phát hiện như nhau. Vì vậy chỉ so mốc của khung cuối.
+    - Khung mẫu lấy ở lúc không có phụ đề và bỏ vùng che, rồi so hình dạng chứ không so độ sáng, vì video HDR được đổi màu. Đã đo hệ số giống: cùng cảnh từ 0,86, khác cảnh tối đa 0,25; ngưỡng 0,5. Nghi thì xem thêm một khung gần đó, vì ở chỗ chuyển cảnh hai video có thể lệch một khung.
+    - Câu đọc được tìm quanh đúng mốc 5 mili giây. Đã đo: có mặt từ 0,62, sai chỗ tối đa 0,24; ngưỡng 0,3. Nhạc to làm hệ số này giảm, nên câu chỉ bị coi là thiếu khi độ to của nó cũng thấp hẳn so với các câu khác.
+    - Bản phát hành kiểm phim 113 phút trong khoảng 20 giây; app dùng tối đa 28 MB, các tiến trình ffmpeg cộng lại khoảng 575 MB trong chốc lát. Mười phút phim thật có 148 câu đọc không bị báo nhầm chỗ nào, câu khớp yếu nhất 0,72. Đo lại bằng `SPEECH_BEE_VIDEO=<tệp> cargo test … real_video_check`.
   - **Khóa theo video** (`library.rs`): mỗi lúc chỉ một việc chạy, nhưng chỉ video đang chạy là không sửa, xóa được. Chỉ việc đang chạy của đúng video đó và `Library::change` được lưu `project.json`.
   - **Hàng đợi** (`queue.rs`, `queue_worker.rs`, `queue_commands.rs`): một luồng riêng làm từng **bước** một, rồi chọn lại: tập đã duyệt trước, tập mới sau, đọc sẵn cuối cùng. SQLite chỉ giữ thứ tự và lỗi; tập đang ở đâu luôn lấy từ `project.json`.
     - Mở app thì hàng đứng yên tới khi người dùng cho chạy.

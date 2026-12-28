@@ -135,7 +135,7 @@ export function DubRecent({ films, list, order, onFilm, disabled, onOpen, onRemo
                   <span
                     className={cn(
                       "truncate font-medium",
-                      item.problem ? "text-destructive" : item.exported ? "text-success" : item.waitsForReview ? "text-warning" : "text-muted-foreground",
+                      item.problem ? "text-destructive" : item.exported && item.placesToWatch > 0 ? "text-warning" : item.exported ? "text-success" : item.waitsForReview ? "text-warning" : "text-muted-foreground",
                     )}
                   >
                     {stateOf(item)}

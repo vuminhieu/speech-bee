@@ -74,6 +74,15 @@ export interface EpisodeOf {
   episode: string;
 }
 
+/** The same as `Problem` in `src-tauri/src/dubbing/compare.rs`. */
+export interface VideoProblem {
+  /** `unreadable`: the file cannot be opened at all. `shorter`: the picture ends too early. `lineMissing`: the voice is not heard where it should read a line. */
+  fault: "unreadable" | "shorter" | "otherPicture" | "otherSound" | "lineMissing";
+  /** Seconds. Both are the same when only a moment was looked at. */
+  from: number;
+  until: number;
+}
+
 export interface Dubbing extends DubbingSettings {
   id: string;
   language: DubbingLanguage;
@@ -111,7 +120,7 @@ export interface Dubbing extends DubbingSettings {
   /** It is of the kind that would be made now, so that the new one may take its place. */
   lastVideoFits: boolean;
   /** Every video that was written, also those that are gone. */
-  exports: { path: string }[];
+  exports: { path: string; /** Where it may be wrong. Null when nobody looked. */ problems: VideoProblem[] | null }[];
   /** Some lines were read before the user changed how their words are read. */
   outdatedWords: boolean;
   /** The kind of video, names or notes were changed since, and the translator was not told. */
@@ -135,6 +144,8 @@ export interface DubbingSummary {
   nextStep: DubbingStep | null;
   waitsForReview: boolean;
   exported: boolean;
+  /** Places of its video where something may be wrong. */
+  placesToWatch: number;
   trimmed: boolean;
   /** Everything the app keeps for it, without the finished videos. */
   bytes: number;
@@ -257,6 +268,8 @@ export const changeDubbingSettings = (id: string, settings: DubbingSettings) => 
 export const approveDubbing = (id: string) => invoke<Dubbing>("approve_dubbing", { id });
 export const moveDubbingVideo = (id: string, video: string) => invoke<Dubbing>("move_dubbing_video", { id, video });
 /** Videos that are written from then on have the name too. An empty one brings back the one of the video. */
+/** The user finds the newest finished video right. */
+export const acceptDubbedVideo = (id: string) => invoke<Dubbing>("accept_dubbed_video", { id });
 export const renameDubbing = (id: string, name: string) => invoke<Dubbing>("rename_dubbing", { id, name });
 export const deleteDubbing = (id: string) => invoke<void>("delete_dubbing", { id });
 export const finishedVideos = (id: string) => invoke<FinishedVideos>("finished_videos", { id });

@@ -65,6 +65,8 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   const chineseTools = useDubbingTools("chinese");
   /** Where the editor puts its buttons, next to the title. */
   const [actions, setActions] = useState<HTMLElement | null>(null);
+  /** The line the user wants to see after looking at the finished video. */
+  const [goTo, setGoTo] = useState<{ line: number } | null>(null);
   const [renaming, setRenaming] = useState(false);
   /** Kept here because the form is gone while a dubbing is open. Not saved: forgetting it switched off would skip a review. */
   const [stopForReview, setStopForReview] = useState(true);
@@ -178,7 +180,10 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
 
       {!preparing && notice}
       {running && <DubProgress running={running} picture={current?.picture ?? null} waitsForQueue={queue.current !== null && queue.current !== running.id} onCancel={dubbing.cancel} />}
-      {!running && finished && current && <DubDone project={current} voices={voices.voices} onEdit={dubbing.edit} onExport={(adds, burn) => void dubbing.exportVideo(current.id, adds, burn)} />}
+      {!running && finished && current && <DubDone project={current} voices={voices.voices} onAccept={() => void dubbing.acceptVideo(current.id)} onEdit={(line) => {
+        if (line !== undefined) setGoTo({ line });
+        dubbing.edit();
+      }} onExport={(adds, burn) => void dubbing.exportVideo(current.id, adds, burn)} />}
       {resting && current && !current.videoFound && (
         <div className="grid gap-2 px-7 pb-4">
           <p className="selectable text-destructive">Không tìm thấy video gốc tại {current.video}. Hãy chỉ lại nơi đang để nó.</p>
@@ -214,7 +219,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
       {current && !unfinished && (
         // Stays there while it works, so that the place in the table and all choices are kept.
         <div className="animate-scene-enter min-h-0 flex-1" hidden={!resting}>
-          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} ahead={ahead} stopForReview={stopForReview} onApprove={isQueued ? () => void approval.approve({ id: current.id, title: current.title, film: current.film?.id ?? null }) : undefined} />
+          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} ahead={ahead} stopForReview={stopForReview} goTo={goTo} onApprove={isQueued ? () => void approval.approve({ id: current.id, title: current.title, film: current.film?.id ?? null }) : undefined} />
           <DubShareNames count={approval.asked} onAnswer={approval.answer} onClose={approval.close} />
         </div>
       )}
