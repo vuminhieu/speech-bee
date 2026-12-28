@@ -21,7 +21,7 @@ use std::{
 const HELPER: &str = "read-screen";
 const SHARE: &str = "share ";
 /// Pictures that are looked at to find out where the subtitles are, and how wide they are made for it.
-const SAMPLES: usize = 60;
+const SAMPLES: usize = 120;
 const WIDTH: usize = 1280;
 /// Pictures that are taken out of the video at the same time.
 const TOGETHER: usize = 4;

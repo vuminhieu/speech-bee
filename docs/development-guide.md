@@ -26,6 +26,7 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_ --skip every_step` | Thêm test cần mô hình và công cụ đã tải, của `download-ai` và `download-dubbing` |
 | `SPEECH_BEE_VIDEO=<tệp> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_video` | Lồng tiếng một video có thật. Chạy `cargo build` trước |
 | `SPEECH_BEE_VIDEO=<tệp tiếng Trung> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture every_step` | Hủy ở từng bước lồng tiếng rồi làm tiếp. Chạy `cargo build` trước |
+| `SPEECH_BEE_VIDEO=<tệp> SPEECH_BEE_SECONDS=<độ dài> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture a_real_video_is_read` | In phụ đề Trung đọc được trong hình. Lưu lại thành tệp cho `SPEECH_BEE_SHOWN` thì `a_real_video_is_corrected` in lời nghe đã sửa |
 | `SPEECH_BEE_VIDEO=<tệp tiếng Trung> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_reading_ahead` | Đo thời gian đọc sẵn và phần còn lại sau khi duyệt. Chạy `cargo build` trước |
 | `SPEECH_BEE_DOCUMENTS=<thư mục> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_documents` | In ra chữ lấy được từ các tệp Word có thật |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo `ai-components.json` |
@@ -101,6 +102,8 @@ src-tauri/src/          Phần Rust
 │   ├── translate.rs, translate_prompt.rs, llama_server.rs   Dịch
 │   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
 │   ├── remove_voice.rs, stft.rs   Tách lời, ở tiến trình riêng
+│   ├── screen_text.rs, screen_reader.rs, screen_rows.rs   Đọc phụ đề Trung in trong hình, ở tiến trình riêng: gọi, mô hình, tìm dải và bầu chữ
+│   ├── screen_correct.rs   Sửa lời nghe được theo phụ đề đó
 │   ├── mix.rs, sound.rs, subtitles.rs, write_video.rs   Trộn, phụ đề, ghi tệp
 │   ├── check_video.rs, compare.rs   Mở lại video đã ghi, so với bản gốc và tiếng đã trộn
 ├── pinned_tools.rs     Tải, giải nén công cụ và mô hình lồng tiếng; cùng danh sách và dấu với scripts/fetch-pinned-files.mjs
@@ -147,6 +150,9 @@ src-tauri/src/          Phần Rust
   - **Duyệt bản dịch:** `approved` trong `project.json` là `false` thì `last_allowed` không cho việc nào qua bước dịch, dù màn hình yêu cầu gì. Thiếu trường này nghĩa là đã duyệt, nên bản cũ không bị hỏi. Đừng thêm "Duyệt" thành một `Step`: bản đã xong sẽ thành chưa xong.
   - **Tiếng gốc** là `language` trong `project.json`; thiếu là tiếng Anh. Lời gốc luôn nằm ở trường `en`, kể cả tiếng Trung: đổi tên trường sẽ làm hỏng hồ sơ cũ. Mô hình tiếng Trung ở danh sách tải riêng để người chỉ làm tiếng Anh không bị chặn.
   - **Chép lời tiếng Trung:** Silero VAD cắt theo khoảng lặng, Qwen3-ASR chép, rồi bộ căn tìm mốc từng chữ. Đừng bỏ bước cắt: qua khoảng lặng dài, bộ căn đặt chữ lệch tới 3,4 giây. Bảng tên được đưa làm gợi ý; với tiếng động ngắn, mô hình có khi chép lại cả bảng hoặc lặp mãi, nên `repeats_hints` và `is_too_much` bắt nghe lại rồi bỏ.
+  - **Phụ đề Trung in trong hình** (`screen_*.rs`) chỉ để sửa lời nghe được, không thay hẳn: giờ, dấu câu và chỗ ngắt vẫn theo tiếng nói. Dải phụ đề là chỗ có nhiều dòng khác nhau ở cùng độ cao; biển hiệu thì đứng yên một chữ. Mỗi dòng được đọc ở nhiều khung rồi bầu, vì lúc chữ đang hiện dần hay bị đọc sai.
+  - Phải khớp cả phim một lượt trong `explain`, đừng khớp từng dòng: hai dòng sát nhau sẽ tranh chữ, và lời người sau lọt vào câu trước. Hai chữ nghe giống nhau được coi là gần khớp, theo `lexicon.txt` của bộ căn.
+  - Đọc hình lỗi thì ghi nhật ký với loại `screen` rồi dùng lời nghe. `Line.heard` là lời nghe trước khi sửa, khác với `recognised` của phần sửa tên riêng.
   - Tiếng Trung không có dấu cách: đếm độ dài bằng `han::units`, đừng dùng `split_whitespace`. Bản dịch còn chữ Hán bị từ chối và hỏi lại.
   - **Từ vô nghĩa** (`syllables.rs`): từ có dấu tiếng Việt nhưng không phải âm tiết hợp lệ thì hỏi lại riêng câu đó. Vẫn sai thì giữ bản dịch và ghi từ ấy vào `oddWord`; `lineProblem` trong `dub-lines.ts` chỉ báo khi từ còn trong câu, nên không phải xóa trường này. Báo nhầm thì thêm từ vào `USUAL`.
   - **Rút gọn câu** (`shorter` trong `translate_prompt.rs`): máy chỉ được bỏ bớt chữ, không được viết lại, vì viết lại hay sai nghĩa. `same_meaning.rs` từ chối câu mất phủ định, mất dấu hỏi, mất số, hoặc mất chữ nối như "cho", "với". Câu bị từ chối hai lần thì giữ nguyên và đọc nhanh hơn. Hỏi lại máy "nghĩa có giữ nguyên không" không dùng được: nó trả lời "không" cho gần như mọi câu.

@@ -132,7 +132,7 @@ Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), kh
 
 ![Màn báo đã lồng tiếng xong](docs/images/long-tieng-xong.png)
 
-**Phim tiếng Trung** làm giống hệt, chỉ khác ở chỗ chọn **Tiếng Trung**. Nên ghi trước tên nhân vật bằng chữ Hán để máy nghe và dịch đúng hơn.
+**Phim tiếng Trung** làm giống hệt, chỉ khác ở chỗ chọn **Tiếng Trung**. Nên ghi trước tên nhân vật bằng chữ Hán để máy nghe và dịch đúng hơn. Phim có phụ đề Trung in sẵn thì ứng dụng tự đọc phụ đề đó để sửa những chữ nghe nhầm; khi duyệt, câu đã sửa có dòng **Máy nghe** và nút **Dùng lời nghe**.
 
 ![Chọn Tiếng Trung làm tiếng gốc của video](docs/images/long-tieng-tieng-trung.png)
 
@@ -249,7 +249,7 @@ Khi có bản mới, một khung nhỏ hiện ở góc dưới. Bấm **Cập nh
 - Chưa hủy được khi đang tạo giọng hoặc chép lời.
 - Chép lời nạp cả tệp âm thanh vào RAM, khoảng 700 MB cho mỗi giờ ở 48 kHz.
 - Dấu câu do VietNote thêm đôi khi sai, nhất là dấu phẩy.
-- Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Chữ in trong hình không được dịch. Phụ đề Trung in sẵn thì che được khi chọn **In vào hình**.
+- Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Phim có phụ đề Trung in sẵn thì đỡ nhầm hơn, nhưng chỉ đọc được phụ đề nằm ngang ở phần dưới hình. Chỗ phụ đề khác hẳn lời nghe được thì ứng dụng giữ lời nghe và đưa vào **Cần xem**. Chữ in trong hình không được dịch. Phụ đề Trung in sẵn thì che được khi chọn **In vào hình**.
 - Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, nhất là với phim tiếng Anh, hãy dùng **Đổi xưng hô** khi duyệt. Tên riêng có thể chép sai. Muốn nhiều giọng thì tự chọn giọng cho từng nhóm câu.
 - Tự kiểm video chỉ tìm chỗ hỏng khi ghi: hình bị cụt hoặc sai, tiếng bị mất, câu đọc bị sót. Nó không biết bản dịch hay giọng đọc có đúng không, và có thể bỏ sót chỗ hỏng rất ngắn: tiếng mất khoảng một giây, hình hỏng dưới nửa phút ở phim dài.
 - Phụ đề có sẵn trong tệp MP4, MOV không được giữ khi chọn **Lồng tiếng** hoặc in phụ đề vào hình, vì trình phát sẽ tự bật nó.
@@ -416,6 +416,7 @@ Mã nguồn của Speech Bee chưa có giấy phép phát hành. Các thành ph�
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
 | [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) của NVIDIA, chép lời tiếng Anh | CC BY 4.0 |
 | [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), chép lời tiếng Trung | Apache-2.0 |
+| [PP-OCRv6 small](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), đọc phụ đề Trung in trong hình | Apache-2.0 |
 | [forced-alignment-chinese](https://github.com/lars76/forced-alignment-chinese), mốc thời gian tiếng Trung | MIT |
 | [Silero VAD](https://github.com/snakers4/silero-vad), tìm chỗ có tiếng nói | MIT |
 | [ffmpeg](https://ffmpeg.org), chạy ở tiến trình riêng | GPL-3.0 |
