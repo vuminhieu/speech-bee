@@ -30,6 +30,8 @@ mod sound;
 mod stft;
 pub mod studio;
 pub mod tools;
+mod check_video;
+mod compare;
 mod computer;
 mod subtitle_file;
 mod subtitles;

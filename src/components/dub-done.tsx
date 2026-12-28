@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { m } from "motion/react";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
+import { DubCheck } from "@/components/dub-check";
 import { DubExport } from "@/components/dub-export";
 import { SPRING_POP } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
@@ -14,13 +15,15 @@ import { errorMessage, fileName, fileSize } from "@/lib/format";
 
 interface Props {
   project: Dubbing;
-  onEdit: () => void;
+  /** With the number of a line, goes there. */
+  onEdit: (line?: number) => void;
+  onAccept: () => void;
   voices: Voice[];
   onExport: (adds: VideoAdds, burnSubtitles: boolean) => void;
 }
 
 /** Shown when the video is written: where it is and what can be done with it. */
-export function DubDone({ project, voices, onEdit, onExport }: Props) {
+export function DubDone({ project, voices, onEdit, onAccept, onExport }: Props) {
   const [exporting, setExporting] = useState(false);
   const { id, output, outputBytes, picture, adds, burnSubtitles } = project;
   if (output === null) return null;
@@ -57,6 +60,7 @@ export function DubDone({ project, voices, onEdit, onExport }: Props) {
             {hasVoice(adds) ? "Đã lồng tiếng xong" : "Đã làm vietsub xong"}
           </h2>
         </div>
+        <DubCheck project={project} onLine={onEdit} onAccept={onAccept} className="mb-4" />
         <dl className="bg-background/60 mb-6 grid gap-3 rounded-2xl border p-4">
           <Fact name="Tên tệp">
             <span className="font-medium">{fileName(output)}</span>
@@ -80,7 +84,7 @@ export function DubDone({ project, voices, onEdit, onExport }: Props) {
               <CopyIcon /> Lưu bản khác…
             </Button>
           </div>
-          <Button variant="ghost" size="lg" onClick={onEdit}>
+          <Button variant="ghost" size="lg" onClick={() => onEdit()}>
             <PencilSimpleIcon /> Xem và sửa lời
           </Button>
         </div>

@@ -1,6 +1,7 @@
 //! Works through the queue of videos on a thread of its own, one step at a time.
 
 use super::{
+    exports::places_to_watch,
     film::InFilm,
     job::Job,
     library::Library,
@@ -66,6 +67,8 @@ pub struct QueueItem {
     held: bool,
     /// Its video was written. It may have been changed since.
     exported: bool,
+    /// Places of that video where something may be wrong.
+    places_to_watch: usize,
     seconds: Option<f64>,
     /// A frame of the video, when there is one.
     picture: Option<PathBuf>,
@@ -211,6 +214,7 @@ pub fn view(app: &AppHandle) -> QueueView {
             waits_for_review: project.is_some_and(Project::waits_for_review),
             held: state == State::Held,
             exported: project.is_some_and(Project::has_video),
+            places_to_watch: project.map_or(0, places_to_watch),
             seconds: project.and_then(|p| p.source.as_ref()).map(|source| source.seconds),
             left_out: problem,
             picture,

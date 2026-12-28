@@ -1,6 +1,7 @@
 //! Takes a project through its steps, going on where it stopped.
 
 use super::{
+    check_video::{check, Finished, Sound},
     exports::{mark, Export, WRITTEN_SUBTITLES},
     job::Job,
     llama_server::LlamaServer,
@@ -19,6 +20,7 @@ use super::{
     write_video::{check_copy, check_drawing, draw_sample, write_video, Parts},
 };
 use crate::{
+    app_log,
     ffmpeg::{Ffmpeg, Video},
     paths::DataRoot,
     pronunciation::Words,
@@ -319,7 +321,9 @@ impl Studio {
         // ffmpeg does not open an empty one.
         let subtitles = Some(&*new_subtitles).filter(|_| !cues.is_empty());
         let parts = Parts { video: &video, sound: adds.voice().then_some(&*dubbed), subtitles, burn: project.burn_subtitles, look: project.look, folder: &folder };
-        let written = write_video(&self.ffmpeg, &parts, &out, job, on_share);
+        // Encoding the picture takes much longer than looking at it.
+        let writing = if project.draws_subtitles() { 0.95 } else { 0.3 };
+        let written = write_video(&self.ffmpeg, &parts, &out, job, |share| on_share(writing * share));
         let _ = fs::remove_file(&new_subtitles);
         written?;
         let known = folder.join(WRITTEN_SUBTITLES);
@@ -331,7 +335,18 @@ impl Studio {
             Some(put_subtitles_beside(&known, &text, &out)?)
         };
         // Without this the video is only never offered for deleting.
-        if let Ok(export) = Export::of(&out, subtitles) {
+        if let Ok(mut export) = Export::of(&out, subtitles) {
+            let voice = folder.join(VOICE_TRACK);
+            let sound = adds.voice().then_some(Sound { whole: &dubbed, voice: &voice, lines: &project.lines });
+            let drawn = if project.burn_subtitles { &*cues } else { &[] };
+            let cover = project.look.cover.filter(|_| !drawn.is_empty());
+            let finished = Finished { original: &video, path: &out, sound, drawn, cover, folder: &folder };
+            // The video is there, whatever becomes of looking at it.
+            let problems = check(&self.ffmpeg, &finished, job, |share| on_share(writing + (1.0 - writing) * share));
+            if let Some(e) = problems.as_ref().err().filter(|_| !job.is_cancelled()) {
+                app_log::note("check", e);
+            }
+            export.problems = problems.ok();
             project.remember_export(export);
         }
         Ok(())

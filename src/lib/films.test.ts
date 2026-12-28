@@ -6,7 +6,7 @@ import { countsOf, describeCounts, episodesOfFilm, type EpisodeState, nextWaitin
 
 const of = (id: string, episode: string) => ({ id, name: "Đường Về", episode });
 const saved = (episode: string, part: Partial<DubbingSummary> = {}): DubbingSummary => ({
-  id: `t${episode}`, video: `${episode}.mp4`, title: `Đường Về - Tập ${episode}`, film: of("a", episode), nextStep: "listen", waitsForReview: false, exported: false, trimmed: false,
+  id: `t${episode}`, video: `${episode}.mp4`, title: `Đường Về - Tập ${episode}`, film: of("a", episode), nextStep: "listen", waitsForReview: false, exported: false, placesToWatch: 0, trimmed: false,
   bytes: 0, freeable: 0, lines: 10, translated: 0, seconds: 60, picture: null, problem: null, ...part,
 });
 const queued = (episode: string, part: Partial<QueueItem> = {}): QueueItem => ({
@@ -69,4 +69,10 @@ test("a long film is shown in parts instead of single episodes", () => {
   const list = Array.from({ length: 60 }, (_, i) => saved(`${i + 1}`, i < 45 ? { exported: true } : {}));
   assert.deepEqual(segmentsOf(rows(list)), [{ state: "done", size: 45 }, { state: "open", size: 15 }]);
   assert.deepEqual(segmentsOf(rows(list.slice(43, 47))).map(({ state, size }) => `${state}${size}`), ["done1", "done1", "open1", "open1"]);
+});
+
+test("an episode whose video should be looked at stands out", () => {
+  const [fine, odd] = episodesOfFilm("a", [saved("1", { exported: true }), saved("2", { exported: true, placesToWatch: 2, trimmed: true })], { items: [], active: false, stopped: null, current: null }, null);
+  assert.deepEqual([fine.warns, fine.text], [false, "Đã xong"]);
+  assert.deepEqual([odd.warns, odd.state, odd.text], [true, "done", "Đã xong, 2 chỗ nên xem lại, đã dọn tệp nặng"]);
 });

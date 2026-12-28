@@ -1,9 +1,12 @@
+import { watchText } from "./dub-check.ts";
 import type { Dubbing, DubbingSummary, ReadAhead } from "./dubbing-api.ts";
 
 /** What the list says about a dubbing. */
-export function stateOf(item: Pick<DubbingSummary, "problem" | "exported" | "trimmed" | "nextStep" | "waitsForReview" | "translated" | "lines">): string {
+export function stateOf(item: Pick<DubbingSummary, "problem" | "exported" | "placesToWatch" | "trimmed" | "nextStep" | "waitsForReview" | "translated" | "lines">): string {
   if (item.problem) return item.problem;
   // First: after trimming there are steps left, but nothing about the video changed.
+  // There is little room, and this matters more than that the video is there.
+  if (item.exported && item.placesToWatch > 0) return watchText(item.placesToWatch);
   if (item.exported) return item.trimmed ? "Đã xuất video, đã dọn tệp nặng" : "Đã xuất video";
   if (item.waitsForReview) return "Chờ duyệt bản dịch";
   if (item.nextStep === "listen") return "Chưa chép lời";

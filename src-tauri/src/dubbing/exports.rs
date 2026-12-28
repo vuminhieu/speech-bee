@@ -3,7 +3,7 @@
 //! `Project::output` is no proof: it can name a file that the user chose to write over before the work was cancelled.
 //! Only what the app wrote, remembered and finds unchanged counts, and never a video that some dubbing was made from.
 
-use super::{project::Project, write_video::is_same_file};
+use super::{compare::Problem, project::Project, remake::last_video, write_video::is_same_file};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -23,12 +23,15 @@ pub struct Export {
     modified: SystemTime,
     #[serde(default)]
     pub subtitles: Option<PathBuf>,
+    /// Where it may be wrong. `None` when nobody looked: it is from an earlier version, or looking failed or was cancelled.
+    #[serde(default)]
+    pub problems: Option<Vec<Problem>>,
 }
 
 impl Export {
     pub fn of(path: &Path, subtitles: Option<PathBuf>) -> io::Result<Self> {
         let file = fs::metadata(path)?;
-        Ok(Self { path: path.to_path_buf(), bytes: file.len(), modified: file.modified()?, subtitles })
+        Ok(Self { path: path.to_path_buf(), bytes: file.len(), modified: file.modified()?, subtitles, problems: None })
     }
 
     fn is_unchanged(&self) -> bool {
@@ -68,6 +71,21 @@ pub struct Deleted {
     pub deleted: bool,
     pub trashed: Vec<PathBuf>,
     pub kept: Vec<Kept>,
+}
+
+/// How many places of the newest finished video the user should look at.
+pub fn places_to_watch(project: &Project) -> usize {
+    let last = last_video(project);
+    let export = project.exports.iter().rev().find(|export| Some(&*export.path) == last);
+    export.and_then(|export| export.problems.as_ref()).map_or(0, Vec::len)
+}
+
+/// The user looked at them and finds the video right.
+pub fn accept_video(project: &mut Project) {
+    let last = last_video(project).map(PathBuf::from);
+    for export in project.exports.iter_mut().filter(|export| Some(&export.path) == last.as_ref()) {
+        export.problems = Some(Vec::new());
+    }
 }
 
 pub fn mark(contents: &[u8]) -> String {

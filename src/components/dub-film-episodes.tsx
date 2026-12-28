@@ -48,7 +48,7 @@ export function DubFilmEpisodes({ rows, onAction, onMenu }: Props) {
               <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1" title={summary.video}>
                 <span className="font-semibold tabular-nums">Tập {row.episode}</span>
                 {summary.seconds !== null && <span className="text-muted-foreground text-xs tabular-nums">{clock(summary.seconds)}</span>}
-                <span className={cn("flex min-w-0 items-center gap-1.5 text-[0.8125rem] tabular-nums", !isBad && "rounded-full px-2.5 py-0.5 font-medium", TONES[state])}>
+                <span className={cn("flex min-w-0 items-center gap-1.5 text-[0.8125rem] tabular-nums", !isBad && "rounded-full px-2.5 py-0.5 font-medium", TONES[row.warns ? "waiting" : state])}>
                   {state === "running" && <SpinnerIcon className="size-3.5 shrink-0 animate-spin" aria-hidden />}
                   {isBad && <WarningIcon weight="fill" className="size-3.5 shrink-0" aria-hidden />}
                   <span className="min-w-0 [overflow-wrap:anywhere]">{row.text}</span>

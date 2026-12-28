@@ -3,13 +3,13 @@
 use super::{
     edit::{LineChange, Settings},
     film::InFilm,
-    exports::{to_recycle_bin, Deleted, FinishedVideos},
+    exports::{accept_video, to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
     library::{Library, Summary},
     line_edit::LineEdit,
     look::Look,
     queue_commands::leave_queue,
-    queue_worker::Queue,
+    queue_worker::{tell, Queue},
     run::{call_the_user, rest_later, work, DubbingProgress, Run},
     project::{Adds, Language, Project, Step},
     read_lines::reads_other_words,
@@ -288,6 +288,22 @@ pub async fn delete_dubbing(app: AppHandle, id: String) -> Result<(), String> {
         // The dubbing is gone either way. A place that leads nowhere is not shown.
         let _ = leave_queue(&app, &id);
         Ok(())
+    })
+    .await
+}
+
+/// Forgets what the app found when it looked into the newest finished video.
+#[tauri::command]
+pub async fn accept_dubbed_video(app: AppHandle, id: String) -> Result<Dubbing, String> {
+    let accept = |p: &mut Project| {
+        accept_video(p);
+        Ok(())
+    };
+    blocking(move || {
+        let project = app.state::<Library>().change(&id, accept)?;
+        // It stands out in the queue too.
+        tell(&app);
+        Ok(shown(&app, project))
     })
     .await
 }

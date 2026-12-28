@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { aheadText, canReadAhead, canRemake, groupOf, soundNotice, stateOf } from "./dub-state.ts";
 
-const item = { problem: null, exported: false, trimmed: false, nextStep: "read", waitsForReview: false, translated: 3, lines: 4 } as const;
+const item = { problem: null, exported: false, placesToWatch: 0, trimmed: false, nextStep: "read", waitsForReview: false, translated: 3, lines: 4 } as const;
 const sound = { path: "dubbed.wav", version: 1 };
 
 test("only a translation that waits and gets a voice is read ahead", () => {
@@ -22,6 +22,7 @@ test("a trimmed dubbing is still an exported one", () => {
 
 test("other states are named by what is left", () => {
   assert.equal(stateOf({ ...item, exported: true, nextStep: null }), "Đã xuất video");
+  assert.equal(stateOf({ ...item, exported: true, placesToWatch: 2, trimmed: true, nextStep: null }), "2 chỗ nên xem lại");
   assert.equal(stateOf({ ...item, nextStep: "translate" }), "Mới dịch 75%");
   assert.equal(stateOf({ ...item, nextStep: "write" }), "Sẵn sàng xuất");
   assert.equal(stateOf(item), "Chưa đọc xong");
