@@ -160,7 +160,7 @@ src-tauri/src/          Phần Rust
     - Đừng đếm khung hình. Video in phụ đề không có các khung trước mốc 0 mà bản gốc vẫn giữ (3.597 so với 3.810 ở một mẫu), dù trình phát hiện như nhau. Vì vậy chỉ so mốc của khung cuối.
     - Khung mẫu lấy ở lúc không có phụ đề và bỏ vùng che, rồi so hình dạng chứ không so độ sáng, vì video HDR được đổi màu. Đã đo hệ số giống: cùng cảnh từ 0,86, khác cảnh tối đa 0,25; ngưỡng 0,5. Nghi thì xem thêm một khung gần đó, vì ở chỗ chuyển cảnh hai video có thể lệch một khung.
     - Câu đọc được tìm quanh đúng mốc 5 mili giây. Đã đo: có mặt từ 0,62, sai chỗ tối đa 0,24; ngưỡng 0,3. Nhạc to làm hệ số này giảm, nên câu chỉ bị coi là thiếu khi độ to của nó cũng thấp hẳn so với các câu khác.
-    - Phim 113 phút mất khoảng 31 giây ở bản dựng thử. Đo lại bằng `SPEECH_BEE_VIDEO=<tệp> cargo test … real_video_check`.
+    - Bản phát hành kiểm phim 113 phút trong khoảng 20 giây; app dùng tối đa 28 MB, các tiến trình ffmpeg cộng lại khoảng 575 MB trong chốc lát. Mười phút phim thật có 148 câu đọc không bị báo nhầm chỗ nào, câu khớp yếu nhất 0,72. Đo lại bằng `SPEECH_BEE_VIDEO=<tệp> cargo test … real_video_check`.
   - **Khóa theo video** (`library.rs`): mỗi lúc chỉ một việc chạy, nhưng chỉ video đang chạy là không sửa, xóa được. Chỉ việc đang chạy của đúng video đó và `Library::change` được lưu `project.json`.
   - **Hàng đợi** (`queue.rs`, `queue_worker.rs`, `queue_commands.rs`): một luồng riêng làm từng **bước** một, rồi chọn lại: tập đã duyệt trước, tập mới sau, đọc sẵn cuối cùng. SQLite chỉ giữ thứ tự và lỗi; tập đang ở đâu luôn lấy từ `project.json`.
     - Mở app thì hàng đứng yên tới khi người dùng cho chạy.
