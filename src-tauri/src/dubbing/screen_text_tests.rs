@@ -24,6 +24,19 @@ fn a_real_video_is_read() {
 }
 
 #[test]
+#[ignore = "needs ffmpeg"]
+fn a_picture_of_a_video_with_10_bits_is_taken() {
+    let setup = crate::ffmpeg::tests::Setup::new();
+    let path = setup.make("film.mkv", "-f lavfi -i testsrc2=size=320x180:rate=10:duration=2 -c:v libx265 -x265-params log-level=error -pix_fmt yuv420p10le");
+    let ffmpeg = setup.tools.program("ffmpeg");
+    let film = Film { ffmpeg: &ffmpeg, path: &path, seconds: 2.0 };
+    let mut file = Vec::new();
+    film.take_picture(1.0).unwrap().stdout.take().unwrap().read_to_end(&mut file).unwrap();
+    let picture = Picture::from_ppm(&file).unwrap();
+    assert_eq!((picture.width, picture.height), (WIDTH, 720));
+}
+
+#[test]
 fn a_broken_call_is_an_error() {
     assert!(work(&[]).is_err());
 }

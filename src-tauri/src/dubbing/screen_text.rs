@@ -125,10 +125,11 @@ impl Film<'_> {
     /// Starts to write the picture at this time to the output of the program.
     fn take_picture(&self, seconds: f64) -> Result<AppChild, String> {
         let mut command = self.command();
-        // Pixels are not square in every film. The format tells the size in its first bytes.
+        // Pixels are not square in every film. The format tells the size in its first bytes, and would have 16 bits for
+        // each colour of a video with 10.
         let scale = format!("scale={WIDTH}:trunc({WIDTH}/dar/2)*2");
         command.args(["-threads", "2", "-ss", &format!("{seconds:.2}"), "-i"]).arg(self.path);
-        command.args(["-map", "0:V:0", "-frames:v", "1", "-vf", &scale, "-c:v", "ppm", "-f", "image2pipe", "-"]);
+        command.args(["-map", "0:V:0", "-frames:v", "1", "-vf", &scale, "-pix_fmt", "rgb24", "-c:v", "ppm", "-f", "image2pipe", "-"]);
         AppChild::spawn(&mut command)
     }
 
