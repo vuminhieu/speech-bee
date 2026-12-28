@@ -26,12 +26,15 @@ pub struct Export {
     /// Where it may be wrong. `None` when nobody looked: it is from an earlier version, or looking failed or was cancelled.
     #[serde(default)]
     pub problems: Option<Vec<Problem>>,
+    /// Something is covered all the time although only the subtitles of the original should be: none were found.
+    #[serde(default, rename = "alwaysCovered")]
+    pub always_covered: bool,
 }
 
 impl Export {
     pub fn of(path: &Path, subtitles: Option<PathBuf>) -> io::Result<Self> {
         let file = fs::metadata(path)?;
-        Ok(Self { path: path.to_path_buf(), bytes: file.len(), modified: file.modified()?, subtitles, problems: None })
+        Ok(Self { path: path.to_path_buf(), bytes: file.len(), modified: file.modified()?, subtitles, problems: None, always_covered: false })
     }
 
     fn is_unchanged(&self) -> bool {

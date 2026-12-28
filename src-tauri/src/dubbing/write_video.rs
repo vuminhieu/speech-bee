@@ -1,6 +1,6 @@
 //! Writes the finished video. The picture is copied, never encoded again.
 
-use super::{job::Job, look::Look};
+use super::{cover_times::switches, job::Job, look::Look};
 use crate::ffmpeg::{Container, Ffmpeg, Video};
 use std::{ffi::OsString, path::Path};
 
@@ -14,13 +14,17 @@ pub struct Parts<'a> {
     pub burn: bool,
     /// How they look then.
     pub look: Look,
-    /// For a file that is removed again.
+    /// From when until when something is covered then. `None` for all the time.
+    pub covered: Option<&'a [(f64, f64)]>,
+    /// For files that are removed again.
     pub folder: &'a Path,
 }
 
 /// The subtitles of the original, which some films have in a form that MP4 cannot hold.
 const ORIGINAL_SUBTITLES: &str = "-map 0:s?";
 const ORIGINAL_SOUND: &str = "-map 0:a?";
+/// Says when something is covered, while the video is written.
+const SWITCHES: &str = "cover-times.txt";
 
 fn pictures(container: Container, burn: bool) -> &'static str {
     // Matroska would turn a cover image into a second film, so there only real films are taken over.
@@ -70,7 +74,7 @@ pub fn draw_sample(ffmpeg: &Ffmpeg, video: &Video, look: &Look, seconds: f64, te
     let subtitles = folder.join(&name);
     let cue = super::subtitles::to_srt(&[super::subtitles::Cue { start: 0.0, end: 10.0, text: text.to_owned() }]);
     std::fs::write(&subtitles, cue).map_err(|e| format!("Không ghi được {}: {e}", subtitles.display()))?;
-    let filters: Vec<_> = usual_colours(video).into_iter().chain(look.filters(&name)).chain(["scale=960:-2".to_owned()]).collect();
+    let filters: Vec<_> = usual_colours(video).into_iter().chain(look.filters(&name, None)).chain(["scale=960:-2".to_owned()]).collect();
     let mut args: Vec<OsString> = vec!["-ss".into(), format!("{:.2}", seconds.clamp(0.0, (video.seconds - 0.5).max(0.0))).into(), "-i".into(), video.path.clone().into()];
     args.extend(["-map".into(), "0:V:0".into(), "-frames:v".into(), "1".into(), "-filter:v:0".into(), filters.join(",").into()]);
     args.extend("-c:v mjpeg -q:v 3 -f mjpeg".split(' ').map(Into::into));
@@ -160,10 +164,19 @@ pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_sha
     if let Some(subtitles) = burn {
         // A bare name, read from the folder ffmpeg runs in: full paths would need three kinds of quoting here.
         let name = subtitles.file_name().unwrap_or_default().to_string_lossy();
-        args.extend(encode(video, parts.look.filters(&name)));
+        let switched = match parts.look.cover.zip(parts.covered) {
+            Some((cover, times)) => {
+                std::fs::write(folder.join(SWITCHES), switches(times, cover.switched())).map_err(|e| format!("Không ghi được vào {}: {e}", folder.display()))?;
+                Some(SWITCHES)
+            }
+            None => None,
+        };
+        args.extend(encode(video, parts.look.filters(&name, switched)));
     }
     args.extend(["-f", video.container.format()].map(Into::into));
-    ffmpeg.run_in(Some(folder), &args, video.seconds, out, job, on_share)
+    let written = ffmpeg.run_in(Some(folder), &args, video.seconds, out, job, on_share);
+    let _ = std::fs::remove_file(folder.join(SWITCHES));
+    written
 }
 
 pub fn is_same_file(a: &Path, b: &Path) -> bool {

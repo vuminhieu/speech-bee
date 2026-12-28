@@ -160,6 +160,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
           dubbing={dubbing}
           queue={videoQueue}
           voices={voices.voices}
+          screenTools={screenTools}
           usualSettings={{ ...usualChoices, notes: "", names: [], voice: usualVoice ?? "" }}
           onAdd={(paths) => setRequest({ film, paths })}
           onLeave={() => setFilmId(null)}

@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { DubbingState } from "@/hooks/use-dubbing";
 import type { DubbingQueueState } from "@/hooks/use-dubbing-queue";
+import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import type { FilmsState } from "@/hooks/use-films";
 import type { Voice } from "@/lib/api";
 import { orderDubbingQueue } from "@/lib/dub-queue-api";
@@ -45,6 +46,7 @@ interface Props {
   dubbing: DubbingState;
   queue: DubbingQueueState;
   voices: Voice[];
+  screenTools: DubbingToolsState;
   /** For a film whose options could not be read. */
   usualSettings: DubbingSettings;
   /** Videos or folders the user chose as more episodes. */
@@ -55,7 +57,7 @@ interface Props {
 type Asked = { kind: "rename" | "ungroup" | "deleteFilm" } | { kind: "number" | "trim" | "delete"; row: EpisodeRow };
 
 /** All episodes of a film, and what new ones start with. */
-export function DubFilm({ film, hidden, active, notice, films, dubbing, queue, voices, usualSettings, onAdd, onLeave }: Props) {
+export function DubFilm({ film, hidden, active, notice, films, dubbing, queue, voices, screenTools, usualSettings, onAdd, onLeave }: Props) {
   const [chosenFilter, setFilter] = useState<EpisodeGroup | "all">("all");
   const [asked, setAsked] = useState<Asked | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -133,6 +135,7 @@ export function DubFilm({ film, hidden, active, notice, films, dubbing, queue, v
               film={film}
               settings={film.settings ?? usualSettings}
               voices={voices}
+              screenTools={screenTools}
               sample={sample && !hidden ? { video: sample.video, seconds: sample.seconds ?? 600 } : null}
               episodes={rows.map((row) => row.id + row.state).join()}
               onChange={(settings) => films.change(film.id, settings)}

@@ -177,7 +177,7 @@ export function DubOptions({ open, project, voices, chineseTools, screenTools, s
             </div>
             {hasSubtitles(settings.adds) &&
               (settings.burnSubtitles && project.videoFound ? (
-                <LookEditor video={project.video} seconds={project.source?.seconds ?? null} look={settings.look} onChange={(look) => change({ look })} />
+                <LookEditor video={project.video} seconds={project.source?.seconds ?? null} language={language} screenTools={screenTools} look={settings.look} onChange={(look) => change({ look })} />
               ) : (
                 <p className="bg-muted rounded-lg px-3 py-2.5 text-sm">
                   {settings.burnSubtitles ? "Cần có video gốc để chỉnh kiểu chữ." : "Muốn chỉnh cỡ, màu, vị trí chữ hoặc che phụ đề có sẵn thì chọn “In vào hình”."}

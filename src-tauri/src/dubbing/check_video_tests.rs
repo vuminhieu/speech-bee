@@ -43,7 +43,7 @@ impl Film {
         let srt = self.setup.folder.join("s.srt");
         fs::write(&srt, subtitles::to_srt(&cues)).unwrap();
         let out = self.setup.folder.join("xong").with_extension(self.original.container.extension());
-        let parts = Parts { video: &self.original, sound: with_sound.then_some(&*self.sound), subtitles: Some(&srt), burn, look, folder: &self.setup.folder };
+        let parts = Parts { video: &self.original, sound: with_sound.then_some(&*self.sound), subtitles: Some(&srt), burn, look, covered: None, folder: &self.setup.folder };
         write_video(&self.setup.tools, &parts, &out, &Job::default(), |_| {}).unwrap();
         out
     }
@@ -69,7 +69,7 @@ impl Film {
 }
 
 fn covered() -> Look {
-    Look { size: 60, cover: Some(Cover { x: 0.0, y: 0.6, width: 1.0, height: 0.4, solid: false }), ..Look::default() }
+    Look { size: 60, cover: Some(Cover { x: 0.0, y: 0.6, width: 1.0, height: 0.4, solid: false, timed: false }), ..Look::default() }
 }
 
 #[test]

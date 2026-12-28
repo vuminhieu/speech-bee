@@ -4,6 +4,7 @@
 //! Runs in a process of its own for the same reason as `remove_voice`: only one ONNX Runtime library fits into a process.
 
 use super::{
+    cover_times::{written, Area, ScreenText, Times},
     job::Job,
     remove_voice::{load_runtime, runtime},
     screen_reader::{Picture, Reader},
@@ -24,6 +25,9 @@ const HELPER: &str = "read-screen";
 const SHARE: &str = "share ";
 const CHINESE: &str = "chinese";
 const ENGLISH: &str = "english";
+/// Read everything, or only find out where the subtitles are.
+const READ: &str = "read";
+const FIND: &str = "find";
 /// Pictures that are looked at to find out where the subtitles are, and how wide they are made for it.
 const SAMPLES: usize = 120;
 const WIDTH: usize = 1280;
@@ -48,13 +52,23 @@ pub struct ScreenReader<'a> {
 }
 
 impl ScreenReader<'_> {
-    /// Runs the helper process. Empty when the video has no subtitles in this language in its picture.
-    pub fn read(&self, video: &Path, seconds: f64, language: Language, job: &Job, on_share: impl Fn(f64)) -> Result<Vec<Shown>, String> {
+    /// Reads the subtitles in this language that are in the picture, which takes a while.
+    pub fn read(&self, video: &Path, seconds: f64, language: Language, job: &Job, on_share: impl Fn(f64)) -> Result<ScreenText, String> {
+        self.run(READ, video, seconds, language, job, on_share)
+    }
+
+    /// Only looks where they are.
+    pub fn find(&self, video: &Path, seconds: f64, language: Language, job: &Job) -> Result<Option<Area>, String> {
+        self.run(FIND, video, seconds, language, job, |_| {}).map(|found| found.area)
+    }
+
+    /// Runs the helper process.
+    fn run(&self, what: &str, video: &Path, seconds: f64, language: Language, job: &Job, on_share: impl Fn(f64)) -> Result<ScreenText, String> {
         let _ = fs::remove_file(self.out);
         let models = self.root.path().join("models").join("ocr");
         let mut command = Command::new(self.program);
         command.arg(HELPER).args([&runtime(self.root), &models, &self.ffmpeg.program("ffmpeg")]).arg(video).arg(seconds.to_string());
-        command.arg(if language == Language::Chinese { CHINESE } else { ENGLISH }).arg(self.out);
+        command.arg(if language == Language::Chinese { CHINESE } else { ENGLISH }).arg(self.out).arg(what);
         job.run(&mut command, |line| line.strip_prefix(SHARE)?.trim().parse().ok(), on_share)?;
         let found = fs::read(self.out).map_err(|e| e.to_string())?;
         serde_json::from_slice(&found).map_err(|e| e.to_string())
@@ -78,18 +92,20 @@ pub fn run_as_helper() -> Option<ExitCode> {
 }
 
 fn work(args: &[OsString]) -> Result<(), String> {
-    let [runtime, models, ffmpeg, video, seconds, language, out] = args else { return Err("sai tham số".into()) };
+    let [runtime, models, ffmpeg, video, seconds, language, out, what] = args else { return Err("sai tham số".into()) };
     let seconds: f64 = seconds.to_str().and_then(|s| s.parse().ok()).ok_or("sai tham số")?;
     let language = if language == CHINESE { Language::Chinese } else { Language::English };
     let environment = load_runtime(Path::new(runtime))?;
     let mut reader = Reader::new(&environment, Path::new(models))?;
     let film = Film { ffmpeg: Path::new(ffmpeg), path: Path::new(video), seconds, language };
     let on_share = |share: f64| println!("{SHARE}{share}");
-    let shown = match film.find_subtitles(&mut reader, |share| on_share(FINDING * share))? {
-        Some((band, shape)) => film.read(&mut reader, band, shape, |share| on_share(FINDING + (1.0 - FINDING) * share))?,
-        None => Vec::new(),
+    let place = film.find_subtitles(&mut reader, |share| on_share(FINDING * share))?;
+    let (shown, written) = match place {
+        Some((band, shape)) if what == READ => film.read(&mut reader, band, shape, |share| on_share(FINDING + (1.0 - FINDING) * share))?,
+        _ => Default::default(),
     };
-    let found = serde_json::to_vec(&shown).map_err(|e| e.to_string())?;
+    let found = ScreenText { language, area: place.map(|(band, shape)| band.area(shape)), shown, written };
+    let found = serde_json::to_vec(&found).map_err(|e| e.to_string())?;
     fs::write(out, found).map_err(|e| e.to_string())
 }
 
@@ -129,7 +145,8 @@ impl Film<'_> {
                     }
                     let (text, sureness) = reader.read(&lower.part(place.left, place.top, place.right, place.bottom))?;
                     if sureness > 0.8 && text.chars().filter(|c| c.is_alphabetic()).count() >= 2 && is_written(&text, self.language) {
-                        samples.push(Sample { top: (top + place.top) as f64 / height, bottom: (top + place.bottom) as f64 / height, text });
+                        let across = |x: usize| x as f64 / picture.width as f64;
+                        samples.push(Sample { left: across(place.left), right: across(place.right), top: (top + place.top) as f64 / height, bottom: (top + place.bottom) as f64 / height, text });
                     }
                 }
             }
@@ -150,7 +167,8 @@ impl Film<'_> {
         AppChild::spawn(&mut command)
     }
 
-    fn read(&self, reader: &mut Reader, band: Band, shape: f64, on_share: impl Fn(f64)) -> Result<Vec<Shown>, String> {
+    /// The subtitles, and when anything is written where they are.
+    fn read(&self, reader: &mut Reader, band: Band, shape: f64, on_share: impl Fn(f64)) -> Result<(Vec<Shown>, Times), String> {
         let margin = 0.45 * band.row;
         let (top, bottom) = ((band.top - margin).max(0.0), (band.bottom + margin).min(1.0));
         let even = |size: f64| (size / 2.0).round() as usize * 2;
@@ -165,11 +183,13 @@ impl Film<'_> {
         let edges = (edge(band.top), edge(band.bottom));
         let mut picture = Picture::new(width, height);
         let mut read = Vec::new();
+        let mut marks = Vec::new();
         for i in 0.. {
             if pictures.read_exact(&mut picture.pixels).is_err() {
                 break;
             }
             let mut texts = Vec::new();
+            let mut anything = Vec::new();
             for place in reader.find(&picture)? {
                 let size = place.height() as f64 / ROW;
                 // Rather a part of what is written above or below.
@@ -178,11 +198,16 @@ impl Film<'_> {
                     continue;
                 }
                 let (text, sureness) = reader.read(&picture.part(place.left, place.top, place.right, place.bottom))?;
+                // Enough to be covered, even when it is not enough to be translated.
+                if sureness > 0.5 && text.chars().any(char::is_alphanumeric) {
+                    anything.push(text.clone());
+                }
                 if sureness > 0.75 && is_written(&text, self.language) {
                     texts.push(((middle / ROW).round() as usize, place.left, text, sureness));
                 }
             }
             read.push(texts);
+            marks.push(anything);
             if i % RATE == 0 {
                 on_share((i as f64 / RATE as f64 / self.seconds).min(1.0));
             }
@@ -191,7 +216,7 @@ impl Film<'_> {
             return Err("ffmpeg không đọc hết được hình".into());
         }
         let every = 1.0 / RATE as f64;
-        Ok(join(say(read, every, self.language), every))
+        Ok((join(say(read, every, self.language), every), written(&marks, every)))
     }
 }
 

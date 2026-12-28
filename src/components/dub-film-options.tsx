@@ -6,6 +6,7 @@ import { ResultCards, SubtitleForm } from "@/components/dub-result";
 import { DubTranslationOptions, DubVoiceOptions, OPTION_GROUPS } from "@/components/dub-settings";
 import { OptionSection } from "@/components/option-section";
 import { Button } from "@/components/ui/button";
+import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import type { Voice } from "@/lib/api";
 import { hasSubtitles, hasVoice, RESULTS } from "@/lib/dub-result";
 import { describeSubtitles, describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
@@ -18,6 +19,7 @@ interface Props {
   /** Those of the film, or the usual ones when they could not be read. */
   settings: DubbingSettings;
   voices: Voice[];
+  screenTools: DubbingToolsState;
   /** A video to see the subtitles on. */
   sample: { video: string; seconds: number } | null;
   /** Changes whenever episodes may have been approved or added. */
@@ -31,7 +33,7 @@ interface Props {
 type Section = keyof typeof OPTION_GROUPS;
 
 /** What every new episode of a film starts with. */
-export function DubFilmOptions({ film, settings, voices, sample, episodes, onChange, settled, onMove }: Props) {
+export function DubFilmOptions({ film, settings, voices, screenTools, sample, episodes, onChange, settled, onMove }: Props) {
   const [section, setSection] = useState<Section | null>(null);
   /** How many episodes that wait for the approval do not have these names yet. */
   const [without, setWithout] = useState(0);
@@ -84,7 +86,7 @@ export function DubFilmOptions({ film, settings, voices, sample, episodes, onCha
             <>
               <SubtitleForm burn={settings.burnSubtitles} onChange={(burnSubtitles) => change({ burnSubtitles })} />
               {settings.burnSubtitles && section === "subtitles" && sample && <LookPreview video={sample.video} seconds={sample.seconds} look={settings.look} onChange={(look) => change({ look })} height="26vh" />}
-              {settings.burnSubtitles && <LookChoices look={settings.look} onChange={(look) => change({ look })} />}
+              {settings.burnSubtitles && <LookChoices video={sample?.video ?? null} language={film.language} screenTools={screenTools} look={settings.look} onChange={(look) => change({ look })} />}
             </>
           )}
         </OptionSection>

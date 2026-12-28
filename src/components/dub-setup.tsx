@@ -440,7 +440,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
                   {hasSubtitles(settings.adds) && (
                     <OptionSection icon={OPTION_GROUPS.subtitles.icon} name="Kiểu phụ đề" summary={describeSubtitles(settings)} {...part("subtitles")}>
                       <SubtitleForm burn={settings.burnSubtitles} onChange={(burnSubtitles) => change({ burnSubtitles })} />
-                      {settings.burnSubtitles && <LookChoices look={settings.look} onChange={(look) => change({ look })} />}
+                      {settings.burnSubtitles && <LookChoices video={shown?.look ? shown.path : null} language={language} screenTools={screenTools} look={settings.look} onChange={(look) => change({ look })} />}
                     </OptionSection>
                   )}
                   {readAloud && (

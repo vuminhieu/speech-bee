@@ -67,6 +67,7 @@ pub fn run() -> ExitCode {
             app.manage(dubbing::studio::Studio::new(root.clone(), projects.clone(), &logs, program));
             app.manage(dubbing::library::Library::new(projects));
             app.manage(dubbing::tools::Installer::default());
+            app.manage(dubbing::cover_commands::Search::default());
             app.manage(root);
             app.manage(dubbing::queue_worker::Queue::default());
             // Before the queue can work. The app works without it, and the next start tries again.
@@ -150,6 +151,8 @@ pub fn run() -> ExitCode {
             dubbing::commands::run_dubbing,
             dubbing::commands::read_dubbing_ahead,
             dubbing::commands::draw_subtitle_sample,
+            dubbing::cover_commands::find_original_subtitles,
+            dubbing::cover_commands::stop_finding_subtitles,
             dubbing::commands::subtitles_beside,
             dubbing::commands::subtitles_are_vietnamese,
             dubbing::queue_commands::dubbing_queue,

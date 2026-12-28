@@ -1,8 +1,8 @@
 //! Tells the subtitles in a picture from everything else that is written there, and joins what was read in one picture
 //! after the other. Knows nothing about pictures and models.
 
-use super::{han::is_han, project::Language};
-use std::collections::HashMap;
+use super::{cover_times::Area, han::is_han, project::Language};
+use std::collections::{HashMap, HashSet};
 
 /// Different texts a row must have shown to be one of subtitles. A sign or the name of a station stays the same.
 const DIFFERENT: usize = 5;
@@ -95,9 +95,11 @@ fn is_spoken(texts: &[&String], language: Language) -> bool {
     language != Language::English || texts.iter().filter(has_one).count() * 3 >= texts.len()
 }
 
-/// A text in one of the pictures that were looked at first. Top and bottom are shares of the height.
+/// A text in one of the pictures that were looked at first, in shares of the width and height.
 #[derive(Clone, Debug)]
 pub struct Sample {
+    pub left: f64,
+    pub right: f64,
     pub top: f64,
     pub bottom: f64,
     pub text: String,
@@ -110,13 +112,40 @@ pub struct Band {
     pub bottom: f64,
     /// Height of one row.
     pub row: f64,
+    /// Top and bottom of the rows that were seen, without room for one more.
+    pub seen: (f64, f64),
+    /// Left and right end of all that was seen there.
+    pub sides: (f64, f64),
+}
+
+impl Band {
+    /// What to cover, so that the subtitles cannot be seen. `shape` is the height of the picture for a width of one.
+    pub fn area(&self, shape: f64) -> Area {
+        const ABOVE_AND_BELOW: f64 = 0.3;
+        /// The longest one is hardly among those that were seen. In heights of a row.
+        const BESIDE: f64 = 1.5;
+        /// Of the width, on each side of the middle.
+        const LEAST: f64 = 0.3;
+        let (left, right) = self.sides;
+        let more = BESIDE * self.row * shape;
+        // Nearly all subtitles are in the middle. Others start at the same place and end anywhere.
+        let (left, right) = if ((left + right) / 2.0 - 0.5).abs() < 0.05 {
+            let half = (0.5 - left).max(right - 0.5) + more;
+            (0.5 - half.max(LEAST), 0.5 + half.max(LEAST))
+        } else {
+            (left - more, right + 3.0 * more)
+        };
+        let (left, right) = (left.max(0.0), right.min(1.0));
+        let (top, bottom) = ((self.seen.0 - ABOVE_AND_BELOW * self.row).max(0.0), (self.seen.1 + ABOVE_AND_BELOW * self.row).min(1.0));
+        Area { x: left, y: top, width: right - left, height: bottom - top }
+    }
 }
 
 /// `None` when nothing looks like subtitles.
 pub fn find_band(mut samples: Vec<Sample>, language: Language) -> Option<Band> {
     samples.sort_by(|a, b| a.top.total_cmp(&b.top));
     let mut rows: Vec<Vec<Sample>> = Vec::new();
-    for sample in samples {
+    for sample in samples.iter().cloned() {
         let fits = |row: &&mut Vec<Sample>| {
             let (top, bottom) = middle_of(row);
             let height = bottom - top;
@@ -142,7 +171,7 @@ pub fn find_band(mut samples: Vec<Sample>, language: Language) -> Option<Band> {
     own.sort_by_key(|&(_, texts)| std::cmp::Reverse(texts));
     let (&((top, bottom), most), others) = own.split_first()?;
     let row = bottom - top;
-    let mut band = Band { top, bottom, row };
+    let mut band = Band { top, bottom, row, seen: (top, bottom), sides: (1.0, 0.0) };
     for &((top, bottom), texts) in others {
         // The other one of two rows is there less often.
         let gap = (top - band.bottom).abs().min((band.top - bottom).abs());
@@ -150,6 +179,7 @@ pub fn find_band(mut samples: Vec<Sample>, language: Language) -> Option<Band> {
             (band.top, band.bottom) = (band.top.min(top), band.bottom.max(bottom));
         }
     }
+    band.seen = (band.top, band.bottom);
     if band.bottom - band.top < 1.5 * row {
         // A second row can be so rare that none of the pictures had one, and would be missed. Not where another language is.
         let is_free = |from: f64, until: f64| !foreign.iter().any(|&((top, bottom), _): &((f64, f64), usize)| top < until && bottom > from);
@@ -159,6 +189,14 @@ pub fn find_band(mut samples: Vec<Sample>, language: Language) -> Option<Band> {
         }
         if is_free(band.bottom, below) {
             band.bottom = below.min(1.0);
+        }
+    }
+    for sample in &samples {
+        let middle = (sample.top + sample.bottom) / 2.0;
+        if band.top < middle && middle < band.bottom {
+            band.sides = (band.sides.0.min(sample.left), band.sides.1.max(sample.right));
+            // Also a second row that was there only once.
+            band.seen = (band.seen.0.min(sample.top), band.seen.1.max(sample.bottom));
         }
     }
     Some(band)
@@ -176,20 +214,24 @@ fn middle_of(row: &[Sample]) -> (f64, f64) {
 /// A text in the band: its row, where it starts, what it says, and how sure that is.
 pub type Place = (usize, usize, String, f32);
 
-/// What each picture says, without the name of a station and the like, which stays there all the time.
-pub fn say(pictures: Vec<Vec<Place>>, every: f64, language: Language) -> Vec<Read> {
+/// Those of these texts, which were read in `count` pictures, stay there all the time, like the name of a station.
+pub fn fixed<'a>(texts: impl Iterator<Item = &'a String>, count: usize) -> HashSet<String> {
     /// Part of all pictures. No subtitle stays that long.
     const ALWAYS: usize = 4;
     /// Pictures. In a short video a subtitle may be there for much of it.
     const FEWEST: usize = 60;
-    let mut seen: HashMap<String, usize> = HashMap::new();
-    for (.., text, _) in pictures.iter().flatten() {
-        *seen.entry(text.clone()).or_default() += 1;
+    let mut seen: HashMap<&String, usize> = HashMap::new();
+    for text in texts {
+        *seen.entry(text).or_default() += 1;
     }
-    let count = pictures.len();
-    let is_fixed = |text: &str| seen.get(text).is_some_and(|&times| times >= FEWEST && times * ALWAYS > count);
+    seen.into_iter().filter(|&(_, times)| times >= FEWEST && times * ALWAYS > count).map(|(text, _)| text.clone()).collect()
+}
+
+/// What each picture says, without what always stays there.
+pub fn say(pictures: Vec<Vec<Place>>, every: f64, language: Language) -> Vec<Read> {
+    let fixed = fixed(pictures.iter().flatten().map(|(.., text, _)| text), pictures.len());
     let one = |(i, mut places): (usize, Vec<Place>)| {
-        places.retain(|(.., text, _)| !is_fixed(text));
+        places.retain(|(.., text, _)| !fixed.contains(text));
         places.sort_by_key(|&(row, left, ..)| (row, left));
         let texts: Vec<_> = places.iter().map(|(.., text, _)| text.trim()).collect();
         Read { seconds: i as f64 * every, sureness: places.iter().map(|place| place.3).fold(1.0, f32::min), text: texts.join(if language == Language::Chinese { "" } else { " " }) }
@@ -278,7 +320,7 @@ mod tests {
     use super::*;
 
     fn sample(top: f64, text: impl Into<String>) -> Sample {
-        Sample { top, bottom: top + 0.06, text: text.into() }
+        Sample { left: 0.3, right: 0.7, top, bottom: top + 0.06, text: text.into() }
     }
 
     fn many(top: f64, count: usize) -> Vec<Sample> {
@@ -320,6 +362,24 @@ mod tests {
         samples.extend(many(0.5, 6));
         let band = find_band(samples, Language::Chinese).unwrap();
         assert!(band.top < 0.84 && band.bottom > 0.95 && band.row < 0.061, "{band:?}");
+    }
+
+    #[test]
+    fn what_is_covered_leaves_room_for_longer_subtitles() {
+        let near = |a: Area, b: [f64; 4]| [a.x, a.y, a.width, a.height].iter().zip(b).all(|(a, b)| (a - b).abs() < 0.005);
+        let band = find_band(many(0.8, 20), Language::Chinese).unwrap();
+        assert!(near(band.area(0.5625), [0.2, 0.782, 0.6, 0.1]), "{:?}", band.area(0.5625));
+        // One of them had two rows.
+        let two = find_band([many(0.8, 20), vec![sample(0.73, "你好")]].concat(), Language::Chinese).unwrap();
+        assert!(near(two.area(0.5625), [0.2, 0.712, 0.6, 0.17]), "{:?}", two.area(0.5625));
+        // All start at the left.
+        let samples = many(0.8, 20).into_iter().enumerate().map(|(i, sample)| Sample { left: 0.1, right: 0.2 + 0.01 * i as f64, ..sample });
+        let area = find_band(samples.collect(), Language::Chinese).unwrap().area(0.5625);
+        assert!(near(area, [0.049, 0.782, 0.493, 0.1]), "{area:?}");
+        // Nothing leaves the picture.
+        let samples = many(0.93, 20).into_iter().map(|sample| Sample { left: 0.01, right: 0.99, ..sample });
+        let area = find_band(samples.collect(), Language::Chinese).unwrap().area(0.5625);
+        assert!(area.x == 0.0 && area.width == 1.0 && area.y + area.height <= 1.0, "{area:?}");
     }
 
     #[test]

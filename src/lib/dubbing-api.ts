@@ -1,7 +1,7 @@
 /** Typed wrappers around the Rust commands in `src-tauri/src/dubbing/commands.rs`. */
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { Clip } from "@/lib/api";
-import type { SubtitleLook } from "@/lib/dub-look";
+import type { Area, SubtitleLook } from "@/lib/dub-look";
 import type { Redo } from "@/lib/dub-redo";
 
 /** What is spoken in the video. */
@@ -134,7 +134,7 @@ export interface Dubbing extends DubbingSettings {
   /** It is of the kind that would be made now, so that the new one may take its place. */
   lastVideoFits: boolean;
   /** Every video that was written, also those that are gone. */
-  exports: { path: string; /** Where it may be wrong. Null when nobody looked. */ problems: VideoProblem[] | null }[];
+  exports: { path: string; /** Where it may be wrong. Null when nobody looked. */ problems: VideoProblem[] | null; /** What should be covered only at times is covered all the time: no subtitles were found there. */ alwaysCovered: boolean }[];
   /** Some lines were read before the user changed how their words are read. */
   outdatedWords: boolean;
   /** The kind of video, names or notes were changed since, and the translator was not told. */
@@ -270,6 +270,9 @@ export const subtitlesAreVietnamese = (path: string) => invoke<boolean>("subtitl
 /** Resolves to the path of a picture: a frame of the video with this subtitle, as the finished video would have it. */
 export const drawSubtitleSample = (video: string, look: SubtitleLook, seconds: number, text: string) =>
   invoke<string>("draw_subtitle_sample", { video, look, seconds, text });
+/** Where a video has subtitles of its own in its picture. Null when it has none. Ends the search before. */
+export const findOriginalSubtitles = (video: string, language: DubbingLanguage) => invoke<Area | null>("find_original_subtitles", { video, language });
+export const stopFindingSubtitles = () => invoke<void>("stop_finding_subtitles");
 /** Forgets what has to be made anew; running or remaking it does the rest. Fails before anything is lost when the video could not be made. */
 export const redoDubbing = (id: string, settings: DubbingSettings, redo: Redo, stopForReview: boolean, replace: boolean) =>
   invoke<Dubbing>("redo_dubbing", { id, settings, redo, stopForReview, replace });

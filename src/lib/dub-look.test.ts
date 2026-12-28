@@ -7,7 +7,11 @@ test("subtitles move into the covered area and back", () => {
   // The area reaches from 6 to 18 per cent above the lower edge.
   assert.ok(bottomPercent(covered) >= 6 && bottomPercent(covered) <= 14, String(bottomPercent(covered)));
   assert.equal(covered.cover?.solid, false);
-  assert.equal(withCover(withCover(covered, USUAL_COVER, true), { ...USUAL_COVER, y: 0.5 }).cover?.solid, true);
+  assert.equal(withCover(withCover(covered, USUAL_COVER, { solid: true }), { ...USUAL_COVER, y: 0.5 }).cover?.solid, true);
+  // New ones only while there is something to cover, and that is kept like the rest.
+  assert.equal(covered.cover?.timed, true);
+  const always = withCover(covered, USUAL_COVER, { timed: false });
+  assert.equal(withCover(always, { ...USUAL_COVER, y: 0.5 }, { solid: true }).cover?.timed, false);
   assert.deepEqual(withCover(covered, null), USUAL_LOOK);
   // A place the user chose without covering anything stays.
   assert.equal(withCover({ ...USUAL_LOOK, bottom: 50 }, null).bottom, 50);
