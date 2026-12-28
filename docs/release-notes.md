@@ -2,6 +2,15 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.12.0
+
+- Che phụ đề gốc in sẵn trong hình: vùng che giờ chỉ hiện khi phụ đề gốc hiện ra, không còn mờ hay đen suốt phim. Muốn như cũ thì chọn Suốt video ở mục Che lúc nào.
+- Nút Tìm chỗ phụ đề: máy tự đặt vùng che vào chỗ phụ đề gốc, không phải khoanh tay. Vẫn kéo chuột trên hình để sửa được.
+- Không tìm thấy phụ đề ở vùng che thì vùng đó được che suốt video, và ứng dụng báo khi ghi xong.
+- Máy chỉ tìm phụ đề cùng tiếng gốc của video. Chữ quá mờ có thể bị sót và lộ ra, gặp vậy thì chọn Suốt video.
+- Video chưa được đọc phụ đề sẽ ghi lâu hơn một chút, vì máy phải đọc hình trước. Video tiếng Anh cần tải thêm khoảng 31 MB nếu bạn chưa tải.
+- Video đã làm từ trước vẫn che suốt video. Muốn đổi thì mở Tùy chọn, mục Video và phụ đề, chọn Khi có chữ rồi tạo lại video.
+
 ## 0.11.0
 
 - Chọn tiếng gốc xong, ứng dụng hỏi video có sẵn phụ đề tiếng đó không. Chọn Có, dùng luôn thì máy dịch thẳng từ phụ đề, không phải nghe lời nói nên không nghe nhầm. Dùng được cả phụ đề in trong hình lẫn phụ đề đi kèm tệp.
