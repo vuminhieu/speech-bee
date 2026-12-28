@@ -2,6 +2,14 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.10.0
+
+- Ghi video xong, ứng dụng tự mở lại tệp và so với video gốc cùng tiếng đã trộn. Chỗ nào khác lạ thì hiện mốc giờ để bạn xem: hình bị cụt hoặc sai, tiếng bị mất, câu đọc bị sót.
+- Câu bị sót có nút Tới câu này để tới thẳng câu đó.
+- Trong hàng đợi, danh sách và trang của phim, video cần xem lại hiện màu vàng. Để chạy qua đêm thì sáng ra biết ngay tập nào nên xem.
+- Máy có thể báo nhầm. Xem thấy ổn thì bấm Đã xem, video ổn.
+- Phần này không biết bản dịch hay giọng đọc có đúng không, và có thể bỏ sót chỗ hỏng rất ngắn. Video ghi từ trước không được kiểm lại.
+
 ## 0.9.1
 
 - Câu được rút gọn cho kịp hình ít bị sai nghĩa hơn. Trước đây "không bán cho ông ấy" có lúc thành "không bán ông".
