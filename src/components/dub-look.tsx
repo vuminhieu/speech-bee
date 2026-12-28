@@ -1,11 +1,13 @@
 import { SpinnerIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { type PointerEvent, useEffect, useRef, useState } from "react";
+import { DubCover } from "@/components/dub-cover";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
-import { areaBetween, bottomPercent, fromPercent, HIGHEST, nudged, SIZES, type SubtitleLook, USUAL_COVER, USUAL_LOOK, withCover } from "@/lib/dub-look";
-import { drawSubtitleSample, fileUrl } from "@/lib/dubbing-api";
+import { areaBetween, bottomPercent, fromPercent, HIGHEST, nudged, SIZES, type SubtitleLook, USUAL_LOOK, withCover } from "@/lib/dub-look";
+import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
+import { type DubbingLanguage, drawSubtitleSample, fileUrl } from "@/lib/dubbing-api";
 import { clock, errorMessage } from "@/lib/format";
 
 const SAMPLE = "Phụ đề tiếng Việt sẽ trông như thế này,\nkể cả khi câu dài hai dòng.";
@@ -18,11 +20,6 @@ const BEHIND: { id: SubtitleLook["behind"]; name: string }[] = [
   { id: "edges", name: "Viền đen" },
   { id: "box", name: "Nền đen mờ" },
 ];
-const COVERS = [
-  { id: "none", name: "Không che" },
-  { id: "blur", name: "Làm mờ" },
-  { id: "solid", name: "Nền đen" },
-] as const;
 
 interface Props {
   /** Path of the video the sample is taken from. */
@@ -33,12 +30,20 @@ interface Props {
   onChange: (look: SubtitleLook) => void;
 }
 
+interface ChoiceProps extends Pick<Props, "look" | "onChange"> {
+  /** Null when there is none to look at. */
+  video: string | null;
+  /** Null until it is chosen. */
+  language: DubbingLanguage | null;
+  screenTools: DubbingToolsState;
+}
+
 /** Its choices beside a frame of the video that shows them. */
-export function LookEditor(props: Props) {
+export function LookEditor(props: Props & Pick<ChoiceProps, "language" | "screenTools">) {
   return (
     <div className="grid gap-6 md:grid-cols-[minmax(0,1.6fr)_minmax(15rem,1fr)]">
       <LookPreview {...props} />
-      <LookChoices look={props.look} onChange={props.onChange} />
+      <LookChoices video={props.video} language={props.language} screenTools={props.screenTools} look={props.look} onChange={props.onChange} />
     </div>
   );
 }
@@ -132,8 +137,7 @@ export function LookPreview({ video, seconds, look, onChange, height = "52vh" }:
   );
 }
 
-export function LookChoices({ look, onChange }: Pick<Props, "look" | "onChange">) {
-  const cover = look.cover;
+export function LookChoices({ video, language, screenTools, look, onChange }: ChoiceProps) {
   return (
     <div className="grid content-start gap-5">
       <SegmentedChoice label="Cỡ chữ" options={SIZES} value={String(look.size)} onChange={(size) => onChange(look.cover ? withCover({ ...look, size: Number(size) }, look.cover) : { ...look, size: Number(size) })} />
@@ -143,15 +147,7 @@ export function LookChoices({ look, onChange }: Pick<Props, "look" | "onChange">
         <p className="mb-2 text-sm font-medium">Cách mép dưới {bottomPercent(look)}%</p>
         <Slider aria-label="Khoảng cách tới mép dưới" min={0} max={HIGHEST} step={1} value={[bottomPercent(look)]} onValueChange={([percent]) => onChange({ ...look, bottom: fromPercent(percent) })} />
       </div>
-      <div>
-        <SegmentedChoice
-          label="Che chữ có sẵn trong hình"
-          options={[...COVERS]}
-          value={!cover ? "none" : cover.solid ? "solid" : "blur"}
-          onChange={(kind) => onChange(withCover(look, kind === "none" ? null : (cover ?? USUAL_COVER), kind === "solid"))}
-        />
-        {cover && <p className="text-muted-foreground mt-1.5 text-sm">Vùng này được che suốt video, và phụ đề Việt nằm vào đó.</p>}
-      </div>
+      <DubCover video={video} language={language} screenTools={screenTools} look={look} onChange={onChange} />
       <Button variant="ghost" size="sm" className="justify-self-start" disabled={JSON.stringify(look) === JSON.stringify(USUAL_LOOK)} onClick={() => onChange(USUAL_LOOK)}>
         Trả về kiểu ban đầu
       </Button>

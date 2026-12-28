@@ -1,13 +1,18 @@
 /** How subtitles look when they are drawn into the picture. The same as `src-tauri/src/dubbing/look.rs`. */
 
-/** An area of the picture, in shares of its width and height. */
-export interface Cover {
+/** Part of the picture, in shares of its width and height. */
+export interface Area {
   x: number;
   y: number;
   width: number;
   height: number;
+}
+
+export interface Cover extends Area {
   /** Black instead of blurred. */
   solid: boolean;
+  /** Only while subtitles of the original are there, not all the time. */
+  timed: boolean;
 }
 
 export interface SubtitleLook {
@@ -23,7 +28,7 @@ export interface SubtitleLook {
 const PARTS = 288;
 export const USUAL_LOOK: SubtitleLook = { size: 16, bottom: 10, colour: "white", behind: "edges", cover: null };
 /** Where most videos have their subtitles. */
-export const USUAL_COVER: Omit<Cover, "solid"> = { x: 0.1, y: 0.82, width: 0.8, height: 0.12 };
+export const USUAL_COVER: Area = { x: 0.1, y: 0.82, width: 0.8, height: 0.12 };
 /** Highest place for subtitles, in per cent. */
 export const HIGHEST = 80;
 
@@ -41,18 +46,18 @@ const within = (value: number, least: number, most: number) => Math.min(most, Ma
 const SMALLEST = 0.03;
 
 /** One row of text sits in the middle of the area, and a second one still near it. */
-export const bottomInside = (cover: Omit<Cover, "solid">, size: number) =>
+export const bottomInside = (cover: Area, size: number) =>
   Math.round((1 - cover.y - cover.height) * PARTS + Math.max(0, (cover.height * PARTS - size * 1.2) / 2));
 
 /** Covers another area, and moves the subtitles there. */
-export function withCover(look: SubtitleLook, area: Omit<Cover, "solid"> | null, solid = look.cover?.solid ?? false): SubtitleLook {
+export function withCover(look: SubtitleLook, area: Area | null, { solid = look.cover?.solid ?? false, timed = look.cover?.timed ?? true }: Partial<Pick<Cover, "solid" | "timed">> = {}): SubtitleLook {
   if (!area) return { ...look, cover: null, bottom: look.cover ? USUAL_LOOK.bottom : look.bottom };
   const { x, y, width, height } = area;
-  return { ...look, cover: { x, y, width, height, solid }, bottom: bottomInside(area, look.size) };
+  return { ...look, cover: { x, y, width, height, solid, timed }, bottom: bottomInside(area, look.size) };
 }
 
 /** The area between two points, given in shares of the picture. */
-export function areaBetween(from: { x: number; y: number }, to: { x: number; y: number }): Omit<Cover, "solid"> {
+export function areaBetween(from: { x: number; y: number }, to: { x: number; y: number }): Area {
   const [left, right] = [from.x, to.x].map((x) => within(x, 0, 1)).sort((a, b) => a - b);
   const [top, bottom] = [from.y, to.y].map((y) => within(y, 0, 1)).sort((a, b) => a - b);
   const [width, height] = [Math.max(SMALLEST, right - left), Math.max(SMALLEST, bottom - top)];
@@ -60,7 +65,7 @@ export function areaBetween(from: { x: number; y: number }, to: { x: number; y: 
 }
 
 /** For the keyboard: arrows move the area, and with Shift its lower right corner. Null for other keys. */
-export function nudged(area: Omit<Cover, "solid">, key: string, resize: boolean): Omit<Cover, "solid"> | null {
+export function nudged(area: Area, key: string, resize: boolean): Area | null {
   const step = 0.01;
   const by = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[key];
   if (!by) return null;

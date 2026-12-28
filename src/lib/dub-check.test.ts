@@ -1,15 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { describeProblem, lineOf, problemsOf, watchText } from "./dub-check.ts";
+import { describeProblem, isAlwaysCovered, lineOf, problemsOf, watchText } from "./dub-check.ts";
 
 const missing = { fault: "lineMissing", from: 760.2, until: 762 } as const;
 
 test("only what was found in the newest video counts", () => {
-  const exports = [{ path: "a.mp4", problems: [missing] }, { path: "b.mp4", problems: [] }, { path: "c.mp4", problems: null }];
+  const exports = [
+    { path: "a.mp4", problems: [missing], alwaysCovered: true },
+    { path: "b.mp4", problems: [], alwaysCovered: false },
+    { path: "c.mp4", problems: null, alwaysCovered: false },
+  ];
   assert.deepEqual(problemsOf({ exports, lastVideo: "a.mp4" }), [missing]);
   assert.deepEqual(problemsOf({ exports, lastVideo: "b.mp4" }), []);
   assert.equal(problemsOf({ exports, lastVideo: "c.mp4" }), null);
   assert.equal(problemsOf({ exports, lastVideo: null }), null);
+  assert.deepEqual(["a.mp4", "b.mp4", null].map((lastVideo) => isAlwaysCovered({ exports, lastVideo })), [true, false, false]);
 });
 
 test("a problem says when and what", () => {

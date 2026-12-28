@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn what_is_covered_is_not_compared() {
-        let cover = Cover { x: 0.0, y: 0.5, width: 1.0, height: 0.5, solid: true };
+        let cover = Cover { x: 0.0, y: 0.5, width: 1.0, height: 0.5, solid: true, timed: false };
         let free = uncovered(Some(cover));
         let bars: Vec<u8> = (0..COLUMNS * ROWS).map(|i| if i % 7 < 3 { 200 } else { 30 }).collect();
         let covered: Vec<u8> = bars.iter().enumerate().map(|(i, &v)| if i / COLUMNS >= ROWS / 2 { 0 } else { v }).collect();

@@ -54,7 +54,7 @@ pub fn words_in_video(reader: &ScreenReader, video: &Path, seconds: f64, languag
     }
     let shown = reader.read(video, seconds, language, job, on_share);
     job.check()?;
-    let lines = shown.map(|shown| from_screen(heal(shown), language)).unwrap_or_else(|e| {
+    let lines = shown.map(|found| from_screen(heal(found.shown), language)).unwrap_or_else(|e| {
         app_log::note("screen", &e);
         Vec::new()
     });

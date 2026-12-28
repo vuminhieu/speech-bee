@@ -16,7 +16,7 @@ impl Setup {
         std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào các bạn\n\n").unwrap();
         let video = self.tools.probe(film).unwrap();
         let out = self.folder.join("bản lồng tiếng").with_extension(video.container.extension());
-        write_video(&self.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: false, look: Look::default(), folder: &self.folder }, &out, &Job::default(), |_| {}).unwrap();
+        write_video(&self.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: false, look: Look::default(), covered: None, folder: &self.folder }, &out, &Job::default(), |_| {}).unwrap();
         out
     }
 
@@ -98,7 +98,7 @@ fn the_sound_is_where_it_was_mixed() {
         let subtitles = setup.folder.join("s.srt");
         std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào\n\n").unwrap();
         let out = setup.folder.join(format!("out-{name}"));
-        write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: false, look: Look::default(), folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+        write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: false, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
         let start_of = |file: &Path| {
             let text = setup.ask("ffmpeg", "-i", file, "-map 0:a:0 -af silencedetect=noise=-30dB:d=0.5,ametadata=print:key=lavfi.silence_end:file=- -f null -");
             let end = text.lines().find_map(|line| line.strip_prefix("lavfi.silence_end=")).unwrap_or_else(|| panic!("{name}: {text}"));
@@ -206,7 +206,7 @@ fn subtitles_can_be_drawn_into_the_picture() {
     let (sound, subtitles) = (setup.folder.join("mix.wav"), setup.folder.join("s.srt"));
     std::fs::copy(setup.folder.join("phụ đề.srt"), &subtitles).unwrap();
     let out = setup.folder.join("burned.mp4");
-    write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look: Look::default(), folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+    write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
     // The same frames at the same times, but with letters while the subtitle is shown.
     let times = |file: &Path| {
         let mut times: Vec<_> = setup.frames(file).iter().map(|f| f.split(',').next().unwrap().to_owned()).collect();
@@ -232,7 +232,7 @@ fn drawing_subtitles_keeps_times_finer_than_the_frame_rate() {
     std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào\n\n").unwrap();
     let out = setup.folder.join("burned.mp4");
     let video = setup.tools.probe(&film).unwrap();
-    write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look: Look::default(), folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+    write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
     let times = |file: &Path| {
         let mut times: Vec<f64> = setup.frames(file).iter().map(|f| f.split(',').next().unwrap().parse().unwrap()).collect();
         times.sort_by(f64::total_cmp);
@@ -253,7 +253,7 @@ fn the_original_file_is_never_touched() {
     setup.dub(&film, 3.0);
     let video = setup.tools.probe(&film).unwrap();
     let (sound, subtitles) = (setup.folder.join("mix.wav"), setup.folder.join("phụ đề.srt"));
-    let parts = Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: false, look: Look::default(), folder: &setup.folder };
+    let parts = Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: false, look: Look::default(), covered: None, folder: &setup.folder };
     // The same file, written in another way.
     let same = setup.folder.join(".").join("A.MP4");
     let refused = write_video(&setup.tools, &parts, &same, &Job::default(), |_| {});
@@ -273,7 +273,7 @@ fn cancelling_leaves_no_output() {
     let (sound, subtitles) = (setup.folder.join("mix.wav"), setup.folder.join("phụ đề.srt"));
     let job = Job::default();
     // Reported once more after the last frame, so a quick machine may be finished by then.
-    let result = write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: false, look: Look::default(), folder: &setup.folder }, &done, &job, |_| job.cancel());
+    let result = write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: false, look: Look::default(), covered: None, folder: &setup.folder }, &done, &job, |_| job.cancel());
     if result.is_ok() {
         std::fs::remove_file(&done).unwrap();
     }
@@ -352,7 +352,7 @@ fn with_subtitles_only_picture_and_sound_are_the_original_ones() {
         let film = setup.make(name, &format!("{before} {PICTURE} {before} {SOUND} {before} -f lavfi -i sine=frequency=500:duration=3 -map 0 -map 1 -map 2 -metadata:s:a:0 language=eng -metadata:s:a:1 language=fra {encode}"));
         let video = setup.tools.probe(&film).unwrap();
         let out = setup.folder.join(format!("out-{name}")).with_extension(video.container.extension());
-        write_video(&setup.tools, &Parts { video: &video, sound: None, subtitles: Some(&subtitles), burn: false, look: Look::default(), folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+        write_video(&setup.tools, &Parts { video: &video, sound: None, subtitles: Some(&subtitles), burn: false, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
         setup.assert_same_picture(&film, &out);
         assert_eq!(sounds(&setup, &out), sounds(&setup, &film), "{name}");
         let tracks = setup.tracks(&out);
@@ -384,7 +384,7 @@ fn with_the_voice_only_there_are_no_vietnamese_subtitles() {
             let video = setup.tools.probe(film).unwrap();
             let out = setup.folder.join(format!("out-{name}"));
             // Nothing to draw: the picture stays the original one.
-            write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: None, burn: true, look: Look::default(), folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+            write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: None, burn: true, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
             setup.assert_same_picture(film, &out);
             let tracks = setup.tracks(&out);
             assert!(tracks.matches("audio").count() == 1 && tracks.contains("audio,1,vie"), "{tracks}");
@@ -405,7 +405,7 @@ fn sound_that_cannot_be_copied_is_encoded_again() {
     std::fs::rename(made, &film).unwrap();
     let out = setup.folder.join("out.mp4");
     let video = setup.tools.probe(&film).unwrap();
-    write_video(&setup.tools, &Parts { video: &video, sound: None, subtitles: Some(&subtitles), burn: false, look: Look::default(), folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+    write_video(&setup.tools, &Parts { video: &video, sound: None, subtitles: Some(&subtitles), burn: false, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
     setup.assert_same_picture(&film, &out);
     assert!(setup.tracks(&out).contains("aac,audio"), "{}", setup.tracks(&out));
 }
@@ -419,7 +419,7 @@ fn drawing_subtitles_keeps_the_original_sound_in_time() {
         let film = setup.make("a.mp4", &format!("-y {before} -f lavfi -i color=black:size=640x360:rate=25:duration=3 {before} {SOUND} {ENCODE}"));
         let video = setup.tools.probe(&film).unwrap();
         let out = setup.folder.join("burned.mp4");
-        write_video(&setup.tools, &Parts { video: &video, sound: None, subtitles: Some(&subtitles), burn: true, look: Look::default(), folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+        write_video(&setup.tools, &Parts { video: &video, sound: None, subtitles: Some(&subtitles), burn: true, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
         let hash = |file: &Path| setup.ask("ffmpeg", "-i", file, "-map 0:a -c copy -f streamhash -hash md5 -");
         assert_eq!(hash(&out), hash(&film));
         assert!(!setup.tracks(&out).contains("subtitle"), "would be shown on top of the drawn ones");
@@ -458,7 +458,7 @@ fn drawing_into_an_hdr_picture_gives_the_usual_colours() {
         check_drawing(&setup.tools, &video, &setup.folder, &Job::default()).unwrap();
         let write = |burn: bool| {
             let out = setup.folder.join(format!("out-{burn}-{name}"));
-            write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn, look: Look::default(), folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+            write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
             out
         };
         // On a layer of their own they leave the HDR picture alone.
@@ -493,6 +493,37 @@ fn a_picture_that_cannot_be_drawn_on_is_noticed_early() {
 
 #[test]
 #[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+fn something_is_covered_only_at_its_times() {
+    use crate::dubbing::look::Cover;
+    let setup = Setup::new();
+    let picture = "-f lavfi -i color=0x2040A0:size=640x360:rate=25:duration=4";
+    let bar = "-vf drawbox=x=100:y=300:w=440:h=30:color=white:t=fill";
+    let film = setup.make("a.mp4", &format!("{picture} {SOUND} {bar} {ENCODE}"));
+    // The sound starts first, and the picture a second later. It is kept that way.
+    let late = setup.make("late.mkv", &format!("-itsoffset 1 {picture} {SOUND} {bar} {ENCODE}"));
+    let sound = setup.make("mix.wav", "-y -f lavfi -i sine=duration=3 -ac 2 -ar 44100");
+    let subtitles = setup.folder.join("s.srt");
+    std::fs::write(&subtitles, "1\n00:00:00,000 --> 00:00:00,100\nA\n\n").unwrap();
+    let is_white = |path: &Path, at: f64| {
+        let args = ["-v", "error", "-ss", &at.to_string(), "-i", path.to_str().unwrap(), "-frames:v", "1", "-vf", "crop=20:8:300:310,scale=1:1,format=gray", "-f", "rawvideo", "-"].map(str::to_owned);
+        std::process::Command::new(setup.tools.program("ffmpeg")).args(args).output().unwrap().stdout[0] > 235
+    };
+    for (film, first) in [(&film, 0.2), (&late, 1.2)] {
+        let video = setup.tools.probe(film).unwrap();
+        for solid in [true, false] {
+            let look = Look { cover: Some(Cover { x: 0.1, y: 0.7, width: 0.8, height: 0.28, solid, timed: true }), ..Look::default() };
+            let out = setup.folder.join("out").with_extension(film.extension().unwrap());
+            let parts = Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look, covered: Some(&[(1.5, 2.0), (2.5, 2.8)]), folder: &setup.folder };
+            write_video(&setup.tools, &parts, &out, &Job::default(), |_| {}).unwrap();
+            let seen = [first, 1.4, 1.6, 1.9, 2.1, 2.4, 2.6, 2.7, 2.9].map(|at| is_white(&out, at));
+            assert_eq!(seen, [true, true, false, false, true, true, false, false, true], "{film:?} {solid}");
+        }
+    }
+    assert!(!setup.files().iter().any(|name| name.ends_with(".txt")));
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
 fn subtitles_look_as_chosen_and_hide_what_is_below() {
     use crate::dubbing::look::{Behind, Colour, Cover};
     let setup = Setup::new();
@@ -504,12 +535,12 @@ fn subtitles_look_as_chosen_and_hide_what_is_below() {
     let video = setup.tools.probe(&film).unwrap();
     let write = |name: &str, look: Look| {
         let out = setup.folder.join(name);
-        write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+        write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look, covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
         assert_eq!(setup.frames(&out).len(), 75, "{name}");
         out
     };
     let near = |got: &[u8], want: [i32; 3]| got.iter().zip(want).all(|(&got, want)| (i32::from(got) - want).abs() < 30);
-    let cover = |solid| Some(Cover { x: 0.1, y: 0.78, width: 0.8, height: 0.18, solid });
+    let cover = |solid| Some(Cover { x: 0.1, y: 0.78, width: 0.8, height: 0.18, solid, timed: false });
     // At 2.5 s no subtitle is shown, so only the cover is seen.
     let bar = "20:8:300:310";
     assert!(near(&setup.colour(&write("plain.mp4", Look::default()), bar), [255, 255, 255]));

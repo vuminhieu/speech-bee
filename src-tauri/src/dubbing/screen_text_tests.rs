@@ -18,6 +18,7 @@ fn a_real_video_is_read() {
         std::env::var_os("SPEECH_BEE_SECONDS").expect("set SPEECH_BEE_SECONDS"),
         std::env::var_os("SPEECH_BEE_LANGUAGE").unwrap_or(CHINESE.into()),
         out.clone().into_os_string(),
+        std::env::var_os("SPEECH_BEE_WHAT").unwrap_or(READ.into()),
     ];
     work(&args).unwrap();
     println!("RESULT {:.1}s {}", started.elapsed().as_secs_f64(), fs::read_to_string(&out).unwrap());
@@ -48,7 +49,7 @@ fn a_broken_call_is_an_error() {
 fn a_real_video_is_corrected() {
     use crate::dubbing::{project::Name, screen_correct::{correct, Sounds}, sentences::sentences, transcribe_chinese::transcribe_chinese};
     let root = DataRoot::at(Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap());
-    let shown: Vec<Shown> = serde_json::from_slice(&fs::read(std::env::var_os("SPEECH_BEE_SHOWN").expect("set SPEECH_BEE_SHOWN")).unwrap()).unwrap();
+    let shown = ScreenText::open(Path::new(&std::env::var_os("SPEECH_BEE_SHOWN").expect("set SPEECH_BEE_SHOWN")), Language::Chinese).unwrap().shown;
     let video = Ffmpeg::in_root(&root).probe(Path::new(&std::env::var_os("SPEECH_BEE_VIDEO").expect("set SPEECH_BEE_VIDEO"))).unwrap();
     let wav = std::env::temp_dir().join(format!("speech-bee-screen-{}.wav", std::process::id()));
     let job = Job::default();

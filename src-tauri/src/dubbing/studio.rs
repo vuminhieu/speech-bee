@@ -2,6 +2,7 @@
 
 use super::{
     check_video::{check, Finished, Sound},
+    cover_times::{Area, ScreenText},
     exports::{mark, Export, WRITTEN_SUBTITLES},
     job::Job,
     llama_server::LlamaServer,
@@ -17,7 +18,7 @@ use super::{
     subtitles,
     transcribe::transcribe,
     transcribe_chinese::transcribe_chinese,
-    tools::check_models,
+    tools::{check_models, check_reader},
     translate::translate,
     video_subtitles::words_in_video,
     write_video::{check_copy, check_drawing, draw_sample, write_video, Parts},
@@ -40,7 +41,7 @@ pub const ORIGINAL: &str = "original.wav";
 pub const BACKGROUND: &str = "background.wav";
 /// The finished sound: what the exported video has as its first sound track.
 pub const DUBBED: &str = "dubbed.wav";
-/// The Chinese subtitles that are part of the picture, and when they are there.
+/// The subtitles that are part of the picture, where they are and when.
 const SCREEN_TEXT: &str = "screen-text.json";
 /// A frame of the video.
 pub const PICTURE: &str = "picture.jpg";
@@ -103,6 +104,16 @@ impl Studio {
         draw_sample(&self.ffmpeg, &self.probe(video)?, look, seconds, text, out)
     }
 
+    /// Where a video has subtitles of its own in its picture, if it has any.
+    pub fn find_subtitles(&self, video: &Path, language: Language, job: &Job) -> Result<Option<Area>, String> {
+        check_reader(&self.root)?;
+        let seconds = self.probe(video)?.seconds;
+        let out = std::env::temp_dir().join(format!("speech-bee-{}.json", uuid::Uuid::new_v4().simple()));
+        let found = self.screen(&out).find(video, seconds, language, job);
+        let _ = fs::remove_file(&out);
+        found
+    }
+
     /// Fails when the finished video needs subtitles drawn into it, and this computer cannot do that.
     pub fn check_drawing(&self, project: &Project, last: Step, job: &Job) -> Result<(), String> {
         if last < Step::Write || project.is_finished(Step::Write) || !project.draws_subtitles() {
@@ -157,7 +168,7 @@ impl Studio {
         }
         refuse_other_video(project, seconds)?;
         if project.source.is_some() {
-            for name in [ORIGINAL, BACKGROUND] {
+            for name in [ORIGINAL, BACKGROUND, SCREEN_TEXT] {
                 let _ = fs::remove_file(self.projects.join(&project.id).join(name));
             }
             project.undo(&[Step::RemoveVoice, Step::Mix, Step::Write]);
@@ -325,7 +336,27 @@ impl Studio {
         fs::write(&new_subtitles, &text).map_err(|e| format!("Không ghi được {}: {e}", new_subtitles.display()))?;
         // ffmpeg does not open an empty one.
         let subtitles = Some(&*new_subtitles).filter(|_| !cues.is_empty());
-        let parts = Parts { video: &video, sound: adds.voice().then_some(&*dubbed), subtitles, burn: project.burn_subtitles, look: project.look, folder: &folder };
+        let cover = project.look.cover.filter(|_| project.burn_subtitles && !cues.is_empty());
+        /// Part of the time, when the subtitles of the original still have to be read. They say when to cover them.
+        const READING: f64 = 0.4;
+        let mut read = 0.0;
+        let covered = match cover.filter(|cover| cover.timed) {
+            Some(cover) => {
+                let text = match ScreenText::open(&folder.join(SCREEN_TEXT), project.language) {
+                    Some(text) => Some(text),
+                    None => {
+                        read = READING;
+                        self.screen_text(&video, project.language, &folder, job, |share| on_share(READING * share))?
+                    }
+                };
+                Some(text.and_then(|text| text.times_for(&cover, video.seconds)))
+            }
+            None => None,
+        };
+        let on_share = |share: f64| on_share(read + (1.0 - read) * share);
+        let always_covered = covered == Some(None);
+        let covered = covered.flatten();
+        let parts = Parts { covered: covered.as_deref(), video: &video, sound: adds.voice().then_some(&*dubbed), subtitles, burn: project.burn_subtitles, look: project.look, folder: &folder };
         // Encoding the picture takes much longer than looking at it.
         let writing = if project.draws_subtitles() { 0.95 } else { 0.3 };
         let written = write_video(&self.ffmpeg, &parts, &out, job, |share| on_share(writing * share));
@@ -344,7 +375,6 @@ impl Studio {
             let voice = folder.join(VOICE_TRACK);
             let sound = adds.voice().then_some(Sound { whole: &dubbed, voice: &voice, lines: &project.lines });
             let drawn = if project.burn_subtitles { &*cues } else { &[] };
-            let cover = project.look.cover.filter(|_| !drawn.is_empty());
             let finished = Finished { original: &video, path: &out, sound, drawn, cover, folder: &folder };
             // The video is there, whatever becomes of looking at it.
             let problems = check(&self.ffmpeg, &finished, job, |share| on_share(writing + (1.0 - writing) * share));
@@ -352,6 +382,7 @@ impl Studio {
                 app_log::note("check", e);
             }
             export.problems = problems.ok();
+            export.always_covered = always_covered;
             project.remember_export(export);
         }
         Ok(())
@@ -361,14 +392,20 @@ impl Studio {
         ScreenReader { program: &self.program, root: &self.root, ffmpeg: &self.ffmpeg, out }
     }
 
+    /// Reads the subtitles in the picture. `None` when that is not possible. Fails only when the job is cancelled.
+    fn screen_text(&self, video: &Video, language: Language, folder: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<Option<ScreenText>, String> {
+        let found = check_reader(&self.root).and_then(|()| self.screen(&folder.join(SCREEN_TEXT)).read(&video.path, video.seconds, language, job, on_share));
+        job.check()?;
+        Ok(found.map_err(|e| app_log::note("screen", &e)).ok())
+    }
+
     /// Subtitles in the picture are a help and no more: without them there is still what was heard. Fails only when the job
     /// is cancelled.
     fn corrected_by_picture(&self, words: Vec<Word>, video: &Video, folder: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<Vec<Word>, String> {
-        let shown = self.screen(&folder.join(SCREEN_TEXT)).read(&video.path, video.seconds, Language::Chinese, job, on_share);
-        job.check()?;
+        let Some(text) = self.screen_text(video, Language::Chinese, folder, job, on_share)? else { return Ok(words) };
         let sounds = Sounds::load(&self.root.path().join("models").join("align").join("zh").join("lexicon.txt"));
-        Ok(match shown.and_then(|shown| Ok((shown, sounds?))) {
-            Ok((shown, sounds)) => correct(words, &shown, &sounds),
+        Ok(match sounds {
+            Ok(sounds) => correct(words, &text.shown, &sounds),
             Err(e) => {
                 app_log::note("screen", &e);
                 words

@@ -50,10 +50,15 @@ pub fn check_models(root: &DataRoot, language: Language, in_video: bool) -> Resu
     if language == Language::Chinese && !CHINESE_TOOLS.status(root.path()).missing.is_empty() {
         return Err("Chưa tải mô hình cho video tiếng Trung. Hãy tải trong màn VietSub và Thuyết Minh rồi thử lại.".into());
     }
-    if in_video && !SCREEN_TOOLS.status(root.path()).missing.is_empty() {
-        return Err("Chưa tải mô hình đọc phụ đề trong video. Hãy tải trong màn VietSub và Thuyết Minh rồi thử lại.".into());
+    if in_video { check_reader(root) } else { Ok(()) }
+}
+
+/// Fails when the models for subtitles in the picture are not there.
+pub fn check_reader(root: &DataRoot) -> Result<(), String> {
+    if SCREEN_TOOLS.status(root.path()).missing.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    Err("Chưa tải mô hình đọc phụ đề trong video. Hãy tải trong màn VietSub và Thuyết Minh rồi thử lại.".into())
 }
 
 const REPORT_EVERY_MS: u64 = 500;

@@ -1,8 +1,8 @@
 import { CheckCircleIcon, CheckIcon, PlayIcon, WarningIcon } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { describeProblem, lineOf, problemsOf } from "@/lib/dub-check";
-import { type Dubbing, playDubbedVideo } from "@/lib/dubbing-api";
+import { describeProblem, isAlwaysCovered, lineOf, problemsOf } from "@/lib/dub-check";
+import { type Dubbing, languageName, playDubbedVideo } from "@/lib/dubbing-api";
 import { errorMessage } from "@/lib/format";
 import { cn } from "cn";
 
@@ -16,7 +16,21 @@ interface Props {
 }
 
 /** What the app found when it looked into the finished video. Nothing when it did not look. */
-export function DubCheck({ project, onLine, onAccept, className }: Props) {
+export function DubCheck(props: Props) {
+  const { project, className } = props;
+  return (
+    <>
+      {isAlwaysCovered(project) && (
+        <p className={cn("bg-accent/50 rounded-xl px-4 py-2.5 text-sm", className)}>
+          Không tìm thấy phụ đề {languageName(project.language)} ở vùng che, nên vùng đó được che suốt video. Muốn đổi thì mở Tùy chọn, mục Video và phụ đề.
+        </p>
+      )}
+      <Problems {...props} />
+    </>
+  );
+}
+
+function Problems({ project, onLine, onAccept, className }: Props) {
   const problems = problemsOf(project);
   if (problems === null) return null;
   if (problems.length === 0) {

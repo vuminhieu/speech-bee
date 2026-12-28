@@ -16,6 +16,9 @@ export const watchText = (places: number) => `${places} chỗ nên xem lại`;
 /** Of the newest finished video. Null when nobody looked into it, or it is gone. */
 export const problemsOf = ({ exports, lastVideo }: Pick<Dubbing, "exports" | "lastVideo">): VideoProblem[] | null => exports.find(({ path }) => path === lastVideo)?.problems ?? null;
 
+/** The newest finished video has something covered all the time, although the user wanted that only at times. */
+export const isAlwaysCovered = ({ exports, lastVideo }: Pick<Dubbing, "exports" | "lastVideo">): boolean => exports.find(({ path }) => path === lastVideo)?.alwaysCovered ?? false;
+
 export function describeProblem({ fault, from, until }: VideoProblem): { when: string; what: string } {
   const [start, end] = [clock(from), clock(until)];
   return { when: start === end ? start : `${start}–${end}`, what: SAID[fault] };

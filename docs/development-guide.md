@@ -103,6 +103,7 @@ src-tauri/src/          Phần Rust
 │   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
 │   ├── remove_voice.rs, stft.rs   Tách lời, ở tiến trình riêng
 │   ├── screen_text.rs, screen_reader.rs, screen_rows.rs   Đọc phụ đề in trong hình, ở tiến trình riêng: gọi, mô hình, tìm dải và bầu chữ
+│   ├── cover_times.rs, cover_commands.rs   Chỗ và giờ của phụ đề gốc, để chỉ che khi nó hiện ra
 │   ├── video_subtitles.rs   Lấy lời từ phụ đề của video thay cho nghe
 │   ├── screen_correct.rs   Sửa lời nghe được theo phụ đề đó
 │   ├── mix.rs, sound.rs, subtitles.rs, write_video.rs   Trộn, phụ đề, ghi tệp
@@ -184,6 +185,7 @@ src-tauri/src/          Phần Rust
   - Đổi mô hình dịch hoặc thông số của nó thì tăng `ANSWER_VERSION` trong `remembered_answers.rs`, nếu không câu viết gọn cũ vẫn được dùng.
   - In phụ đề cần NVENC. `check_drawing` nén thử một khung khi tạo bản lồng tiếng và trước mỗi lần chạy, để máy không nén được bị báo sớm.
   - **Kiểu phụ đề** (`look.rs`, `src/lib/dub-look.ts`): cỡ và độ cao tính theo 1/288 chiều cao hình, như ffmpeg làm với SRT. Kiểu mặc định phải cho đúng bộ lọc cũ. `draw_sample` dùng chung bộ lọc với bước ghi video, nên hình xem trước luôn đúng. `LookPreview` là hình, `LookChoices` là các lựa chọn; màn chuẩn bị (`dub-setup.tsx`) và cửa sổ Tùy chọn dùng chung.
+  - **Che khi có chữ** (`cover_times.rs`, `dub-cover.tsx`): `screen-text.json` trong thư mục dự án giữ chỗ và giờ có chữ. Bước nghe tạo tệp này khi đọc hình; chưa có thì bước ghi video tự đọc. Giờ che dài thêm 0,5 giây mỗi đầu, đưa cho ffmpeg qua tệp của bộ lọc `sendcmd` vì ghi thẳng vào lệnh thì quá dài cho Windows. Không rõ giờ thì che suốt và ghi `alwaysCovered`. Chữ đứng yên chỉ được bỏ qua khi giống hệt nhau, không xét theo chỗ: các câu hát dài bằng nhau từng bị nhầm thành logo.
   - **Phụ đề có sẵn trong video** (`video_subtitles.rs`, `Project.words_from`): thử lớp phụ đề trong tệp trước, rồi mới đọc hình, đều ở bước `Listen`. Không thấy thì nghe như thường và ghi `notInVideo`, vì hàng đợi chạy đêm không có ai chọn lại. Phụ đề Trung thường không có dấu câu, nên mỗi dòng phụ đề là một câu (`original_lines`), kể cả từ tệp `.srt`.
   - Dải đọc luôn chừa thêm một dòng ở trên và dưới: phụ đề hai dòng có khi quá hiếm để lọt vào khung lấy mẫu, mà sót dòng là mất lời.
   - Tiếng Việt đọc ra mất dấu nên trông giống tiếng Anh. `is_spoken` phân biệt bằng những từ tiếng Anh nào cũng cần.

@@ -36,6 +36,8 @@ pub mod studio;
 pub mod tools;
 mod check_video;
 mod compare;
+pub mod cover_commands;
+mod cover_times;
 mod computer;
 mod subtitle_file;
 mod subtitles;
