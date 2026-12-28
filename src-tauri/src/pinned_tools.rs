@@ -25,7 +25,7 @@ const SPARE: u64 = 5 << 30;
 /// Libraries of Visual C++, which a fresh Windows lacks. They come with the app, next to its program.
 const RUNTIME: [&str; 4] = ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll"];
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 enum Source {
     #[serde(rename = "github-release")]
     GithubRelease,
@@ -35,8 +35,10 @@ enum Source {
     PyPi,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Component {
+    #[serde(default)]
+    id: String,
     name: String,
     source: Source,
     repo: String,
@@ -127,6 +129,11 @@ pub struct Progress {
 impl Tools {
     pub fn new(list: &str) -> Self {
         Self(serde_json::from_str(list).expect("the list of components is valid"))
+    }
+
+    /// The components whose id starts like this, as a list of their own.
+    pub fn only(&self, start: &str) -> Self {
+        Self(self.0.iter().filter(|component| component.id.starts_with(start)).cloned().collect())
     }
 
     /// The smallest first, so that trouble shows early.

@@ -6,12 +6,12 @@ use super::{
     job::Job,
     llama_server::LlamaServer,
     look::Look,
-    project::{Adds, Language, Project, Source, Step},
+    project::{Adds, Language, Project, Source, Step, WordsFrom},
     remembered_answers::Remembered,
     read_lines::{ReadLines, Reader, READINGS, VOICE_TRACK},
     remove_voice::remove_voice,
     screen_correct::{correct, Sounds},
-    screen_text::read_screen,
+    screen_text::ScreenReader,
     sentences::{sentences, Word},
     sound::{self, Sources},
     subtitles,
@@ -19,6 +19,7 @@ use super::{
     transcribe_chinese::transcribe_chinese,
     tools::check_models,
     translate::translate,
+    video_subtitles::words_in_video,
     write_video::{check_copy, check_drawing, draw_sample, write_video, Parts},
 };
 use crate::{
@@ -356,10 +357,14 @@ impl Studio {
         Ok(())
     }
 
+    fn screen<'a>(&'a self, out: &'a Path) -> ScreenReader<'a> {
+        ScreenReader { program: &self.program, root: &self.root, ffmpeg: &self.ffmpeg, out }
+    }
+
     /// Subtitles in the picture are a help and no more: without them there is still what was heard. Fails only when the job
     /// is cancelled.
     fn corrected_by_picture(&self, words: Vec<Word>, video: &Video, folder: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<Vec<Word>, String> {
-        let shown = read_screen(&self.program, &self.root, &self.ffmpeg, &video.path, video.seconds, &folder.join(SCREEN_TEXT), job, on_share);
+        let shown = self.screen(&folder.join(SCREEN_TEXT)).read(&video.path, video.seconds, Language::Chinese, job, on_share);
         job.check()?;
         let sounds = Sounds::load(&self.root.path().join("models").join("align").join("zh").join("lexicon.txt"));
         Ok(match shown.and_then(|shown| Ok((shown, sounds?))) {
@@ -372,12 +377,21 @@ impl Studio {
     }
 
     fn listen(&self, project: &mut Project, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
-        check_models(&self.root, project.language)?;
+        check_models(&self.root, project.language, project.words_from == WordsFrom::Video)?;
         /// Taking the sound out of the video is quick compared with listening to it.
         const EXTRACTING: f64 = 0.1;
         let video = self.video(project)?;
         let folder = self.projects.join(&project.id);
         fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
+        if project.words_from == WordsFrom::Video {
+            let out = folder.join(SCREEN_TEXT);
+            if let Some(lines) = words_in_video(&self.screen(&out), &video.path, video.seconds, project.language, &folder, job, &on_share)? {
+                project.lines = lines;
+                return Ok(());
+            }
+            // Overnight nobody is there to choose again, and the words are what matters.
+            project.words_from = WordsFrom::NotInVideo;
+        }
         let wav = folder.join("speech.wav");
         self.ffmpeg.extract_audio(&video, 16_000, 1, &wav, job, |share| on_share(EXTRACTING * share))?;
         /// The rest is for reading the picture.

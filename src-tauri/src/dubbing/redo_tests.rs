@@ -65,7 +65,7 @@ fn words_come_from_a_file_or_are_listened_for() {
     fs::create_dir_all(&folder).unwrap();
     let path: PathBuf = folder.join("film.srt");
     fs::write(&path, "1\n00:00:01,000 --> 00:00:02,000\nXin chào.\n").unwrap();
-    let file = |vietnamese| SubtitleFile { path: Some(path.clone()), vietnamese };
+    let file = |vietnamese| SubtitleFile { path: Some(path.clone()), vietnamese, in_video: false };
 
     let start = |subtitles: Option<SubtitleFile>, language| {
         let mut project = finished();
@@ -93,7 +93,7 @@ fn the_window_names_what_is_made_again() {
     assert!(matches!(read(r#"{"from":"video"}"#), Redo::Video));
     assert!(matches!(read(r#"{"from":"translation"}"#), Redo::Translation));
     let words = read(r#"{"from":"words","language":"chinese","subtitles":{"path":null,"vietnamese":true}}"#);
-    assert!(matches!(words, Redo::Words { language: Language::Chinese, subtitles: Some(SubtitleFile { path: None, vietnamese: true }) }));
+    assert!(matches!(words, Redo::Words { language: Language::Chinese, subtitles: Some(SubtitleFile { path: None, vietnamese: true, in_video: false }) }));
 }
 
 #[test]

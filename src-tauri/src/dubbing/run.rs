@@ -3,7 +3,7 @@
 use super::{
     film::renew,
     job::Job,
-    library::{overall, Library},
+    library::{listening_weight, overall, Library},
     project::{Line, Project, Step},
     studio::{undo_missing, Studio},
 };
@@ -70,7 +70,7 @@ pub fn work(app: &AppHandle, run: &Run, on_progress: impl Fn(DubbingProgress), p
         project.save(projects)?;
     }
     let steps = if run.counts_all { project.steps_of_all(project.last_allowed(Step::Write)) } else { project.steps_until(last) };
-    let language = project.language;
+    let listening = listening_weight(&project);
     let draws_subtitles = project.draws_subtitles();
     // More often than the screen can show would only slow it down.
     let sent = Cell::new(None);
@@ -78,7 +78,7 @@ pub fn work(app: &AppHandle, run: &Run, on_progress: impl Fn(DubbingProgress), p
     let old: Vec<_> = project.lines.iter().map(|line| !line.needs_translation()).collect();
     let taskbar = Taskbar(app);
     let report = |step, step_share: f64| {
-        let share = overall(&steps, language, draws_subtitles, step, step_share);
+        let share = overall(&steps, listening, draws_subtitles, step, step_share);
         let now = (step, (share * 200.0) as u32, (step_share * 100.0) as u32);
         if sent.replace(Some(now)) != Some(now) {
             let latest = if step == Step::Translate { latest.borrow().clone() } else { Vec::new() };

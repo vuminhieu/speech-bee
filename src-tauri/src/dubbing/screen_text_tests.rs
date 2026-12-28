@@ -2,7 +2,7 @@ use super::*;
 use std::path::PathBuf;
 
 /// The real models, on videos that `make_styles.py` of the trial wrote, or any other one. Runs the work itself, not in
-/// a process of its own. Set `SPEECH_BEE_VIDEO`, and `SPEECH_BEE_SECONDS` to its length.
+/// a process of its own. Set `SPEECH_BEE_VIDEO`, `SPEECH_BEE_SECONDS` to its length, and `SPEECH_BEE_LANGUAGE` to `english` for that.
 #[test]
 #[ignore = "needs the models and a video"]
 fn a_real_video_is_read() {
@@ -16,6 +16,7 @@ fn a_real_video_is_read() {
         Ffmpeg::in_root(&root).program("ffmpeg").into_os_string(),
         video.into_os_string(),
         std::env::var_os("SPEECH_BEE_SECONDS").expect("set SPEECH_BEE_SECONDS"),
+        std::env::var_os("SPEECH_BEE_LANGUAGE").unwrap_or(CHINESE.into()),
         out.clone().into_os_string(),
     ];
     work(&args).unwrap();
@@ -29,7 +30,7 @@ fn a_picture_of_a_video_with_10_bits_is_taken() {
     let setup = crate::ffmpeg::tests::Setup::new();
     let path = setup.make("film.mkv", "-f lavfi -i testsrc2=size=320x180:rate=10:duration=2 -c:v libx265 -x265-params log-level=error -pix_fmt yuv420p10le");
     let ffmpeg = setup.tools.program("ffmpeg");
-    let film = Film { ffmpeg: &ffmpeg, path: &path, seconds: 2.0 };
+    let film = Film { ffmpeg: &ffmpeg, path: &path, seconds: 2.0, language: Language::Chinese };
     let mut file = Vec::new();
     film.take_picture(1.0).unwrap().stdout.take().unwrap().read_to_end(&mut file).unwrap();
     let picture = Picture::from_ppm(&file).unwrap();

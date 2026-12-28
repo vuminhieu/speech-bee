@@ -49,6 +49,18 @@ impl Language {
     }
 }
 
+/// Where the words of a dubbing come from. Files the user has are read when it is made, and count as `Listening`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WordsFrom {
+    #[default]
+    Listening,
+    /// The subtitles the video has, as a track or in the picture.
+    Video,
+    /// The user wanted those of the video, but none were found, so they were listened for.
+    NotInVideo,
+}
+
 /// What happens to the original voices while a line is read in Vietnamese.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -210,6 +222,8 @@ pub struct Project {
     pub film: Option<InFilm>,
     #[serde(default)]
     pub language: Language,
+    #[serde(default)]
+    pub words_from: WordsFrom,
     pub kind: Kind,
     /// What the user tells the translator: who is who, how names are written.
     pub notes: String,
@@ -274,6 +288,7 @@ impl Project {
             renamed: false,
             film: None,
             language: Language::English,
+            words_from: WordsFrom::Listening,
             kind,
             notes: String::new(),
             names: Vec::new(),

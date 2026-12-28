@@ -5,7 +5,7 @@ use super::{
     film::InFilm,
     job::Job,
     library::Library,
-    project::{Language, Name, Project, Step},
+    project::{Language, Name, Project, Step, WordsFrom},
     queue::{next_task, state_of, State, Task},
     run::{call_the_user, rest_later, work, Run},
     studio::{Studio, PICTURE},
@@ -329,7 +329,7 @@ fn do_step(app: &AppHandle, id: &str, job: &Job) -> Result<(), Trouble> {
     let project = Project::open(&library.projects, id).map_err(Trouble::Video)?;
     // It may have been changed since it was chosen.
     let Some(step) = project.next_step().filter(|&step| step <= project.last_allowed(Step::Write)) else { return Ok(()) };
-    check_models(&app.state::<DataRoot>(), project.language).map_err(Trouble::Everything)?;
+    check_models(&app.state::<DataRoot>(), project.language, project.words_from == WordsFrom::Video).map_err(Trouble::Everything)?;
     studio.check_space(&project, step).map_err(Trouble::Everything)?;
     let run = Run { id, last: step, counts_all: true, job, before_writing: None };
     let report = |progress: super::run::DubbingProgress| {

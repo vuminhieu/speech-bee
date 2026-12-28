@@ -2,7 +2,9 @@
 //! that of the translation.
 
 use super::{
+    han::has_han,
     project::{Language, Line},
+    screen_rows::Shown,
     sentences::{sentences, Word},
     subtitles::Cue,
 };
@@ -13,12 +15,16 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SubtitleFile {
     /// `None` looks for one beside the video, and listens when there is none.
     pub path: Option<PathBuf>,
     /// Otherwise it is in the language of the video.
     pub vietnamese: bool,
+    /// It is no file: the video itself has them, in its own language. They are taken out when the work begins.
+    #[serde(default)]
+    pub in_video: bool,
 }
 
 /// Seconds between two parts of one sentence.
@@ -32,11 +38,7 @@ impl SubtitleFile {
         if self.path.is_some() {
             return self.path.clone();
         }
-        let marks: &[&str] = match (self.vietnamese, language) {
-            (true, _) => &["vi", "vie"],
-            (false, Language::English) => &["en", "eng"],
-            (false, Language::Chinese) => &["zh", "chi", "zho", "chs", "cht", "zh-Hans", "zh-Hant", "zh-CN", "zh-TW"],
-        };
+        let marks: &[&str] = if self.vietnamese { &["vi", "vie"] } else { marks(language) };
         let names = marks.iter().map(|mark| format!("{mark}.")).chain([String::new()]);
         names.flat_map(|mark| ["srt", "vtt"].map(|kind| video.with_extension(format!("{mark}{kind}")))).find(|path| path.is_file())
     }
@@ -52,7 +54,46 @@ impl SubtitleFile {
         }
         cues.iter_mut().for_each(|cue| cue.end = cue.end.min(video_seconds));
         cues.retain(|cue| cue.end > cue.start);
-        Ok(if self.vietnamese { vietnamese_lines(cues) } else { sentences(&words(&cues, language)) })
+        Ok(if self.vietnamese { vietnamese_lines(cues) } else { original_lines(&cues, language) })
+    }
+}
+
+/// How files and tracks tell their language.
+pub fn marks(language: Language) -> &'static [&'static str] {
+    match language {
+        Language::English => &["en", "eng"],
+        Language::Chinese => &["zh", "chi", "zho", "chs", "cht", "zh-Hans", "zh-Hant", "zh-CN", "zh-TW"],
+    }
+}
+
+/// Subtitles that were taken out of a video, as an SRT file.
+pub fn read_srt(text: &str, language: Language) -> Vec<Line> {
+    original_lines(&parse(text), language)
+}
+
+/// Whether they are in this language, for tracks that do not say.
+pub fn is_in(text: &str, language: Language) -> bool {
+    let cues = parse(text);
+    let chinese = cues.iter().filter(|cue| has_han(&cue.text)).count() * 2 > cues.len();
+    match language {
+        Language::Chinese => chinese,
+        Language::English => !chinese && !is_vietnamese(&cues) && cues.iter().any(|cue| cue.text.contains(|c: char| c.is_ascii_alphabetic())),
+    }
+}
+
+/// Subtitles that were read in the picture.
+pub fn from_screen(shown: Vec<Shown>, language: Language) -> Vec<Line> {
+    original_lines(&only_said(shown.into_iter().map(|line| (line.from, line.until, vec![line.text])).collect()), language)
+}
+
+/// Chinese subtitles mostly have no marks. Then nobody can tell where a sentence ends or another person speaks, and each
+/// entry stays a line of its own.
+fn original_lines(cues: &[Cue], language: Language) -> Vec<Line> {
+    let ended = cues.iter().filter(|cue| cue.text.trim_end_matches(['"', '”', '」', ')', '）']).ends_with(['.', '?', '!', '…', '。', '？', '！', ',', '，'])).count();
+    if ended * 5 < cues.len() {
+        cues.iter().map(|cue| Line::new(cue.start, cue.end, cue.text.clone())).collect()
+    } else {
+        sentences(&words(cues, language))
     }
 }
 
@@ -83,6 +124,11 @@ fn parse(text: &str) -> Vec<Cue> {
             found.push((start, end, said.into_iter().map(plain).collect()));
         }
     }
+    only_said(found)
+}
+
+/// Entries with nothing but what is said, in the order of their times.
+fn only_said(found: Vec<(f64, f64, Vec<String>)>) -> Vec<Cue> {
     // Where everything is in capitals, they do not tell who speaks from what is said.
     let has_small_letters = found.iter().flat_map(|(.., said)| said).any(|line| line.contains(char::is_lowercase));
     let cue = |(start, end, said): (f64, f64, Vec<String>)| {
@@ -297,13 +343,13 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&folder).unwrap();
         let video = folder.join("Tập 1.mp4");
-        let beside = |vietnamese| SubtitleFile { path: None, vietnamese }.find(&video, Language::Chinese);
+        let beside = |vietnamese| SubtitleFile { vietnamese, ..Default::default() }.find(&video, Language::Chinese);
         assert!(beside(true).is_none());
         fs::write(folder.join("Tập 1.srt"), "1\n00:10:00,000 --> 00:10:01,000\nXa quá\n").unwrap();
         assert_eq!(beside(false), beside(true));
         fs::write(folder.join("Tập 1.vi.srt"), "x").unwrap();
         assert!(beside(true).unwrap().ends_with("Tập 1.vi.srt") && beside(false).unwrap().ends_with("Tập 1.srt"));
-        let read = |name: &str| SubtitleFile { path: None, vietnamese: true }.read(&folder.join(name), Language::Chinese, 60.0).unwrap_err();
+        let read = |name: &str| SubtitleFile { vietnamese: true, ..Default::default() }.read(&folder.join(name), Language::Chinese, 60.0).unwrap_err();
         assert!(read("Tập 1.srt").contains("dài hơn video") && read("Tập 1.vi.srt").contains("Không đọc được câu nào"));
         fs::remove_dir_all(folder).unwrap();
     }
