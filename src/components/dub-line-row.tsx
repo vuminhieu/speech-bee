@@ -115,7 +115,19 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
       <div className="min-w-0 flex-1">
         {/* There are none when the user brought Vietnamese subtitles. */}
         {!line.en ? null : reviewing ? (
-          <DubLineField label={`Lời gốc câu ${number}`} field={original} lang={lang} quiet className="mb-1.5" />
+          <>
+            <DubLineField label={`Lời gốc câu ${number}`} field={original} lang={lang} quiet className="mb-1.5" />
+            {line.heard && (
+              <p className="text-muted-foreground mb-1.5 flex items-start gap-2 px-2.5 text-[0.8125rem]">
+                <span className="selectable min-w-0 [overflow-wrap:anywhere]">
+                  Đã sửa theo phụ đề trong hình. Máy nghe: <span lang={lang}>{line.heard}</span>
+                </span>
+                <Button variant="outline" size="xs" aria-label={`Dùng lời nghe ở câu ${number}`} onClick={() => void onChange({ index, en: line.heard ?? undefined })}>
+                  <ArrowCounterClockwiseIcon /> Dùng lời nghe
+                </Button>
+              </p>
+            )}
+          </>
         ) : (
           <p lang={lang} className="selectable text-muted-foreground mb-1 px-2.5 text-[0.8125rem] [overflow-wrap:anywhere]">
             {line.en}

@@ -197,7 +197,7 @@ fn words(cues: &[Cue], language: Language) -> Vec<Word> {
     for cue in cues {
         let parts = split(&cue.text);
         let step = (cue.end - cue.start) / parts.len() as f64;
-        words.extend(parts.into_iter().enumerate().map(|(i, text)| Word { text, start: cue.start + step * i as f64, end: cue.start + step * (i + 1) as f64 }));
+        words.extend(parts.into_iter().enumerate().map(|(i, text)| Word::new(text, cue.start + step * i as f64, cue.start + step * (i + 1) as f64)));
     }
     words
 }

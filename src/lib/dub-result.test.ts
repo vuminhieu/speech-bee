@@ -31,6 +31,6 @@ test("a voice that has to be read before the export is announced", () => {
 
 test("listening to Chinese takes longer, and nothing else does", () => {
   const [english, chinese] = [workSeconds(1000, "both", false), workSeconds(1000, "both", false, "chinese")];
-  assert.ok(Math.abs(chinese.untilReview - english.untilReview - 174) < 1);
+  assert.ok(Math.abs(chinese.untilReview - english.untilReview - 280) < 1);
   assert.ok(Math.abs(chinese.all - chinese.untilReview - (english.all - english.untilReview)) < 1e-9);
 });

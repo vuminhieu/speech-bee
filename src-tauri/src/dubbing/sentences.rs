@@ -19,6 +19,16 @@ pub struct Word {
     /// Seconds. The end is less reliable: it often reaches to the next word.
     pub start: f64,
     pub end: f64,
+    /// What the recogniser wrote, when a subtitle in the picture corrected it.
+    pub heard: Option<String>,
+    /// What a subtitle says at this time, when it is something else altogether.
+    pub on_screen: Option<String>,
+}
+
+impl Word {
+    pub fn new(text: String, start: f64, end: f64) -> Self {
+        Self { text, start, end, heard: None, on_screen: None }
+    }
 }
 
 /// Joins the recogniser's tokens, where a leading space starts a new word. `offset` is where the recording starts.
@@ -34,7 +44,7 @@ pub fn from_tokens(tokens: &[String], starts: &[f32], lengths: &[f32], offset: f
                 word.text.push_str(token);
                 word.end = end;
             }
-            _ => words.push(Word { text: token.trim_matches([' ', '▁']).to_owned(), start, end }),
+            _ => words.push(Word::new(token.trim_matches([' ', '▁']).to_owned(), start, end)),
         }
     }
     words.iter_mut().for_each(|word| word.end = word.end.min(word.start + LONGEST_WORD));
@@ -55,16 +65,32 @@ pub fn sentences(words: &[Word]) -> Vec<Line> {
         }
         let said = &words[first..=i];
         let text = han::join(said.iter().map(|w| w.text.as_str()));
+        let is_corrected = said.iter().any(|w| w.heard.is_some());
+        let heard = is_corrected.then(|| han::join(said.iter().map(|w| w.heard.as_ref().unwrap_or(&w.text).as_str())));
+        let on_screen = said.iter().filter_map(|w| w.on_screen.as_deref()).collect::<Vec<_>>().join("，");
+        let on_screen = Some(on_screen).filter(|text| !text.is_empty());
         match lines.last_mut() {
             Some(line) if said.len() <= 2 && said[0].start - line.end < CLOSE && word.end - line.start < SHORT => {
+                if line.heard.is_some() || heard.is_some() {
+                    line.heard = Some(han::join([line.heard.as_ref().unwrap_or(&line.en).as_str(), heard.as_ref().unwrap_or(&text)]));
+                }
+                line.on_screen = both(line.on_screen.take(), on_screen);
                 line.en = han::join([line.en.as_str(), &text]);
                 line.end = word.end;
             }
-            _ => lines.push(Line::new(said[0].start, word.end, text)),
+            _ => lines.push(Line { heard, on_screen, ..Line::new(said[0].start, word.end, text) }),
         }
         first = i + 1;
     }
     lines
+}
+
+/// Of two texts that may be missing, for lines that become one.
+pub fn both(first: Option<String>, second: Option<String>) -> Option<String> {
+    match (first, second) {
+        (Some(first), Some(second)) => Some(format!("{first}，{second}")),
+        (first, second) => first.or(second),
+    }
 }
 
 fn ends_sentence(word: &str, next: &str) -> bool {

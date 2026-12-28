@@ -10,6 +10,7 @@ use super::{
 };
 use crate::paths::DataRoot;
 use ort::{
+    environment::Environment,
     ep::{directml::PerformancePreference, DirectML},
     session::Session,
     value::Tensor,
@@ -17,7 +18,7 @@ use ort::{
 use realfft::num_complex::Complex32;
 use std::{
     fs,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
 
@@ -35,9 +36,7 @@ const STEP: usize = PIECE - 2 * EDGE;
 /// Runs the helper process. `program` is the app's own program file; both files are 16-bit stereo WAV at 44.1 kHz.
 pub fn remove_voice(program: &Path, root: &DataRoot, input: &Path, output: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
     let model = root.path().join("models").join("separate").join("UVR-MDX-NET-Inst_HQ_3.onnx");
-    let directml = root.path().join("engines").join("onnxruntime-directml").join("onnxruntime.dll");
-    // The one that ships with the speech engine works too, only much slower.
-    let runtime = if directml.is_file() { directml } else { root.onnx_runtime() };
+    let runtime = runtime(root);
     if !model.is_file() {
         return Err(format!("Chưa có mô hình tách lời tại {}.", model.display()));
     }
@@ -52,6 +51,18 @@ pub fn remove_voice(program: &Path, root: &DataRoot, input: &Path, output: &Path
         let _ = fs::remove_file(&part);
     }
     removed
+}
+
+/// The ONNX Runtime library for helper processes.
+pub(super) fn runtime(root: &DataRoot) -> PathBuf {
+    let directml = root.path().join("engines").join("onnxruntime-directml").join("onnxruntime.dll");
+    // The one that ships with the speech engine works too, only much slower.
+    if directml.is_file() { directml } else { root.onnx_runtime() }
+}
+
+pub(super) fn load_runtime(runtime: &Path) -> Result<Environment, String> {
+    let failed = |e: &dyn std::fmt::Display| format!("không nạp được ONNX Runtime ({e})");
+    ort::init_from(runtime).map_err(|e| failed(&e))?.with_telemetry(false).build().map_err(|e| failed(&e))
 }
 
 /// Does the work when this process was started for it, and returns `None` when it is the app.
@@ -77,7 +88,7 @@ pub fn run_as_helper() -> Option<ExitCode> {
 
 fn load(runtime: &Path, model: &Path) -> Result<Session, String> {
     let failed = |e: &dyn std::fmt::Display| format!("không nạp được mô hình ({e})");
-    let environment = ort::init_from(runtime).map_err(|e| failed(&e))?.with_telemetry(false).build().map_err(|e| failed(&e))?;
+    let environment = load_runtime(runtime)?;
     // Processors often have a small graphics unit too. Without any graphics card the processor does the work.
     let card = DirectML::default().with_performance_preference(PerformancePreference::HighPerformance).build();
     Session::builder(&environment)

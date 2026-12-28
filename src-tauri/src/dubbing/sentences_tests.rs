@@ -2,7 +2,7 @@ use super::*;
 
 /// Words of 0.3 seconds each, spoken without pauses.
 fn said(text: &str, start: f64) -> Vec<Word> {
-    let word = |(i, text): (usize, &str)| Word { text: text.into(), start: start + 0.3 * i as f64, end: start + 0.3 * (i + 1) as f64 };
+    let word = |(i, text): (usize, &str)| Word::new(text.into(), start + 0.3 * i as f64, start + 0.3 * (i + 1) as f64);
     text.split(' ').enumerate().map(word).collect()
 }
 
@@ -91,7 +91,8 @@ fn twenty_minutes_give_about_two_hundred_lines() {
         .map(|line| {
             let mut fields = line.split('\t');
             let mut next = || fields.next().unwrap();
-            Word { start: next().parse().unwrap(), end: next().parse().unwrap(), text: next().into() }
+            let (start, end) = (next().parse().unwrap(), next().parse().unwrap());
+            Word::new(next().into(), start, end)
         })
         .collect();
     let lines = sentences(&words);
@@ -103,7 +104,7 @@ fn twenty_minutes_give_about_two_hundred_lines() {
 
 /// Chinese characters of 0.2 seconds each.
 fn said_in_chinese(text: &str) -> Vec<Word> {
-    let word = |(i, text)| Word { text, start: 0.2 * i as f64, end: 0.2 * (i + 1) as f64 };
+    let word = |(i, text)| Word::new(text, 0.2 * i as f64, 0.2 * (i + 1) as f64);
     han::pieces(text).into_iter().enumerate().map(word).collect()
 }
 

@@ -63,7 +63,7 @@ impl Project {
             let line = &mut self.lines[change.index];
             if let Some(en) = change.en.map(|en| en.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|en| *en != line.en) {
                 line.en = en;
-                line.recognised = None;
+                (line.recognised, line.heard, line.on_screen) = (None, None, None);
                 line.en_edited = true;
                 // `Translate` still counts as finished: the user may correct more lines before all are translated together.
                 line.forget_translation();
@@ -280,6 +280,7 @@ mod tests {
     fn a_corrected_english_line_waits_for_its_translation() {
         let mut project = waiting_project();
         project.lines[0].recognised = Some("Won.".into());
+        (project.lines[0].heard, project.lines[0].on_screen) = (Some("Won.".into()), Some("One.".into()));
         project.lines[0].placed = Some(Placed { at: 0.0, until: 1.0, speed: 1.0 });
         let others = project.lines[1..].to_vec();
         project.change_lines(vec![english(0, " Won! ")]).unwrap();

@@ -17,7 +17,7 @@ const DRAWING = 0.18;
 const WORK_PER_SECOND = 0.56;
 
 /** Of the same unit. The recogniser for Chinese is larger and has no use for the graphics card. */
-const LISTENING_TO_CHINESE = 0.36;
+const LISTENING_TO_CHINESE = 0.55;
 
 /** Same rule as `Project::needs` in `src-tauri/src/dubbing/project.rs`. */
 export function stepsFor(adds: VideoAdds): DubbingStep[] {

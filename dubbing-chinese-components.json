@@ -77,5 +77,43 @@
         "size": 643854
       }
     ]
+  },
+  {
+    "id": "screen-text-finder",
+    "name": "Bộ tìm chữ trong hình PP-OCRv6",
+    "source": "huggingface",
+    "repo": "PaddlePaddle/PP-OCRv6_small_det_onnx",
+    "version": "28fe5895c24fd108c19eb3e8479f4ab385fbfc62",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "inference.onnx",
+        "to": "models/ocr/det.onnx",
+        "sha256": "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e",
+        "size": 9880512
+      }
+    ]
+  },
+  {
+    "id": "screen-text-reader",
+    "name": "Bộ đọc chữ trong hình PP-OCRv6",
+    "source": "huggingface",
+    "repo": "PaddlePaddle/PP-OCRv6_small_rec_onnx",
+    "version": "b8f84f0b80c529de40b4fbb3544b84fa7233a513",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "inference.onnx",
+        "to": "models/ocr/rec.onnx",
+        "sha256": "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634",
+        "size": 21159378
+      },
+      {
+        "path": "inference.yml",
+        "to": "models/ocr/rec.yml",
+        "sha256": "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1",
+        "size": 150579
+      }
+    ]
   }
 ]

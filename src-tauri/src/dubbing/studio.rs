@@ -10,7 +10,9 @@ use super::{
     remembered_answers::Remembered,
     read_lines::{ReadLines, Reader, READINGS, VOICE_TRACK},
     remove_voice::remove_voice,
-    sentences::sentences,
+    screen_correct::{correct, Sounds},
+    screen_text::read_screen,
+    sentences::{sentences, Word},
     sound::{self, Sources},
     subtitles,
     transcribe::transcribe,
@@ -37,6 +39,8 @@ pub const ORIGINAL: &str = "original.wav";
 pub const BACKGROUND: &str = "background.wav";
 /// The finished sound: what the exported video has as its first sound track.
 pub const DUBBED: &str = "dubbed.wav";
+/// The Chinese subtitles that are part of the picture, and when they are there.
+const SCREEN_TEXT: &str = "screen-text.json";
 /// A frame of the video.
 pub const PICTURE: &str = "picture.jpg";
 /// Bytes for each second of video: the two files above, the finished sound, the voice as one track and as single
@@ -55,7 +59,7 @@ pub struct Studio {
     projects: PathBuf,
     ffmpeg: Ffmpeg,
     translator: LlamaServer,
-    /// The app's program file, which also removes voices.
+    /// The app's program file, which also removes voices and reads the picture.
     program: PathBuf,
 }
 
@@ -352,6 +356,21 @@ impl Studio {
         Ok(())
     }
 
+    /// Subtitles in the picture are a help and no more: without them there is still what was heard. Fails only when the job
+    /// is cancelled.
+    fn corrected_by_picture(&self, words: Vec<Word>, video: &Video, folder: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<Vec<Word>, String> {
+        let shown = read_screen(&self.program, &self.root, &self.ffmpeg, &video.path, video.seconds, &folder.join(SCREEN_TEXT), job, on_share);
+        job.check()?;
+        let sounds = Sounds::load(&self.root.path().join("models").join("align").join("zh").join("lexicon.txt"));
+        Ok(match shown.and_then(|shown| Ok((shown, sounds?))) {
+            Ok((shown, sounds)) => correct(words, &shown, &sounds),
+            Err(e) => {
+                app_log::note("screen", &e);
+                words
+            }
+        })
+    }
+
     fn listen(&self, project: &mut Project, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
         check_models(&self.root, project.language)?;
         /// Taking the sound out of the video is quick compared with listening to it.
@@ -361,13 +380,23 @@ impl Studio {
         fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
         let wav = folder.join("speech.wav");
         self.ffmpeg.extract_audio(&video, 16_000, 1, &wav, job, |share| on_share(EXTRACTING * share))?;
-        let on_heard = |share| on_share(EXTRACTING + (1.0 - EXTRACTING) * share);
+        /// The rest is for reading the picture.
+        const HEARING_CHINESE: f64 = 0.6;
         let words = match project.language {
-            Language::English => transcribe(&self.root, &wav, job, on_heard),
-            Language::Chinese => transcribe_chinese(&self.root, &wav, &project.names, job, on_heard),
+            Language::English => transcribe(&self.root, &wav, job, |share| on_share(EXTRACTING + (1.0 - EXTRACTING) * share)),
+            Language::Chinese => transcribe_chinese(&self.root, &wav, &project.names, job, |share| on_share(EXTRACTING + HEARING_CHINESE * share)),
         };
         let _ = fs::remove_file(&wav);
-        project.lines = sentences(&words?);
+        let mut words = words?;
+        if project.language == Language::Chinese && !words.is_empty() {
+            const HEARD: f64 = EXTRACTING + HEARING_CHINESE;
+            words = self.corrected_by_picture(words, &video, &folder, job, |share| on_share(HEARD + (1.0 - HEARD) * share))?;
+        }
+        project.lines = sentences(&words);
+        if project.approved {
+            // Nobody will be asked.
+            project.lines.iter_mut().for_each(|line| line.on_screen = None);
+        }
         if project.lines.is_empty() {
             return Err(format!("Không nghe thấy lời nói {} trong video này. Hãy xem lại tiếng gốc đã chọn.", project.language.label()));
         }
