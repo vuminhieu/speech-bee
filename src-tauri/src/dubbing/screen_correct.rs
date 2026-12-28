@@ -1,10 +1,11 @@
 //! Corrects what was heard in Chinese with the subtitles in the picture. Many characters sound alike, and a subtitle
 //! tells which one was meant.
 //!
-//! What was heard stays the frame: it has the times and the marks, and a subtitle only replaces characters it fits.
+//! What was heard stays the frame: it has the times and the marks. A subtitle replaces the characters it fits, and where it
+//! is something else altogether, what was said while it was there: the recogniser fails more often than the subtitle.
 
 use super::{
-    han::is_han,
+    han::{is_han, join, units},
     screen_rows::Shown,
     sentences::Word,
 };
@@ -16,6 +17,10 @@ const AROUND: f64 = 1.5;
 const LATE: usize = 15;
 /// Part of a subtitle that has to be explained by what was heard.
 const LIKE: f64 = 0.5;
+/// A subtitle that does not fit is still what was said, unless it has fewer characters than this, or so many times more
+/// was heard.
+const SHORTEST: usize = 2;
+const MUCH_LONGER: usize = 2;
 /// Slightly more than replacing one character by any other, so that a subtitle does not push a wrong word aside.
 const ADDED: f64 = 1.05;
 /// For going on after a word that ended a sentence. Subtitles seldom do.
@@ -112,7 +117,7 @@ enum Step {
     Skip(usize),
 }
 
-/// Words keep what was heard, and words of which a subtitle says something else are marked. Nothing changes when the
+/// Words keep what was heard. Those said while a much shorter text was there that does not fit are marked. Nothing changes when the
 /// texts in the picture are not what is said, such as news running below.
 pub fn correct(words: Vec<Word>, shown: &[Shown], sounds: &Sounds) -> Vec<Word> {
     let mut parts: Vec<_> = words.iter().map(|word| Part::new(&word.text)).collect();
@@ -162,6 +167,8 @@ pub fn correct(words: Vec<Word>, shown: &[Shown], sounds: &Sounds) -> Vec<Word> 
         return words;
     }
     let mut marks: HashMap<usize, String> = HashMap::new();
+    // Words that now say what several did.
+    let mut ends: HashMap<usize, f64> = HashMap::new();
     for line in others {
         // The times can be so wrong that the same words are not found where the subtitle is.
         let around = line.words.start.saturating_sub(LATE)..(line.words.end + LATE).min(parts.len());
@@ -170,17 +177,39 @@ pub fn correct(words: Vec<Word>, shown: &[Shown], sounds: &Sounds) -> Vec<Word> 
         if said.contains(&text) {
             continue;
         }
-        let differs = |&at: &usize| !parts[at].used && !parts[at].is_filler() && words[at].start < line.until && words[at].end > line.from;
-        if let Some(at) = line.words.clone().find(differs) {
+        // What nobody else explains and was said while it was there, up to a word that belongs to another subtitle.
+        let during = |at: usize| {
+            let middle = (words[at].start + words[at].end) / 2.0;
+            let there = line.from - 0.3..line.until;
+            there.contains(&words[at].start) || there.contains(&middle)
+        };
+        let free = |&at: &usize| !parts[at].used && !parts[at].gone && !parts[at].is_filler() && during(at);
+        let Some(at) = line.words.clone().find(free) else { continue };
+        let instead: Vec<_> = (at..line.words.end).take_while(|&at| !parts[at].used && during(at)).filter(|&at| !parts[at].gone).collect();
+        let last = instead[instead.len() - 1];
+        let heard: usize = instead.iter().filter(|&at| free(at)).map(|&at| units(&words[at].text)).sum();
+        if line.text.len() < SHORTEST || heard > MUCH_LONGER * line.text.len() {
+            // Rather the name of a place, while somebody speaks.
             marks.insert(at, text);
+            continue;
         }
+        for &other in &instead[1..] {
+            parts[other].gone = true;
+            let heard = lost.entry(at).or_default();
+            *heard = join([heard.as_str(), &words[other].text]);
+        }
+        let after = std::mem::take(&mut parts[last].after);
+        let part = &mut parts[at];
+        (part.core, part.after, part.changed, part.used) = (text, after, true, true);
+        ends.insert(at, words[last].end);
     }
     let corrected = words.into_iter().zip(parts).enumerate().filter(|(_, (_, part))| !part.gone);
     corrected
         .map(|(at, (word, part))| Word {
-            heard: part.changed.then(|| lost.remove(&at).map_or(word.text.clone(), |more| word.text.clone() + &more)),
+            heard: part.changed.then(|| lost.remove(&at).map_or(word.text.clone(), |more| join([word.text.as_str(), &more]))),
             text: part.before + &part.core + &part.after,
             on_screen: marks.remove(&at),
+            end: ends.remove(&at).unwrap_or(word.end),
             ..word
         })
         .collect()

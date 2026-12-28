@@ -61,13 +61,22 @@ fn two_subtitles_do_not_take_words_from_each_other() {
 }
 
 #[test]
-fn a_subtitle_that_says_something_else_only_marks_the_words() {
+fn a_subtitle_that_says_something_else_is_what_was_said() {
     let mut words = said(1.0, "先交钱。");
-    words.extend(said(5.0, "烧人。"));
-    let words = correct(words, &[shown(1.0, "先交钱"), shown(5.0, "三千")], &sounds());
-    assert_eq!(text(&words), "先交钱。烧人。");
-    assert_eq!(words[3].on_screen.as_deref(), Some("三千"));
-    assert_eq!(sentences(&words)[1].on_screen.as_deref(), Some("三千"));
+    words.extend(said(4.8, "哎，烧人呀！"));
+    let words = correct(words, &[shown(1.0, "先交钱"), Shown { until: 6.0, ..shown(5.0, "三千") }], &sounds());
+    assert_eq!(text(&words), "先交钱。哎，三千！");
+    let line = &sentences(&words)[1];
+    assert_eq!((line.heard.as_deref(), line.on_screen.as_ref(), line.end), (Some("哎，烧人呀！"), None, 5.6));
+}
+
+#[test]
+fn a_short_text_while_somebody_speaks_only_marks_the_words() {
+    let mut words = said(1.0, "先交钱。");
+    words.extend(said(5.0, "我们走吧好不好你说呢。"));
+    let words = correct(words, &[shown(1.0, "先交钱"), Shown { until: 8.0, ..shown(5.0, "北京站") }], &sounds());
+    assert_eq!(text(&words), "先交钱。我们走吧好不好你说呢。");
+    assert_eq!(sentences(&words)[1].on_screen.as_deref(), Some("北京站"));
 }
 
 #[test]

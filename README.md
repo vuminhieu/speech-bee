@@ -249,7 +249,7 @@ Khi có bản mới, một khung nhỏ hiện ở góc dưới. Bấm **Cập nh
 - Chưa hủy được khi đang tạo giọng hoặc chép lời.
 - Chép lời nạp cả tệp âm thanh vào RAM, khoảng 700 MB cho mỗi giờ ở 48 kHz.
 - Dấu câu do VietNote thêm đôi khi sai, nhất là dấu phẩy.
-- Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Phim có phụ đề Trung in sẵn thì đỡ nhầm hơn, nhưng chỉ đọc được phụ đề nằm ngang ở phần dưới hình. Chỗ phụ đề khác hẳn lời nghe được thì ứng dụng giữ lời nghe và đưa vào **Cần xem**. Chữ in trong hình không được dịch. Phụ đề Trung in sẵn thì che được khi chọn **In vào hình**.
+- Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Phim có phụ đề Trung in sẵn thì đỡ nhầm hơn, nhưng chỉ đọc được phụ đề nằm ngang ở phần dưới hình. Chỗ phụ đề khác hẳn lời nghe được thì ứng dụng theo phụ đề, nên phim có phụ đề viết khác lời nói sẽ được dịch theo phụ đề. Chữ in trong hình không được dịch. Phụ đề Trung in sẵn thì che được khi chọn **In vào hình**.
 - Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, nhất là với phim tiếng Anh, hãy dùng **Đổi xưng hô** khi duyệt. Tên riêng có thể chép sai. Muốn nhiều giọng thì tự chọn giọng cho từng nhóm câu.
 - Tự kiểm video chỉ tìm chỗ hỏng khi ghi: hình bị cụt hoặc sai, tiếng bị mất, câu đọc bị sót. Nó không biết bản dịch hay giọng đọc có đúng không, và có thể bỏ sót chỗ hỏng rất ngắn: tiếng mất khoảng một giây, hình hỏng dưới nửa phút ở phim dài.
 - Phụ đề có sẵn trong tệp MP4, MOV không được giữ khi chọn **Lồng tiếng** hoặc in phụ đề vào hình, vì trình phát sẽ tự bật nó.
