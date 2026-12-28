@@ -2,6 +2,16 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.11.0
+
+- Chọn tiếng gốc xong, ứng dụng hỏi video có sẵn phụ đề tiếng đó không. Chọn Có, dùng luôn thì máy dịch thẳng từ phụ đề, không phải nghe lời nói nên không nghe nhầm. Dùng được cả phụ đề in trong hình lẫn phụ đề đi kèm tệp.
+- Không tìm thấy phụ đề thì máy tự nghe như trước và báo cho bạn lúc duyệt.
+- Phim tiếng Trung có phụ đề in sẵn mà bạn vẫn để máy nghe: ứng dụng dùng phụ đề đó để sửa chữ nghe nhầm. Câu đã sửa có dòng Máy nghe và nút Dùng lời nghe.
+- Cần tải thêm khoảng 31 MB, bấm nút tải ở chỗ chọn tiếng gốc. Video tiếng Trung phải tải mới làm tiếp được. Video tiếng Anh chỉ cần khi dùng phụ đề trong video.
+- Lời nói không có phụ đề sẽ không được dịch khi chọn Có, dùng luôn. Chữ chú thích nằm cùng chỗ với phụ đề thì bị dịch như lời nói.
+- Tệp phụ đề .srt tiếng Trung không có dấu câu không còn bị gộp lời của nhiều người vào một câu.
+- Video đã làm từ trước giữ nguyên. Muốn lấy lại lời thì mở Tùy chọn, mục Nguồn lời; lời đã sửa sẽ mất.
+
 ## 0.10.0
 
 - Ghi video xong, ứng dụng tự mở lại tệp và so với video gốc cùng tiếng đã trộn. Chỗ nào khác lạ thì hiện mốc giờ để bạn xem: hình bị cụt hoặc sai, tiếng bị mất, câu đọc bị sót.
