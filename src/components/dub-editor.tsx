@@ -27,7 +27,7 @@ import { hasVoice } from "@/lib/dub-result";
 import { between } from "@/lib/dub-line-edit";
 import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
 import { aheadText, canRemake, soundNotice } from "@/lib/dub-state";
-import { type Dubbing, type DubLine, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo } from "@/lib/dubbing-api";
+import { type Dubbing, type DubLine, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo, languageName } from "@/lib/dubbing-api";
 import { errorMessage, fileName, fileSize } from "@/lib/format";
 import type { PaneSize } from "@/lib/pane-width";
 
@@ -50,6 +50,7 @@ interface Props {
   project: Dubbing;
   dubbing: DubbingState;
   chineseTools: DubbingToolsState;
+  screenTools: DubbingToolsState;
   voices: Voice[];
   /** How far the translation was read before the approval. */
   ahead: ReadAhead | null;
@@ -67,7 +68,7 @@ function sameVoice(picked: ReadonlySet<number>, lines: DubLine[]): string | null
   return others.every((voice) => voice === first) ? (first ?? null) : null;
 }
 
-export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahead, stopForReview, onApprove, goTo }: Props) {
+export function DubEditor({ actions, project, dubbing, chineseTools, screenTools, voices, ahead, stopForReview, onApprove, goTo }: Props) {
   const { id, language, voice, adds, burnSubtitles, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
   const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
@@ -233,6 +234,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
                           : "Duyệt xong phụ đề mới được ghi vào video."
                   }`}
             </p>
+            {project.wordsFrom === "notInVideo" && <p>Không tìm thấy phụ đề {languageName(language)} trong video, nên máy đã nghe lời nói.</p>}
             {/* Not a status: it would be read out with every line. */}
             {ahead && <p className="text-muted-foreground tabular-nums">{aheadText(ahead)}</p>}
           </div>
@@ -424,6 +426,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, voices, ahe
         project={project}
         voices={voices}
         chineseTools={chineseTools}
+        screenTools={screenTools}
         stopForReview={stopForReview}
         onClose={(settings) => {
           setOpen(null);

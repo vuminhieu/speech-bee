@@ -42,7 +42,7 @@ export function redoWork(project: Before, settings: Settings, redo: Redo, stopFo
   const share = (step: DubbingStep): number | null => {
     switch (step) {
       case "listen":
-        return fromWords && !redo.subtitles ? 1 : null;
+        return fromWords && (!redo.subtitles || redo.subtitles.inVideo) ? 1 : null;
       case "translate":
         if (fromWords) return redo.subtitles?.vietnamese ? null : 1;
         return redo.from === "translation" && translated.length > 0 ? translated.length / lines.length : null;
@@ -64,7 +64,7 @@ export function redoWork(project: Before, settings: Settings, redo: Redo, stopFo
   for (const step of wanted) {
     const part = share(step);
     if (part === null) continue;
-    seconds += part * stepSeconds(project.source?.seconds ?? 0, step, settings.adds, settings.burnSubtitles, language);
+    seconds += part * stepSeconds(project.source?.seconds ?? 0, step, settings.adds, settings.burnSubtitles, language, fromWords && redo.subtitles?.inVideo);
     const count = step === "translate" ? translated.length : read.length;
     steps.push({ step, lines: part < 1 && (step === "translate" || step === "read") ? count : null });
   }
@@ -72,10 +72,10 @@ export function redoWork(project: Before, settings: Settings, redo: Redo, stopFo
 }
 
 /** "Dịch lại 12 câu → Đọc lại mọi câu → Ghi video". */
-export function describeWork(steps: readonly RedoStep[], stopsForReview: boolean): string {
+export function describeWork(steps: readonly RedoStep[], stopsForReview: boolean, inVideo = false): string {
   const lines = (count: number | null) => (count === null ? "mọi câu" : `${count.toLocaleString("vi-VN")} câu`);
   const names: Record<DubbingStep, (count: number | null) => string | null> = {
-    listen: () => "Nghe lại",
+    listen: () => (inVideo ? "Lấy phụ đề trong video" : "Nghe lại"),
     translate: (count) => `Dịch ${lines(count)}`,
     read: (count) => `Đọc ${lines(count)}`,
     // Too short to be worth a word of its own.

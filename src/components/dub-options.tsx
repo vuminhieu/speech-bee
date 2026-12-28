@@ -7,6 +7,7 @@ import { LookEditor } from "@/components/dub-look";
 import { DubResult } from "@/components/dub-result";
 import { DubTranslationOptions, DubVoiceOptions, OPTION_GROUPS } from "@/components/dub-settings";
 import { SubtitleFileButton } from "@/components/dub-subtitle-file";
+import { DubScreenTools } from "@/components/dub-video-subtitles";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import {
   AlertDialog,
@@ -27,17 +28,18 @@ import { asksForTranslation, canTranslateAgain, describeWork, isSame, isUpToDate
 import { hasSubtitles, hasVoice, RESULTS } from "@/lib/dub-result";
 import { describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
 import { canRemake } from "@/lib/dub-state";
-import { type Dubbing, type DubbingLanguage, type DubbingSettings, LANGUAGE_NAMES, languageName, type SubtitleSource } from "@/lib/dubbing-api";
+import { type Dubbing, type DubbingLanguage, type DubbingSettings, IN_VIDEO, LANGUAGE_NAMES, languageName, type SubtitleSource } from "@/lib/dubbing-api";
 import { fileName } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
 
 const LANGUAGES = (["english", "chinese"] as const).map((id) => ({ id, name: LANGUAGE_NAMES[id] }));
 
 /** Where the words come from. */
-type Words = "keep" | "listen" | "source" | "vietnamese";
+type Words = "keep" | "listen" | "video" | "source" | "vietnamese";
 const WORDS: { id: Words; name: string; about: string }[] = [
   { id: "keep", name: "Giữ nguyên", about: "Dùng lời đang có trong bản này." },
   { id: "listen", name: "Nghe lại", about: "Máy nghe và dịch lại từ đầu, dùng tên riêng ghi ở mục Bản dịch." },
+  { id: "video", name: "Trong video", about: "Lấy lời từ phụ đề in trong hình hoặc đi kèm video. Máy không nghe, chỉ dịch. Không tìm thấy phụ đề thì máy tự nghe." },
   { id: "source", name: "Tệp tiếng gốc", about: "Lấy lời từ tệp phụ đề tiếng gốc. Máy không phải nghe, chỉ dịch." },
   { id: "vietnamese", name: "Tệp tiếng Việt", about: "Lấy lời từ tệp phụ đề tiếng Việt. Máy không nghe và không dịch." },
 ];
@@ -55,6 +57,7 @@ interface Props {
   project: Dubbing;
   voices: Voice[];
   chineseTools: DubbingToolsState;
+  screenTools: DubbingToolsState;
   /** What the user chose for new videos. */
   stopForReview: boolean;
   /** Closed without making anything. */
@@ -63,7 +66,7 @@ interface Props {
 }
 
 /** Everything that was decided when the video was new, and a button that makes it again with other choices. Give it a new key each time it opens. */
-export function DubOptions({ open, project, voices, chineseTools, stopForReview, onClose, onRedo }: Props) {
+export function DubOptions({ open, project, voices, chineseTools, screenTools, stopForReview, onClose, onRedo }: Props) {
   const { kind, notes, names, voice, originalVoice, adds, burnSubtitles, look, waitsForReview: reviewing } = project;
   const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice, adds, burnSubtitles, look });
   const [language, setLanguage] = useState<DubbingLanguage>(project.language);
@@ -79,7 +82,7 @@ export function DubOptions({ open, project, voices, chineseTools, stopForReview,
   // Words in one language are of no use in another.
   const words = chosenWords === "keep" && language !== project.language ? "listen" : chosenWords;
   const isFile = words === "source" || words === "vietnamese";
-  const subtitles: SubtitleSource | null = isFile ? { path, vietnamese: words === "vietnamese" } : null;
+  const subtitles: SubtitleSource | null = isFile ? { path, vietnamese: words === "vietnamese" } : words === "video" ? IN_VIDEO : null;
   const translatable = canTranslateAgain(project);
   const isTold = project.translationIsOld || asksForTranslation(project, settings);
   const translate = translatable && (chosenTranslate ?? isTold);
@@ -92,6 +95,7 @@ export function DubOptions({ open, project, voices, chineseTools, stopForReview,
   const isKnown = (id: string) => voices.some((voice) => voice.id === id);
   const noVoice = readAloud && (!isKnown(settings.voice) || (redo.from !== "words" && project.lines.some((line) => line.voice !== null && !line.skip && !isKnown(line.voice))));
   const lacksModels = language === "chinese" && redo.from === "words" && (!chineseTools.status || chineseTools.needed);
+  const lacksReader = words === "video" && !lacksModels && (!screenTools.status || screenTools.needed);
   const changed = !isSame(project, settings);
   const fits = project.lastVideo !== null && project.lastVideoFits && settings.adds === adds;
   /** Nothing is made while an old translation still has to be approved. */
@@ -101,6 +105,8 @@ export function DubOptions({ open, project, voices, chineseTools, stopForReview,
     ? "Không tìm thấy video gốc. Hãy chỉ lại nơi đang để nó."
     : lacksModels
       ? "Tải mô hình tiếng Trung ở mục Nguồn lời trước đã."
+    : lacksReader
+      ? "Tải mô hình đọc phụ đề ở mục Nguồn lời trước đã."
       : isFile && !path
         ? "Chọn tệp phụ đề ở mục Nguồn lời trước đã."
         : noVoice && !stops
@@ -214,7 +220,8 @@ export function DubOptions({ open, project, voices, chineseTools, stopForReview,
                 }}
               />
               <p className="text-muted-foreground mt-1.5 text-sm">{WORDS.find(({ id }) => id === words)?.about}</p>
-              {subtitles && (
+              {lacksReader && <div className="mt-3"><DubScreenTools tools={screenTools} /></div>}
+              {isFile && subtitles && (
                 <SubtitleFileButton key={`${words}-${language}`} video={project.video} language={language} value={subtitles} onChange={({ path }) => setPath(path)} />
               )}
             </div>
@@ -234,7 +241,7 @@ export function DubOptions({ open, project, voices, chineseTools, stopForReview,
           )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <p id="dub-redo-work" className="min-w-0 flex-1 basis-72 text-sm" role="status">
-              {obstacle ?? (onlySaves ? "Bản dịch đang chờ bạn duyệt. Tùy chọn mới được dùng khi tạo video." : `${describeWork(work.steps, stops)}. ${time}`)}
+              {obstacle ?? (onlySaves ? "Bản dịch đang chờ bạn duyệt. Tùy chọn mới được dùng khi tạo video." : `${describeWork(work.steps, stops, words === "video")}. ${time}`)}
               {/* Read out with the button too. */}
               {isRemake && !stops && !onlySaves && fits && replace && project.lastVideo && (
                 <span className="text-muted-foreground block [overflow-wrap:anywhere]">Thay {fileName(project.lastVideo)}. Không lấy lại được bản trước.</span>

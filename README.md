@@ -120,7 +120,7 @@ Bấm nút phát ở mỗi giọng để nghe thử, bấm ngôi sao để đưa
 
 Lần đầu cần [cài phần lồng tiếng](#cài-phần-lồng-tiếng), khoảng 14 GB.
 
-**Bước 1. Đưa video vào và chọn tiếng gốc.** Kéo video vào cửa sổ, chọn **Tiếng Anh** hoặc **Tiếng Trung**, đổi tên ở đầu trang nếu muốn, xem lại các mục bên phải nếu cần, rồi bấm **Bắt đầu lồng tiếng**. Mỗi mục đóng lại vẫn ghi bạn đang chọn gì, và phụ đề in vào hình hiện ngay trên khung hình bên trái.
+**Bước 1. Đưa video vào và chọn tiếng gốc.** Kéo video vào cửa sổ, chọn **Tiếng Anh** hoặc **Tiếng Trung**, trả lời video có sẵn phụ đề tiếng đó không, đổi tên ở đầu trang nếu muốn, xem lại các mục bên phải nếu cần, rồi bấm **Bắt đầu lồng tiếng**. Mỗi mục đóng lại vẫn ghi bạn đang chọn gì, và phụ đề in vào hình hiện ngay trên khung hình bên trái.
 
 ![Kéo video vào, chọn tiếng gốc rồi bắt đầu](docs/images/long-tieng-bat-dau.gif)
 
@@ -157,6 +157,7 @@ Có tập mới thì mở phim, bấm **Thêm tập**, hoặc thả lại thư m
 - Mặc định phụ đề được **in vào hình** để luôn hiện khi đăng lên mạng; hình phải nén lại và không có tệp `.srt`. Chọn **Lớp rời** để giữ nguyên hình gốc, không nén lại, kèm tệp `.srt` bật tắt được.
 - **Dừng để duyệt bản dịch** trước khi đọc hoặc ghi phụ đề: sửa câu Việt, hoặc sửa câu gốc máy nghe sai rồi dịch lại một lượt những câu đó. Câu có thể quá dài được đánh dấu. Bỏ chọn trước khi bắt đầu nếu muốn chạy một mạch.
 - **Kiểu phụ đề:** chọn cỡ, màu, viền hoặc nền, và độ cao của phụ đề in vào hình. Khoanh vùng có phụ đề gốc để làm mờ hoặc phủ đen; phụ đề Việt nằm vào đó. Hình xem trước giống hệt video ra. Vùng che có mặt suốt video.
+- **Video có sẵn phụ đề** tiếng gốc thì chọn **Có, dùng luôn**: máy lấy phụ đề đi kèm tệp hoặc in trong hình rồi dịch, không nghe lời nói. Không tìm thấy thì máy tự nghe và báo khi duyệt. Video tiếng Anh cần tải thêm 31 MB cho việc này.
 - **Có sẵn tệp `.srt` hoặc `.vtt`** thì khỏi phải nghe: tệp tiếng gốc thì máy chỉ dịch, tệp tiếng Việt thì máy chỉ đọc và ghi video. Thả tệp vào cửa sổ, ứng dụng tự nhận ra tiếng Việt hay tiếng gốc; tệp cùng tên nằm cạnh video cũng được tự tìm ra, kể cả khi thêm nhiều tập một lúc. Ghi chú như `[tiếng nhạc]` và tên người nói viết hoa như `ANNA:` được bỏ đi, còn lời Việt trong tệp không bị rút ngắn.
 - Video HDR in phụ đề thì được đổi về màu thường, để màu đúng ở mọi nơi. Chọn **Lớp rời** thì giữ nguyên HDR.
 - Trong lúc bạn duyệt, máy **đọc sẵn** giọng Việt. Duyệt xong chỉ đọc lại những câu bạn vừa sửa, nên có video nhanh hơn nhiều.
@@ -186,7 +187,7 @@ Có tập mới thì mở phim, bấm **Thêm tập**, hoặc thả lại thư m
 - Mọi lựa chọn lúc đầu đều đổi lại được sau khi có video: bấm **Tùy chọn**, đổi, rồi bấm **Tạo lại video** ngay trong cửa sổ đó. Cuối cửa sổ ghi máy sẽ làm lại những bước nào và mất bao lâu:
   - **Video và phụ đề**, **Giọng đọc:** chỉ ghi lại video, hoặc đọc lại trước khi ghi.
   - **Bản dịch:** đổi loại video, tên riêng hay ghi chú thì **Dịch lại theo mục này** tự bật. Câu bạn tự sửa được giữ nguyên.
-  - **Nguồn lời:** đổi tiếng gốc, nghe lại, hoặc dùng tệp `.srt`, `.vtt`. Mọi câu đã sửa sẽ mất, ứng dụng hỏi lại trước.
+  - **Nguồn lời:** đổi tiếng gốc, nghe lại, dùng phụ đề trong video, hoặc dùng tệp `.srt`, `.vtt`. Mọi câu đã sửa sẽ mất, ứng dụng hỏi lại trước.
   - Bỏ chọn **Dừng để duyệt bản dịch** thì máy làm một mạch tới khi có video. **Chỉ lưu** giữ lựa chọn mà chưa tạo lại.
 - Sửa lời, đổi giọng hay tùy chọn sau khi đã có video thì hiện nút **Tạo lại video**: AI chỉ đọc lại câu đã sửa, rồi ghi video mới. Mỗi lần được chọn **Lưu thành tệp mới** (bản cũ giữ nguyên) hoặc **Ghi đè bản cũ**.
 - Dừng hoặc tắt ứng dụng lúc nào cũng được, lần sau làm tiếp.
@@ -252,6 +253,7 @@ Khi có bản mới, một khung nhỏ hiện ở góc dưới. Bấm **Cập nh
 - Video tiếng Trung: chỉ tiếng phổ thông. Máy hay nhầm từ đồng âm, nhất là thuật ngữ; hãy ghi bảng tên và duyệt bản dịch. Phim có phụ đề Trung in sẵn thì đỡ nhầm hơn, nhưng chỉ đọc được phụ đề nằm ngang ở phần dưới hình. Chỗ phụ đề khác hẳn lời nghe được thì ứng dụng theo phụ đề, nên phim có phụ đề viết khác lời nói sẽ được dịch theo phụ đề. Chữ in trong hình không được dịch. Phụ đề Trung in sẵn thì che được khi chọn **In vào hình**.
 - Lồng tiếng: máy không biết ai đang nói nên xưng hô có thể sai, nhất là với phim tiếng Anh, hãy dùng **Đổi xưng hô** khi duyệt. Tên riêng có thể chép sai. Muốn nhiều giọng thì tự chọn giọng cho từng nhóm câu.
 - Tự kiểm video chỉ tìm chỗ hỏng khi ghi: hình bị cụt hoặc sai, tiếng bị mất, câu đọc bị sót. Nó không biết bản dịch hay giọng đọc có đúng không, và có thể bỏ sót chỗ hỏng rất ngắn: tiếng mất khoảng một giây, hình hỏng dưới nửa phút ở phim dài.
+- Dùng phụ đề trong video: lời nói không có phụ đề sẽ không được dịch, còn chữ chú thích nằm cùng chỗ với phụ đề thì bị dịch như lời nói. Chỉ đọc được chữ nằm ngang ở phần dưới hình. Với video tiếng Anh, đọc phụ đề in trong hình lâu hơn nghe.
 - Phụ đề có sẵn trong tệp MP4, MOV không được giữ khi chọn **Lồng tiếng** hoặc in phụ đề vào hình, vì trình phát sẽ tự bật nó.
 
 ## Lỗi thường gặp
@@ -416,7 +418,7 @@ Mã nguồn của Speech Bee chưa có giấy phép phát hành. Các thành ph�
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
 | [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) của NVIDIA, chép lời tiếng Anh | CC BY 4.0 |
 | [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), chép lời tiếng Trung | Apache-2.0 |
-| [PP-OCRv6 small](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), đọc phụ đề Trung in trong hình | Apache-2.0 |
+| [PP-OCRv6 small](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), đọc phụ đề in trong hình | Apache-2.0 |
 | [forced-alignment-chinese](https://github.com/lars76/forced-alignment-chinese), mốc thời gian tiếng Trung | MIT |
 | [Silero VAD](https://github.com/snakers4/silero-vad), tìm chỗ có tiếng nói | MIT |
 | [ffmpeg](https://ffmpeg.org), chạy ở tiến trình riêng | GPL-3.0 |

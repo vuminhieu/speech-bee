@@ -3,6 +3,7 @@ import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 import { AudioFilePicker } from "@/components/audio-file-picker";
 import { DubChineseTools } from "@/components/dub-chinese-tools";
+import { DubScreenTools } from "@/components/dub-video-subtitles";
 import { DubDone } from "@/components/dub-done";
 import { DubFilm } from "@/components/dub-film";
 import { DubEditor } from "@/components/dub-editor";
@@ -63,6 +64,10 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   const approval = useQueueApproval(dubbing, queue, setFilmId);
   const tools = useDubbingTools("english");
   const chineseTools = useDubbingTools("chinese");
+  const screenTools = useDubbingTools("screenText");
+  // The Chinese ones include those that read the picture.
+  useEffect(() => void chineseTools.reload(), [screenTools.needed]);
+  useEffect(() => void screenTools.reload(), [chineseTools.needed]);
   /** Where the editor puts its buttons, next to the title. */
   const [actions, setActions] = useState<HTMLElement | null>(null);
   /** The line the user wants to see after looking at the finished video. */
@@ -76,7 +81,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   useEffect(() => onPercent(done), [onPercent, done]);
   const runningId = running?.id ?? queue.current;
   useEffect(() => onRunning(runningId), [onRunning, runningId]);
-  const installing = tools.progress ?? chineseTools.progress;
+  const installing = tools.progress ?? chineseTools.progress ?? screenTools.progress;
   const installed = installing ? percent(installing.doneBytes / installing.totalBytes) : null;
   useEffect(() => onInstallPercent(installed), [onInstallPercent, installed]);
   const waiting = (running === null && current !== null && current.waitsForReview) || queue.items.some((item) => item.waitsForReview && item.leftOut === null);
@@ -110,6 +115,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   const unfinished = current !== null && (current.nextStep === "listen" || current.nextStep === "translate");
 
   // They may have been removed since it was started.
+  const lacksReader = current?.wordsFrom === "video" && current.nextStep === "listen" && screenTools.needed;
   const lacksModels = current?.language === "chinese" && current.nextStep === "listen" && chineseTools.needed;
 
   if (tools.needed) return <DubTools tools={tools} />;
@@ -135,6 +141,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
         onRequestReady={() => setFilmId(null)}
         onFilm={setFilmId}
         chineseTools={chineseTools}
+        screenTools={screenTools}
         voices={voices}
         usualVoice={usualVoice}
         usualChoices={usualChoices}
@@ -206,7 +213,8 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
               <p className="text-muted-foreground">Phần đã làm vẫn được giữ.</p>
             </div>
             {lacksModels && <DubChineseTools tools={chineseTools} />}
-            <Button className="h-11 text-base" disabled={lacksModels} onClick={() => void dubbing.goOn(current.id)}>
+            {lacksReader && !lacksModels && <DubScreenTools tools={screenTools} />}
+            <Button className="h-11 text-base" disabled={lacksModels || lacksReader} onClick={() => void dubbing.goOn(current.id)}>
               <PlayIcon weight="fill" /> Làm tiếp
             </Button>
             {/* A wrong choice is mostly noticed when nothing was understood. */}
@@ -219,7 +227,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
       {current && !unfinished && (
         // Stays there while it works, so that the place in the table and all choices are kept.
         <div className="animate-scene-enter min-h-0 flex-1" hidden={!resting}>
-          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} voices={voices.voices} ahead={ahead} stopForReview={stopForReview} goTo={goTo} onApprove={isQueued ? () => void approval.approve({ id: current.id, title: current.title, film: current.film?.id ?? null }) : undefined} />
+          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} chineseTools={chineseTools} screenTools={screenTools} voices={voices.voices} ahead={ahead} stopForReview={stopForReview} goTo={goTo} onApprove={isQueued ? () => void approval.approve({ id: current.id, title: current.title, film: current.film?.id ?? null }) : undefined} />
           <DubShareNames count={approval.asked} onAnswer={approval.answer} onClose={approval.close} />
         </div>
       )}

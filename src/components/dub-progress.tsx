@@ -31,9 +31,9 @@ interface Props {
 }
 
 export function DubProgress({ running, picture, waitsForQueue, onCancel }: Props) {
-  const { progress, secondsLeft, cancelling, writing, stopsForReview, adds, language } = running;
+  const { progress, secondsLeft, cancelling, writing, stopsForReview, adds, language, inVideo } = running;
   const steps = stopsForReview ? STEPS_TO_REVIEW : STEPS.filter((step) => stepsFor(adds).some((id) => id === step.id) && (step.id !== "write" || writing));
-  const nameOf = ({ id, name }: (typeof STEPS)[number]) => (id === "listen" ? `${name} ${languageName(language)}` : name);
+  const nameOf = ({ id, name }: (typeof STEPS)[number]) => (id === "listen" ? `${inVideo ? "Lấy phụ đề" : name} ${languageName(language)}` : name);
   const now = steps.findIndex((step) => step.id === progress?.step);
   const doing = cancelling ? "Đang dừng…" : now < 0 ? (waitsForQueue ? "Chờ hàng đợi làm xong bước đang chạy…" : "Đang chuẩn bị…") : `Bước ${now + 1}/${steps.length}: ${nameOf(steps[now])}`;
   return (

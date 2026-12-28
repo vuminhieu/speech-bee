@@ -18,6 +18,7 @@ const WORK_PER_SECOND = 0.56;
 
 /** Of the same unit. The recogniser for Chinese is larger and has no use for the graphics card. */
 const LISTENING_TO_CHINESE = 0.55;
+const READING_SUBTITLES = 0.2;
 
 /** Same rule as `Project::needs` in `src-tauri/src/dubbing/project.rs`. */
 export function stepsFor(adds: VideoAdds): DubbingStep[] {
@@ -25,15 +26,15 @@ export function stepsFor(adds: VideoAdds): DubbingStep[] {
 }
 
 /** Rough seconds one step takes for a video of this length. */
-export function stepSeconds(videoSeconds: number, step: DubbingStep, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage): number {
+export function stepSeconds(videoSeconds: number, step: DubbingStep, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage, inVideo = false): number {
   const draws = hasSubtitles(adds) && burnSubtitles;
-  const share = step === "write" && draws ? DRAWING : step === "listen" && language === "chinese" ? LISTENING_TO_CHINESE : SHARES[step];
+  const share = step === "write" && draws ? DRAWING : step === "listen" && inVideo ? READING_SUBTITLES : step === "listen" && language === "chinese" ? LISTENING_TO_CHINESE : SHARES[step];
   return videoSeconds * WORK_PER_SECOND * share;
 }
 
 /** Rough seconds of work for a video of this length. */
-export function workSeconds(videoSeconds: number, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage = "english"): { all: number; untilReview: number } {
-  const time = (step: DubbingStep) => stepSeconds(videoSeconds, step, adds, burnSubtitles, language);
+export function workSeconds(videoSeconds: number, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage = "english", inVideo = false): { all: number; untilReview: number } {
+  const time = (step: DubbingStep) => stepSeconds(videoSeconds, step, adds, burnSubtitles, language, inVideo);
   return { all: stepsFor(adds).reduce((sum, step) => sum + time(step), 0), untilReview: time("listen") + time("translate") };
 }
 

@@ -42,7 +42,15 @@ export interface SubtitleSource {
   path: string | null;
   /** Otherwise in the language of the video. */
   vietnamese: boolean;
+  /** No file: those that the video itself has, in its own language. */
+  inVideo?: boolean;
 }
+
+/** The subtitles that are in the video. */
+export const IN_VIDEO: SubtitleSource = { path: null, vietnamese: false, inVideo: true };
+
+/** What can be installed at once. The same as `ToolSet` in `src-tauri/src/dubbing/tools.rs`. */
+export type ToolSet = DubbingLanguage | "screenText";
 
 export interface DubLine {
   /** Seconds from the start of the video. */
@@ -90,6 +98,8 @@ export interface VideoProblem {
 export interface Dubbing extends DubbingSettings {
   id: string;
   language: DubbingLanguage;
+  /** `notInVideo`: the user wanted the subtitles of the video, but it has none, so they were listened for. */
+  wordsFrom: "listening" | "video" | "notInVideo";
   video: string;
   /** Given by the user. */
   name: string | null;
@@ -238,14 +248,14 @@ export interface DubbingTools {
 export type ToolsProgress = Pick<DubbingTools, "totalBytes" | "doneBytes">;
 
 /** Rust commands in `src-tauri/src/dubbing/tools.rs`. English is what every dubbing needs, Chinese what comes on top of it. */
-export const dubbingTools = (language: DubbingLanguage) => invoke<DubbingTools>("dubbing_tools", { language });
+export const dubbingTools = (set: ToolSet) => invoke<DubbingTools>("dubbing_tools", { set });
 export const cancelDubbingTools = () => invoke<void>("cancel_dubbing_tools");
 
 /** Resolves to false when it was stopped. The next call goes on from there. */
-export function installDubbingTools(language: DubbingLanguage, onProgress: (progress: ToolsProgress) => void) {
+export function installDubbingTools(set: ToolSet, onProgress: (progress: ToolsProgress) => void) {
   const channel = new Channel<ToolsProgress>();
   channel.onmessage = onProgress;
-  return invoke<boolean>("install_dubbing_tools", { language, onProgress: channel });
+  return invoke<boolean>("install_dubbing_tools", { set, onProgress: channel });
 }
 export const listDubbings = () => invoke<DubbingSummary[]>("list_dubbings");
 /** Fails when the video cannot be dubbed, and says why. */
