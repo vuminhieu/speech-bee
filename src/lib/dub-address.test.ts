@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addressHits, addressParts, addressWords, changeAddress, undoAddress, type AddressChange } from "./dub-address.ts";
 
-const line = (vi: string, more = {}) => ({ start: 0, end: 1, en: "a", vi, oddWord: null, spoken: null, edited: false, skip: false, voice: null, placed: null, ...more });
+const line = (vi: string, more = {}) => ({ start: 0, end: 1, en: "a", vi, oddWord: null, heard: null, onScreen: null, spoken: null, edited: false, skip: false, voice: null, placed: null, ...more });
 
 /** What the lines become when the user agrees to what is proposed. */
 function changed(texts: string[], ...changes: AddressChange[]): string[] {

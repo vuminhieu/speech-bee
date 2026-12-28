@@ -52,7 +52,7 @@ fn everything_is_missing_at_first() {
     assert!(status.total_bytes > 13_000_000_000 && status.done_bytes == 0);
     // Kept apart, so that English videos do not need them.
     let chinese = CHINESE_TOOLS.status(Path::new("nowhere"));
-    assert!(chinese.missing.len() == 3 && (1_000_000_000..1_100_000_000).contains(&chinese.total_bytes), "{chinese:?}");
+    assert!(chinese.missing.len() == 5 && (1_000_000_000..1_100_000_000).contains(&chinese.total_bytes), "{chinese:?}");
 }
 
 #[test]

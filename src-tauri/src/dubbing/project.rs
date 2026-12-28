@@ -140,6 +140,12 @@ pub struct Line {
     /// What the recogniser made of it, when names in `en` were corrected.
     #[serde(default)]
     pub recognised: Option<String>,
+    /// What the recogniser made of it, when a subtitle in the picture corrected `en`.
+    #[serde(default)]
+    pub heard: Option<String>,
+    /// What a subtitle in the picture says here, when it is something else than `en`. Until the translation is approved.
+    #[serde(default)]
+    pub on_screen: Option<String>,
     /// The user wrote `en`, so names in it are not corrected.
     #[serde(default)]
     pub en_edited: bool,
@@ -165,7 +171,7 @@ pub struct Line {
 
 impl Line {
     pub fn new(start: f64, end: f64, en: String) -> Self {
-        Self { start, end, en, recognised: None, en_edited: false, vi: String::new(), odd_word: None, spoken: None, edited: false, skip: false, voice: None, placed: None }
+        Self { start, end, en, recognised: None, heard: None, on_screen: None, en_edited: false, vi: String::new(), odd_word: None, spoken: None, edited: false, skip: false, voice: None, placed: None }
     }
 
     /// Still has to be translated. Lines the user emptied and those that could not be translated do not.
@@ -453,7 +459,11 @@ impl Project {
             return Err("Video này không có bản dịch nào đang chờ duyệt.".into());
         }
         match self.lines.iter().filter(|line| line.needs_translation()).count() {
-            0 => self.approved = true,
+            0 => {
+                self.approved = true;
+                // The user has seen them.
+                self.lines.iter_mut().for_each(|line| line.on_screen = None);
+            }
             missing => return Err(format!("Còn {missing} câu chờ dịch lại. Hãy dịch lại hoặc tự viết câu tiếng Việt trước khi duyệt.")),
         }
         Ok(())

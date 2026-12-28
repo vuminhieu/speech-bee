@@ -26,7 +26,7 @@ use tauri::{webview::PageLoadEvent, Manager, RunEvent, WebviewWindowBuilder};
 
 pub fn run() -> ExitCode {
     // The app also starts itself as a helper without a window.
-    if let Some(done) = dubbing::remove_voice::run_as_helper() {
+    if let Some(done) = dubbing::remove_voice::run_as_helper().or_else(dubbing::screen_text::run_as_helper) {
         return done;
     }
     tauri::Builder::default()

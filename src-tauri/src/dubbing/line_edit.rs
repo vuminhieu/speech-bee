@@ -3,6 +3,7 @@
 use super::{
     han,
     project::{Line, Project, Step},
+    sentences::both,
 };
 use serde::Deserialize;
 
@@ -49,7 +50,7 @@ impl Project {
         let middle = line.start + (length * share).clamp(SHORTEST, length - SHORTEST);
         let (en, rest) = split_words(&line.en, share);
         // Names were corrected in what is there now, so what the recogniser wrote is of no more use.
-        let part = |start, end, en, vi: &str| Line { start, end, en, vi: vi.to_owned(), recognised: None, spoken: None, placed: None, ..line.clone() };
+        let part = |start, end, en, vi: &str| Line { start, end, en, vi: vi.to_owned(), recognised: None, heard: None, on_screen: None, spoken: None, placed: None, ..line.clone() };
         let parts = [part(line.start, middle, en, first), part(middle, line.end, rest, second)];
         self.lines.splice(index..=index, parts);
         Ok(())
@@ -63,12 +64,16 @@ impl Project {
         if (line.needs_translation() && next.edited) || (next.needs_translation() && line.edited) {
             return Err("Một trong hai câu chưa được dịch. Hãy dịch hoặc tự viết câu đó trước, để câu bạn đã sửa không bị mất.".into());
         }
-        let next = self.lines.remove(index + 1);
+        let mut next = self.lines.remove(index + 1);
         let line = &mut self.lines[index];
-        let both = |a: &str, b: &str| [a, b].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" ");
+        let together = |a: &str, b: &str| [a, b].into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" ");
+        if line.heard.is_some() || next.heard.is_some() {
+            line.heard = Some(han::join([line.heard.as_ref().unwrap_or(&line.en).as_str(), next.heard.as_ref().unwrap_or(&next.en)]));
+        }
+        line.on_screen = both(line.on_screen.take(), next.on_screen.take());
         line.en = han::join([line.en.as_str(), &next.en].into_iter().filter(|text| !text.is_empty()));
         // A part without a translation would be missing from the whole.
-        line.vi = if line.needs_translation() || next.needs_translation() { String::new() } else { both(&line.vi, &next.vi) };
+        line.vi = if line.needs_translation() || next.needs_translation() { String::new() } else { together(&line.vi, &next.vi) };
         line.odd_word = line.odd_word.take().or(next.odd_word);
         line.end = line.end.max(next.end);
         line.edited = !line.vi.is_empty() && (line.edited || next.edited);
@@ -150,6 +155,16 @@ mod tests {
         for (index, at) in [(0, 0), (0, 16), (0, 99), (99, 1)] {
             assert!(project.edit_line(LineEdit::Split { index, at }).is_err(), "{index} {at}");
         }
+    }
+
+    #[test]
+    fn what_was_heard_goes_along_when_lines_are_joined() {
+        let mut project = project();
+        (project.lines[1].heard, project.lines[2].on_screen) = (Some("你好，我是里。".into()), Some("再见".into()));
+        project.edit_line(LineEdit::Join { index: 1 }).unwrap();
+        assert_eq!((project.lines[1].heard.as_deref(), project.lines[1].on_screen.as_deref()), (Some("你好，我是里。Bye."), Some("再见")));
+        project.edit_line(LineEdit::Split { index: 1, at: 5 }).unwrap();
+        assert!(project.lines[1..].iter().all(|line| line.heard.is_none() && line.on_screen.is_none()));
     }
 
     #[test]

@@ -433,8 +433,8 @@ fn refuse_while_running(slot: &Option<Work>, id: &str) -> Result<(), String> {
 /// How far the whole of these steps is. Weights are the measured shares of the time.
 pub fn overall(steps: &[Step], language: Language, draws_subtitles: bool, now: Step, share: f64) -> f64 {
     let weight = |step: Step| match step {
-        // Its recogniser is larger. Keep in step with `src/lib/dub-result.ts`.
-        Step::Listen if language == Language::Chinese => 0.36,
+        // Its recogniser is larger, and the picture is read too. Keep in step with `src/lib/dub-result.ts`.
+        Step::Listen if language == Language::Chinese => 0.55,
         Step::Listen => 0.05,
         Step::Translate => 0.27,
         Step::Read => 0.61,

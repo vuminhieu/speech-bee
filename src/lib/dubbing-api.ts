@@ -54,6 +54,10 @@ export interface DubLine {
   vi: string;
   /** A word in `vi` that is no Vietnamese. It means nothing once the word is gone. */
   oddWord: string | null;
+  /** What the recogniser made of it, when a subtitle in the picture corrected `en`. */
+  heard: string | null;
+  /** What a subtitle in the picture says, when it is something else than `en`. Gone once the translation is approved. */
+  onScreen: string | null;
   /** What is really read, when it was worded shorter to fit; null until it is read. */
   spoken: string | null;
   edited: boolean;

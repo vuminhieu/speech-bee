@@ -70,7 +70,7 @@ pub fn transcribe_chinese(root: &DataRoot, wav: &Path, names: &[Name], job: &Job
         let offset = f64::from(part.start) / f64::from(RATE);
         // Whole milliseconds keep the project file readable.
         let at = |time: f64| ((offset + time.min(seconds)) * 1000.0).round() / 1000.0;
-        let said = times(&pieces, &aligned, seconds).into_iter().zip(pieces).map(|((start, end), text)| Word { text, start: at(start), end: at(end) });
+        let said = times(&pieces, &aligned, seconds).into_iter().zip(pieces).map(|((start, end), text)| Word::new(text, at(start), at(end)));
         words.extend(without_gaps(said.collect()));
         on_share(DETECTING + (1.0 - DETECTING) * f64::from(part.end) / total);
     }
@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn a_gap_of_the_aligner_does_not_cut_a_sentence() {
-        let word = |text: &str, start: f64| Word { text: text.into(), start, end: start + 0.2 };
+        let word = |text: &str, start: f64| Word::new(text.into(), start, start + 0.2);
         let said = without_gaps(vec![word("这", 0.0), word("八", 0.2), word("国。", 1.5), word("好", 3.0)]);
         assert_eq!(said.iter().map(|word| word.end).collect::<Vec<_>>(), [0.2, 1.5, 1.7, 3.2]);
         assert_eq!(sentences(&said).iter().map(|line| line.en.as_str()).collect::<Vec<_>>(), ["这八国。", "好"]);
