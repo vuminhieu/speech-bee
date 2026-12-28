@@ -35,7 +35,8 @@ export function describeTranslation({ kind, names, notes }: Pick<DubbingSettings
 }
 
 /** `many` videos each use the file beside them. */
-export function describeSubtitleFile(file: SubtitleSource | null, many: boolean): string {
+export function describeSubtitleFile(file: SubtitleSource | null, many: boolean, inVideo = false): string {
+  if (!file && inVideo) return "Không có, dùng phụ đề trong video";
   if (!file) return "Không có, máy tự nghe";
   const language = file.vietnamese ? "Tiếng Việt" : "Tiếng gốc";
   return `${language}, ${many ? "tệp cùng tên với video" : file.path ? fileName(file.path) : "chưa chọn tệp"}`;

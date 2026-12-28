@@ -46,4 +46,5 @@ mod transcribe_chinese;
 pub mod translate;
 mod translate_prompt;
 mod video_names;
+mod video_subtitles;
 mod write_video;

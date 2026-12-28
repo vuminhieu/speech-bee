@@ -2,7 +2,7 @@
 
 use super::{
     edit::Settings,
-    project::{Language, Line, Project, Step},
+    project::{Language, Line, Project, Step, WordsFrom},
     studio::Studio,
     subtitle_file::SubtitleFile,
 };
@@ -29,7 +29,7 @@ pub struct Given {
 impl Given {
     /// `None` when there are no subtitles. The length of the video has to be known.
     pub fn find(subtitles: Option<&SubtitleFile>, project: &Project, language: Language) -> Result<Option<Self>, String> {
-        let Some((file, path)) = subtitles.and_then(|file| file.find(&project.video, language).map(|path| (file, path))) else { return Ok(None) };
+        let Some((file, path)) = subtitles.filter(|file| !file.in_video).and_then(|file| file.find(&project.video, language).map(|path| (file, path))) else { return Ok(None) };
         let seconds = project.source.as_ref().map_or(f64::MAX, |source| source.seconds);
         Ok(Some(Self { lines: file.read(&path, language, seconds)?, translated: file.vietnamese }))
     }
@@ -41,6 +41,11 @@ impl Given {
             project.finish(Step::Translate);
         }
     }
+}
+
+/// What a dubbing begins with that is made like this.
+pub fn words_from(subtitles: Option<&SubtitleFile>) -> WordsFrom {
+    if subtitles.is_some_and(|file| file.in_video) { WordsFrom::Video } else { WordsFrom::Listening }
 }
 
 impl Redo {
@@ -61,9 +66,10 @@ impl Redo {
                 return Ok(());
             }
             Self::Translation => project.change_settings(settings, true),
-            Self::Words { language, .. } => {
+            Self::Words { language, subtitles } => {
                 project.change_settings(settings, false);
                 project.listen_again(*language);
+                project.words_from = words_from(subtitles.as_ref());
                 if let Some(given) = given {
                     given.put_into(project);
                 }

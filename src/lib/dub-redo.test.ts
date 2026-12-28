@@ -30,8 +30,10 @@ test("a new translation keeps the user's own lines and can stop for the review",
 });
 
 test("new words start from the beginning, or where the file leaves off", () => {
-  const words = (subtitles: { path: string; vietnamese: boolean } | null): Redo => ({ from: "words", language: "english", subtitles });
+  const words = (subtitles: { path: string | null; vietnamese: boolean; inVideo?: boolean } | null): Redo => ({ from: "words", language: "english", subtitles });
   assert.deepEqual(names(words(null)), ALL);
+  // They still have to be taken out of the video, which is quicker than listening to Chinese but not nothing.
+  assert.deepEqual(names(words({ path: null, vietnamese: false, inVideo: true })), ALL);
   assert.deepEqual(names(words({ path: "a.srt", vietnamese: false })), ALL.slice(1));
   assert.deepEqual(names(words({ path: "a.srt", vietnamese: true })), ALL.slice(2));
   assert.deepEqual(names(words({ path: "a.srt", vietnamese: true }), {}, true), []);

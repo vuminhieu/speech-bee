@@ -6,7 +6,7 @@ use crate::{
     paths::DataRoot,
     pinned_tools::{Progress, Status, Tools},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -22,17 +22,36 @@ pub static TOOLS: LazyLock<Tools> = LazyLock::new(|| Tools::new(include_str!("..
 /// What Chinese videos need on top. Kept apart, so that nobody has to download it for English ones.
 pub static CHINESE_TOOLS: LazyLock<Tools> = LazyLock::new(|| Tools::new(include_str!("../../../dubbing-chinese-components.json")));
 
-fn tools_for(language: Language) -> &'static Tools {
-    match language {
-        Language::English => &TOOLS,
-        Language::Chinese => &CHINESE_TOOLS,
+/// The part of these that reads subtitles in the picture, which English videos can have too.
+pub static SCREEN_TOOLS: LazyLock<Tools> = LazyLock::new(|| CHINESE_TOOLS.only("screen-text"));
+
+/// What the user can install at once.
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ToolSet {
+    /// What every dubbing needs.
+    English,
+    Chinese,
+    ScreenText,
+}
+
+impl ToolSet {
+    fn tools(self) -> &'static Tools {
+        match self {
+            Self::English => &TOOLS,
+            Self::Chinese => &CHINESE_TOOLS,
+            Self::ScreenText => &SCREEN_TOOLS,
+        }
     }
 }
 
-/// Fails when the models for this language are not all there.
-pub fn check_models(root: &DataRoot, language: Language) -> Result<(), String> {
+/// Fails when the models for this language are not all there, or those for subtitles `in_video`.
+pub fn check_models(root: &DataRoot, language: Language, in_video: bool) -> Result<(), String> {
     if language == Language::Chinese && !CHINESE_TOOLS.status(root.path()).missing.is_empty() {
         return Err("Chưa tải mô hình cho video tiếng Trung. Hãy tải trong màn VietSub và Thuyết Minh rồi thử lại.".into());
+    }
+    if in_video && !SCREEN_TOOLS.status(root.path()).missing.is_empty() {
+        return Err("Chưa tải mô hình đọc phụ đề trong video. Hãy tải trong màn VietSub và Thuyết Minh rồi thử lại.".into());
     }
     Ok(())
 }
@@ -61,17 +80,17 @@ pub struct DubbingTools {
 }
 
 #[tauri::command]
-pub async fn dubbing_tools(app: AppHandle, language: Language) -> Result<DubbingTools, String> {
+pub async fn dubbing_tools(app: AppHandle, set: ToolSet) -> Result<DubbingTools, String> {
     blocking(move || {
         let root = app.state::<DataRoot>();
-        Ok(DubbingTools { status: tools_for(language).status(root.path()), shortcoming: computer::shortcoming() })
+        Ok(DubbingTools { status: set.tools().status(root.path()), shortcoming: computer::shortcoming() })
     })
     .await
 }
 
 /// Returns false when cancelled. What has arrived is kept for the next time.
 #[tauri::command]
-pub async fn install_dubbing_tools(app: AppHandle, root: State<'_, DataRoot>, installer: State<'_, Installer>, language: Language, on_progress: Channel<Progress>) -> Result<bool, String> {
+pub async fn install_dubbing_tools(app: AppHandle, root: State<'_, DataRoot>, installer: State<'_, Installer>, set: ToolSet, on_progress: Channel<Progress>) -> Result<bool, String> {
     let _busy = installer.busy.try_lock().map_err(|_| "Phần lồng tiếng đang được cài rồi.")?;
     installer.cancelled.send_replace(false);
     let program = tauri::process::current_binary(&app.env()).map_err(|e| e.to_string())?;
@@ -86,8 +105,8 @@ pub async fn install_dubbing_tools(app: AppHandle, root: State<'_, DataRoot>, in
             let _ = on_progress.send(progress);
         }
     };
-    let other = if language == Language::Chinese { &TOOLS } else { &CHINESE_TOOLS };
-    tools_for(language).install(other, root.path(), runtime, installer.cancelled.subscribe(), report).await
+    let other = if set == ToolSet::Chinese { &TOOLS } else { &CHINESE_TOOLS };
+    set.tools().install(other, root.path(), runtime, installer.cancelled.subscribe(), report).await
 }
 
 #[tauri::command]
@@ -102,7 +121,9 @@ mod tests {
     #[test]
     fn missing_models_are_noticed_for_chinese_only() {
         let root = DataRoot::at(std::path::Path::new("nowhere"));
-        assert!(check_models(&root, Language::English).is_ok());
-        assert!(check_models(&root, Language::Chinese).unwrap_err().contains("tiếng Trung"));
+        assert!(check_models(&root, Language::English, false).is_ok());
+        assert!(check_models(&root, Language::Chinese, false).unwrap_err().contains("tiếng Trung"));
+        assert!(check_models(&root, Language::English, true).unwrap_err().contains("phụ đề"));
+        assert_eq!(SCREEN_TOOLS.status(root.path()).missing.len(), 2);
     }
 }

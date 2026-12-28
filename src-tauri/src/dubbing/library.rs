@@ -4,7 +4,7 @@ use super::{
     film::InFilm,
     exports::{finished_videos, places_to_watch, trash_videos, Deleted, FinishedVideos, Kept},
     job::Job,
-    project::{Language, Project, Step},
+    project::{Language, Project, Step, WordsFrom},
     read_lines::VOICE_TRACK,
     studio::{BACKGROUND, DUBBED, ORIGINAL, PICTURE},
 };
@@ -430,12 +430,21 @@ fn refuse_while_running(slot: &Option<Work>, id: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// How long finding out the words takes, compared with the other steps. Keep in step with `src/lib/dub-result.ts`.
+pub fn listening_weight(project: &Project) -> f64 {
+    match (project.words_from, project.language) {
+        // Only the picture is read, as the longest way.
+        (WordsFrom::Video, _) => 0.2,
+        // Its recogniser is larger, and the picture is read too.
+        (_, Language::Chinese) => 0.55,
+        (_, Language::English) => 0.05,
+    }
+}
+
 /// How far the whole of these steps is. Weights are the measured shares of the time.
-pub fn overall(steps: &[Step], language: Language, draws_subtitles: bool, now: Step, share: f64) -> f64 {
+pub fn overall(steps: &[Step], listening: f64, draws_subtitles: bool, now: Step, share: f64) -> f64 {
     let weight = |step: Step| match step {
-        // Its recogniser is larger, and the picture is read too. Keep in step with `src/lib/dub-result.ts`.
-        Step::Listen if language == Language::Chinese => 0.55,
-        Step::Listen => 0.05,
+        Step::Listen => listening,
         Step::Translate => 0.27,
         Step::Read => 0.61,
         Step::RemoveVoice => 0.03,
@@ -704,7 +713,7 @@ mod tests {
             vec![Step::Listen, Step::Translate, Step::Write],
         ];
         for (steps, draws) in all.iter().flat_map(|steps| [(steps, false), (steps, true)]) {
-            let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(steps, if draws { Language::Chinese } else { Language::English }, draws, s, share))).collect();
+            let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(steps, if draws { 0.55 } else { 0.05 }, draws, s, share))).collect();
             assert!(seen[0] == 0.0 && (seen.last().unwrap() - 1.0).abs() < 1e-9 && seen.windows(2).all(|p| p[0] <= p[1] + 1e-9), "{seen:?}");
         }
     }

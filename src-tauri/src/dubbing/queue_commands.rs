@@ -222,7 +222,7 @@ fn film_for(store: &Store, wanted: ForFilm, videos: &[NewVideo], language: Langu
 #[tauri::command]
 pub async fn add_to_dubbing_queue(app: AppHandle, videos: Vec<NewVideo>, film: Option<ForFilm>, language: Language, settings: Settings, stop_for_review: bool, after_first: bool, subtitles: Option<SubtitleFile>) -> Result<Added, String> {
     blocking(move || {
-        check_models(&app.state::<DataRoot>(), language)?;
+        check_models(&app.state::<DataRoot>(), language, subtitles.as_ref().is_some_and(|file| file.in_video))?;
         let (store, library, queue) = (app.state::<Store>(), app.state::<Library>(), app.state::<Queue>());
         let projects = &library.projects;
         let known = store.dubbing_queue()?;

@@ -153,7 +153,7 @@ pub async fn look_at_video(app: AppHandle, video: PathBuf) -> Result<VideoLook, 
 #[tauri::command]
 pub async fn create_dubbing(app: AppHandle, video: PathBuf, name: Option<String>, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Dubbing, String> {
     blocking(move || {
-        check_models(&app.state::<DataRoot>(), language)?;
+        check_models(&app.state::<DataRoot>(), language, subtitles.as_ref().is_some_and(|file| file.in_video))?;
         make_project(&app, video, Called::Name(name.as_deref()), language, settings, stop_for_review, subtitles).map(|project| shown(&app, project))
     })
     .await
@@ -176,6 +176,7 @@ pub fn make_project(app: &AppHandle, video: PathBuf, called: Called, language: L
         Called::Episode(film) => project.film = Some(film),
     }
     project.language = language;
+    project.words_from = redo::words_from(subtitles.as_ref());
     project.approved = !stop_for_review;
     let folder = Project::folder(projects, &project.id)?;
     fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
@@ -236,8 +237,8 @@ pub async fn redo_dubbing(app: AppHandle, id: String, settings: Settings, redo: 
             redo.apply(project, settings.clone(), stop_for_review, given)
         };
         let mut trial = Project::open(&library.projects, &id)?;
-        if let Redo::Words { language, .. } = &redo {
-            check_models(&app.state::<DataRoot>(), *language)?;
+        if let Redo::Words { language, subtitles } = &redo {
+            check_models(&app.state::<DataRoot>(), *language, subtitles.as_ref().is_some_and(|file| file.in_video))?;
         }
         apply(&mut trial)?;
         redo::check(&studio, &trial, &Job::default())?;
@@ -535,7 +536,7 @@ pub async fn draw_subtitle_sample(app: AppHandle, video: PathBuf, look: Look, se
 /// The subtitles beside a video that `create_dubbing` would find.
 #[tauri::command]
 pub async fn subtitles_beside(video: PathBuf, language: Language, vietnamese: bool) -> Result<Option<PathBuf>, String> {
-    blocking(move || Ok(SubtitleFile { path: None, vietnamese }.find(&video, language))).await
+    blocking(move || Ok(SubtitleFile { vietnamese, ..Default::default() }.find(&video, language))).await
 }
 
 /// Whether a file of subtitles is in Vietnamese. Fails when it cannot be read.

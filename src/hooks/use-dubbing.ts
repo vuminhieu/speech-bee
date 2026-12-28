@@ -50,6 +50,8 @@ export interface RunningDubbing {
   /** Without a voice there are fewer steps. */
   adds: VideoAdds;
   language: DubbingLanguage;
+  /** The words are taken from the subtitles in the video, not listened for. */
+  inVideo: boolean;
 }
 
 /** What the running work is for. */
@@ -119,12 +121,12 @@ export function useDubbing() {
     return next;
   }, [show]);
 
-  const work = async (start: (onProgress: (progress: DubbingProgress) => void) => Promise<Dubbing | null>, id: string, purpose: Purpose, adds = newest.current?.adds ?? "both", language = newest.current?.language ?? "english") => {
+  const work = async (start: (onProgress: (progress: DubbingProgress) => void) => Promise<Dubbing | null>, id: string, purpose: Purpose, adds = newest.current?.adds ?? "both", language = newest.current?.language ?? "english", inVideo = newest.current?.wordsFrom === "video") => {
     if (busy.current) return null;
     busy.current = true;
     stopped.current = false;
     stopPlayback();
-    setRunning({ id, progress: null, secondsLeft: null, cancelling: false, adds, language, ...purpose });
+    setRunning({ id, progress: null, secondsLeft: null, cancelling: false, adds, language, inVideo, ...purpose });
     setError(null);
     try {
       // A change that could not be saved would be missing from the result.
@@ -279,6 +281,7 @@ export function useDubbing() {
         stops ? TRANSLATION : VIDEO,
         settings.adds,
         language,
+        redo.from === "words" ? redo.subtitles?.inVideo === true : undefined,
       );
     },
     moveVideo: (id: string, video: string) => update(() => moveDubbingVideo(id, video)),

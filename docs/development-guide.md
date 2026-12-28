@@ -26,7 +26,7 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_ --skip every_step` | Thêm test cần mô hình và công cụ đã tải, của `download-ai` và `download-dubbing` |
 | `SPEECH_BEE_VIDEO=<tệp> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_video` | Lồng tiếng một video có thật. Chạy `cargo build` trước |
 | `SPEECH_BEE_VIDEO=<tệp tiếng Trung> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture every_step` | Hủy ở từng bước lồng tiếng rồi làm tiếp. Chạy `cargo build` trước |
-| `SPEECH_BEE_VIDEO=<tệp> SPEECH_BEE_SECONDS=<độ dài> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture a_real_video_is_read` | In phụ đề Trung đọc được trong hình. Lưu lại thành tệp cho `SPEECH_BEE_SHOWN` thì `a_real_video_is_corrected` in lời nghe đã sửa |
+| `SPEECH_BEE_VIDEO=<tệp> SPEECH_BEE_SECONDS=<độ dài> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture a_real_video_is_read` | In phụ đề Trung đọc được trong hình; thêm `SPEECH_BEE_LANGUAGE=english` cho tiếng Anh. Lưu lại thành tệp cho `SPEECH_BEE_SHOWN` thì `a_real_video_is_corrected` in lời nghe đã sửa |
 | `SPEECH_BEE_VIDEO=<tệp tiếng Trung> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_reading_ahead` | Đo thời gian đọc sẵn và phần còn lại sau khi duyệt. Chạy `cargo build` trước |
 | `SPEECH_BEE_DOCUMENTS=<thư mục> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_documents` | In ra chữ lấy được từ các tệp Word có thật |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo `ai-components.json` |
@@ -102,7 +102,8 @@ src-tauri/src/          Phần Rust
 │   ├── translate.rs, translate_prompt.rs, llama_server.rs   Dịch
 │   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
 │   ├── remove_voice.rs, stft.rs   Tách lời, ở tiến trình riêng
-│   ├── screen_text.rs, screen_reader.rs, screen_rows.rs   Đọc phụ đề Trung in trong hình, ở tiến trình riêng: gọi, mô hình, tìm dải và bầu chữ
+│   ├── screen_text.rs, screen_reader.rs, screen_rows.rs   Đọc phụ đề in trong hình, ở tiến trình riêng: gọi, mô hình, tìm dải và bầu chữ
+│   ├── video_subtitles.rs   Lấy lời từ phụ đề của video thay cho nghe
 │   ├── screen_correct.rs   Sửa lời nghe được theo phụ đề đó
 │   ├── mix.rs, sound.rs, subtitles.rs, write_video.rs   Trộn, phụ đề, ghi tệp
 │   ├── check_video.rs, compare.rs   Mở lại video đã ghi, so với bản gốc và tiếng đã trộn
@@ -183,6 +184,9 @@ src-tauri/src/          Phần Rust
   - Đổi mô hình dịch hoặc thông số của nó thì tăng `ANSWER_VERSION` trong `remembered_answers.rs`, nếu không câu viết gọn cũ vẫn được dùng.
   - In phụ đề cần NVENC. `check_drawing` nén thử một khung khi tạo bản lồng tiếng và trước mỗi lần chạy, để máy không nén được bị báo sớm.
   - **Kiểu phụ đề** (`look.rs`, `src/lib/dub-look.ts`): cỡ và độ cao tính theo 1/288 chiều cao hình, như ffmpeg làm với SRT. Kiểu mặc định phải cho đúng bộ lọc cũ. `draw_sample` dùng chung bộ lọc với bước ghi video, nên hình xem trước luôn đúng. `LookPreview` là hình, `LookChoices` là các lựa chọn; màn chuẩn bị (`dub-setup.tsx`) và cửa sổ Tùy chọn dùng chung.
+  - **Phụ đề có sẵn trong video** (`video_subtitles.rs`, `Project.words_from`): thử lớp phụ đề trong tệp trước, rồi mới đọc hình, đều ở bước `Listen`. Không thấy thì nghe như thường và ghi `notInVideo`, vì hàng đợi chạy đêm không có ai chọn lại. Phụ đề Trung thường không có dấu câu, nên mỗi dòng phụ đề là một câu (`original_lines`), kể cả từ tệp `.srt`.
+  - Dải đọc luôn chừa thêm một dòng ở trên và dưới: phụ đề hai dòng có khi quá hiếm để lọt vào khung lấy mẫu, mà sót dòng là mất lời.
+  - Tiếng Việt đọc ra mất dấu nên trông giống tiếng Anh. `is_spoken` phân biệt bằng những từ tiếng Anh nào cũng cần.
   - **Tệp phụ đề có sẵn** (`subtitle_file.rs`): tệp tiếng Việt cho những câu có `en` rỗng. Câu như vậy không bao giờ được dịch lại.
   - **Tách, gộp, dời câu** (`line_edit.rs`) đổi số thứ tự của mọi câu sau nó, nên giao diện bỏ các câu đang đánh dấu. Giọng riêng nằm ở `Line::voice`; luôn hỏi `Project::voice_of`, đừng dùng thẳng `project.voice`.
   - Video HDR (`smpte2084`, `arib-std-b67`) được `libplacebo` đổi về BT.709 trước khi in phụ đề. Đừng bỏ `gamut_mode` và `tonemapping`: để mặc định thì màu đỏ ngả cam. Chưa thử Dolby Vision.

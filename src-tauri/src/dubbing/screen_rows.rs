@@ -1,10 +1,13 @@
 //! Tells the subtitles in a picture from everything else that is written there, and joins what was read in one picture
 //! after the other. Knows nothing about pictures and models.
 
-use super::han::is_han;
+use super::{han::is_han, project::Language};
+use std::collections::HashMap;
 
 /// Different texts a row must have shown to be one of subtitles. A sign or the name of a station stays the same.
 const DIFFERENT: usize = 5;
+/// Height of another row and what is between them, in rows.
+const ROW_AND_GAP: f64 = 1.3;
 /// What is alike this much in neighbouring pictures is one text, read differently.
 const SAME_TEXT: f64 = 0.6;
 
@@ -71,11 +74,25 @@ pub fn boxes(sureness: &[f32], width: usize) -> Vec<Rect> {
     found
 }
 
-/// Only the Chinese characters, if the text is mostly Chinese.
-pub fn chinese(text: &str) -> Option<String> {
-    let han: String = text.chars().filter(|&c| is_han(c)).collect();
-    let count = han.chars().count();
-    (count > 0 && count * 2 > text.chars().count()).then_some(han)
+/// Whether a text is written in this language, as far as one row can tell. Vietnamese loses its accents when it is read,
+/// and looks English here; see `is_spoken`.
+pub fn is_written(text: &str, language: Language) -> bool {
+    let han = text.chars().filter(|&c| is_han(c)).count();
+    let letters = text.chars().filter(|c| c.is_alphabetic() && !is_han(*c)).count();
+    match language {
+        Language::Chinese => han > 0 && han >= letters,
+        Language::English => letters > 0 && han == 0,
+    }
+}
+
+/// Whether many of these texts have words that English cannot do without.
+fn is_spoken(texts: &[&String], language: Language) -> bool {
+    const COMMON: [&str; 32] = [
+        "you", "your", "is", "are", "was", "and", "of", "what", "that", "this", "it", "it's", "for", "with", "have", "not", "don't", "my", "we", "he", "she", "they",
+        "i'm", "i", "be", "the", "me", "will", "just", "know", "there", "can",
+    ];
+    let has_one = |text: &&&String| text.to_lowercase().split(|c: char| !c.is_alphabetic() && c != '\'').any(|word| COMMON.contains(&word));
+    language != Language::English || texts.iter().filter(has_one).count() * 3 >= texts.len()
 }
 
 /// A text in one of the pictures that were looked at first. Top and bottom are shares of the height.
@@ -96,7 +113,7 @@ pub struct Band {
 }
 
 /// `None` when nothing looks like subtitles.
-pub fn find_band(mut samples: Vec<Sample>) -> Option<Band> {
+pub fn find_band(mut samples: Vec<Sample>, language: Language) -> Option<Band> {
     samples.sort_by(|a, b| a.top.total_cmp(&b.top));
     let mut rows: Vec<Vec<Sample>> = Vec::new();
     for sample in samples {
@@ -112,21 +129,36 @@ pub fn find_band(mut samples: Vec<Sample>) -> Option<Band> {
             None => rows.push(vec![sample]),
         }
     }
-    let different = |row: &[Sample]| {
+    let mut foreign = Vec::new();
+    let mut own = Vec::new();
+    for row in &rows {
         let mut texts: Vec<_> = row.iter().map(|sample| &sample.text).collect();
         texts.sort();
         texts.dedup();
-        texts.len()
-    };
-    let mut rows: Vec<_> = rows.iter().map(|row| (middle_of(row), different(row))).filter(|&(_, texts)| texts >= DIFFERENT).collect();
-    rows.sort_by_key(|&(_, texts)| std::cmp::Reverse(texts));
-    let (&((top, bottom), most), others) = rows.split_first()?;
-    let mut band = Band { top, bottom, row: bottom - top };
+        if texts.len() >= DIFFERENT {
+            if is_spoken(&texts, language) { &mut own } else { &mut foreign }.push((middle_of(row), texts.len()));
+        }
+    }
+    own.sort_by_key(|&(_, texts)| std::cmp::Reverse(texts));
+    let (&((top, bottom), most), others) = own.split_first()?;
+    let row = bottom - top;
+    let mut band = Band { top, bottom, row };
     for &((top, bottom), texts) in others {
         // The other one of two rows is there less often.
         let gap = (top - band.bottom).abs().min((band.top - bottom).abs());
         if texts * 5 >= most && gap < bottom - top {
             (band.top, band.bottom) = (band.top.min(top), band.bottom.max(bottom));
+        }
+    }
+    if band.bottom - band.top < 1.5 * row {
+        // A second row can be so rare that none of the pictures had one, and would be missed. Not where another language is.
+        let is_free = |from: f64, until: f64| !foreign.iter().any(|&((top, bottom), _): &((f64, f64), usize)| top < until && bottom > from);
+        let (above, below) = (band.top - ROW_AND_GAP * row, band.bottom + ROW_AND_GAP * row);
+        if is_free(above, band.top) {
+            band.top = above.max(0.0);
+        }
+        if is_free(band.bottom, below) {
+            band.bottom = below.min(1.0);
         }
     }
     Some(band)
@@ -139,6 +171,30 @@ fn middle_of(row: &[Sample]) -> (f64, f64) {
         values[values.len() / 2]
     };
     (median(|sample| sample.top), median(|sample| sample.bottom))
+}
+
+/// A text in the band: its row, where it starts, what it says, and how sure that is.
+pub type Place = (usize, usize, String, f32);
+
+/// What each picture says, without the name of a station and the like, which stays there all the time.
+pub fn say(pictures: Vec<Vec<Place>>, every: f64, language: Language) -> Vec<Read> {
+    /// Part of all pictures. No subtitle stays that long.
+    const ALWAYS: usize = 4;
+    /// Pictures. In a short video a subtitle may be there for much of it.
+    const FEWEST: usize = 60;
+    let mut seen: HashMap<String, usize> = HashMap::new();
+    for (.., text, _) in pictures.iter().flatten() {
+        *seen.entry(text.clone()).or_default() += 1;
+    }
+    let count = pictures.len();
+    let is_fixed = |text: &str| seen.get(text).is_some_and(|&times| times >= FEWEST && times * ALWAYS > count);
+    let one = |(i, mut places): (usize, Vec<Place>)| {
+        places.retain(|(.., text, _)| !is_fixed(text));
+        places.sort_by_key(|&(row, left, ..)| (row, left));
+        let texts: Vec<_> = places.iter().map(|(.., text, _)| text.trim()).collect();
+        Read { seconds: i as f64 * every, sureness: places.iter().map(|place| place.3).fold(1.0, f32::min), text: texts.join(if language == Language::Chinese { "" } else { " " }) }
+    };
+    pictures.into_iter().enumerate().map(one).collect()
 }
 
 /// What one picture says.
@@ -180,6 +236,25 @@ pub fn join(read: Vec<Read>, every: f64) -> Vec<Shown> {
         shown.push(Shown { from: rounded(group[0].seconds), until: rounded(group[group.len() - 1].seconds + every), text: best.text.clone() });
     }
     shown
+}
+
+/// For when the subtitles are all there is: one that was not read in some of its pictures is still one.
+pub fn heal(shown: Vec<Shown>) -> Vec<Shown> {
+    const GAP: f64 = 1.0;
+    const SAME: f64 = 0.8;
+    let mut healed: Vec<Shown> = Vec::new();
+    for line in shown {
+        match healed.last_mut() {
+            Some(last) if line.from - last.until < GAP && likeness(&last.text, &line.text) >= SAME => {
+                if line.until - line.from > last.until - last.from {
+                    last.text = line.text;
+                }
+                last.until = line.until;
+            }
+            _ => healed.push(line),
+        }
+    }
+    healed
 }
 
 /// 1.0 for the same text, 0.0 when no character is the same.
@@ -230,11 +305,11 @@ mod tests {
     fn subtitles_are_a_row_with_many_texts() {
         let mut samples = many(0.9, 8);
         samples.extend((0..30).map(|_| sample(0.5, "北京站")));
-        let band = find_band(samples).unwrap();
-        assert!((band.top - 0.902).abs() < 0.003 && (band.row - 0.06).abs() < 1e-9 && band.bottom < 0.97, "{band:?}");
-        assert_eq!(find_band((0..60).map(|_| sample(0.9, "北京站")).collect()), None);
-        assert_eq!(find_band(many(0.9, 4)), None);
-        assert_eq!(find_band(Vec::new()), None);
+        let band = find_band(samples, Language::Chinese).unwrap();
+        assert!((band.top - 0.824).abs() < 0.003 && (band.row - 0.06).abs() < 1e-9 && band.bottom == 1.0, "{band:?}");
+        assert_eq!(find_band((0..60).map(|_| sample(0.9, "北京站")).collect(), Language::Chinese), None);
+        assert_eq!(find_band(many(0.9, 4), Language::Chinese), None);
+        assert_eq!(find_band(Vec::new(), Language::Chinese), None);
     }
 
     #[test]
@@ -243,7 +318,7 @@ mod tests {
         samples.extend(many(0.83, 6));
         // Too far away to belong to them.
         samples.extend(many(0.5, 6));
-        let band = find_band(samples).unwrap();
+        let band = find_band(samples, Language::Chinese).unwrap();
         assert!(band.top < 0.84 && band.bottom > 0.95 && band.row < 0.061, "{band:?}");
     }
 
@@ -259,9 +334,33 @@ mod tests {
     }
 
     #[test]
-    fn only_mostly_chinese_texts_count() {
-        assert_eq!(chinese("How much?全"), None);
-        assert_eq!(chinese("您是A吧？").as_deref(), Some("您是吧"));
-        assert_eq!(chinese("ro rang"), None);
+    fn rows_are_told_apart_by_their_language() {
+        let is_chinese = |text| is_written(text, Language::Chinese);
+        assert!(is_chinese("您是A吧？") && is_chinese("3个") && !is_chinese("How much?全") && !is_chinese("1998"));
+        assert!(is_written("I'm 30.", Language::English) && !is_written("您是A吧", Language::English) && !is_written("...", Language::English));
+        // Vietnamese above English, as it is read.
+        let row = |top: f64, texts: &[&str]| texts.iter().map(|text| sample(top, *text)).collect::<Vec<_>>();
+        let vietnamese = row(0.8, &["co biet the nao", "ro rang dung cach", "neu ho phat hien ra", "se la vo dich", "gian thuong", "trung tam", "am ngoc phuong"]);
+        let english = row(0.9, &["Who are you?", "Nobody.", "That is mine.", "I live here.", "Do you know it?", "Go home."]);
+        let band = find_band([vietnamese.clone(), english].concat(), Language::English).unwrap();
+        assert!((band.top - 0.9).abs() < 1e-9 && band.bottom == 1.0, "{band:?}");
+        assert_eq!(find_band(vietnamese, Language::English), None);
+    }
+
+    #[test]
+    fn what_is_always_there_is_left_out() {
+        let place = |left, text: &str| (0, left, text.to_owned(), 0.9);
+        let pictures: Vec<_> = (0..100).map(|i| if i % 10 < 5 { vec![place(900, "TV5"), place(300, &format!("Line {}", i / 10))] } else { vec![place(900, "TV5")] }).collect();
+        let read = say(pictures, 1.0, Language::English);
+        assert_eq!((read[0].text.as_str(), read[7].text.as_str(), read[12].seconds), ("Line 0", "", 12.0));
+        let short = vec![vec![place(300, "I am"), place(100, "Yes,")]; 3];
+        assert_eq!(say(short, 1.0, Language::English)[2].text, "Yes, I am");
+    }
+
+    #[test]
+    fn a_subtitle_with_a_gap_is_one() {
+        let shown = |from, until, text: &str| Shown { from, until, text: text.into() };
+        let healed = heal(vec![shown(1.0, 1.3, "We are gettin a divorce"), shown(2.0, 4.0, "We are getting a divorce"), shown(4.0, 5.0, "No."), shown(9.0, 10.0, "No.")]);
+        assert_eq!(healed, [shown(1.0, 4.0, "We are getting a divorce"), shown(4.0, 5.0, "No."), shown(9.0, 10.0, "No.")]);
     }
 }
