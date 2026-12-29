@@ -1,17 +1,32 @@
 //! Tells the logo that TikTok draws into its videos from subtitles: its name, and the channel below it. They change
 //! their place every few seconds, so they are not always there like the name of a station.
 
-/// The texts of one picture without those of the logo. `seen` tells what a text says, and its left and right end in
-/// shares of the width.
-pub fn without_logos<T>(mut texts: Vec<T>, seen: impl Fn(&T) -> (&str, f64, f64)) -> Vec<T> {
-    let has_channel = texts.iter().any(|text| is_channel(seen(text).0));
-    texts.retain(|text| {
-        let (text, left, right) = seen(text);
+use super::screen_rows::Rect;
+
+/// The texts of one picture that is so wide, without those of the logo. `seen` tells what a text says and where it is.
+pub fn without_logos<T>(texts: Vec<T>, width: usize, seen: impl Fn(&T) -> (&str, Rect)) -> Vec<T> {
+    let seen: Vec<_> = texts.iter().map(seen).collect();
+    let words: Vec<Rect> = seen.iter().filter(|(text, _)| !is_name(text) && !is_channel(text)).map(|&(_, place)| place).collect();
+    // One subtitle can be found in parts, and the last word may be this one.
+    let is_said = |place: Rect| words.iter().any(|&word| belong_together(word, place));
+    let has_channel = seen.iter().any(|&(text, place)| is_channel(text) && !is_said(place));
+    let stays = |&(text, place): &(&str, Rect)| {
         // Alone in the middle, the name may be all that somebody says.
-        let is_beside = right < 0.5 || left > 0.5;
-        !(is_channel(text) || (is_name(text) && (is_beside || has_channel)))
-    });
-    texts
+        let is_beside = place.right * 2 < width || place.left * 2 > width;
+        let is_logo = is_channel(text) || (is_name(text) && (is_beside || has_channel));
+        !is_logo || is_said(place)
+    };
+    let stay: Vec<bool> = seen.iter().map(stays).collect();
+    texts.into_iter().zip(stay).filter_map(|(text, stays)| stays.then_some(text)).collect()
+}
+
+/// Whether two texts are as near to each other as the words and rows of one subtitle.
+fn belong_together(a: Rect, b: Rect) -> bool {
+    let between = |from: usize, until: usize| from.saturating_sub(until);
+    let beside = between(a.left, b.right).max(between(b.left, a.right));
+    let above = between(a.top, b.bottom).max(between(b.top, a.bottom));
+    let height = a.height().min(b.height());
+    beside < height && above * 2 < height
 }
 
 /// Letters are read as large or small ones by chance.
@@ -35,30 +50,39 @@ pub fn may_have_logo(text: &str) -> bool {
 mod tests {
     use super::*;
 
-    fn left(texts: &[(&'static str, f64, f64)]) -> Vec<&'static str> {
-        without_logos(texts.to_vec(), |&(text, left, right)| (text, left, right)).into_iter().map(|(text, ..)| text).collect()
+    const WIDTH: usize = 688;
+
+    /// Each with its left and right end and its top. All are 30 high.
+    fn left(texts: &[(&'static str, usize, usize, usize)]) -> Vec<&'static str> {
+        without_logos(texts.to_vec(), WIDTH, |&(text, left, right, top)| (text, Rect { left, top, right, bottom: top + 30 })).into_iter().map(|(text, ..)| text).collect()
     }
 
     #[test]
     fn the_logo_goes_and_the_subtitle_beside_it_stays() {
         // As they were read in a video.
         for name in ["TikTok", "TiKTOK", "TikTOk", "TikToK", " Tik Tok"] {
-            assert_eq!(left(&[(name, 0.01, 0.15), ("@hatrickr72nd", 0.01, 0.16), ("14-year-old", 0.37, 0.59)]), ["14-year-old"], "{name}");
+            assert_eq!(left(&[(name, 10, 106, 2), ("@hatrickr72nd", 8, 109, 33), ("14-year-old", 255, 409, 67)]), ["14-year-old"], "{name}");
         }
         // The channel was not read this time, or both were read as one.
-        assert_eq!(left(&[("TikTok", 0.03, 0.15), ("I saw", 0.42, 0.54)]), ["I saw"]);
-        assert_eq!(left(&[("TikTok", 0.85, 0.98), ("你好", 0.42, 0.54)]), ["你好"]);
-        assert!(left(&[("TikTok @some.name_1", 0.02, 0.4)]).is_empty());
+        assert_eq!(left(&[("TikTok", 22, 106, 4), ("I saw", 289, 370, 68)]), ["I saw"]);
+        assert_eq!(left(&[("TikTok", 580, 676, 4), ("你好", 289, 370, 68)]), ["你好"]);
+        assert!(left(&[("TikTok @some.name_1", 10, 270, 2)]).is_empty());
         // Videos end with the logo in the middle.
-        assert!(left(&[("TikTok", 0.4, 0.6), ("@ hatrickr72nd", 0.38, 0.62)]).is_empty());
+        assert!(left(&[("TikTok", 280, 400, 2), ("@ hatrickr72nd", 260, 420, 33)]).is_empty());
     }
 
     #[test]
     fn what_somebody_says_about_it_stays() {
-        let said = [("I saw it on TikTok", 0.3, 0.7), ("TikTok?", 0.1, 0.2), ("TikTok", 0.42, 0.58), ("Meet me @ 5", 0.3, 0.6), ("@", 0.5, 0.52), ("@某某你在吗", 0.1, 0.3), ("a@b.com", 0.1, 0.3)];
-        for one in said {
-            assert_eq!(left(&[one]), [one.0]);
+        for text in ["I saw it on TikTok", "TikTok?", "Meet me @ 5", "@", "@某某你在吗", "a@b.com"] {
+            assert_eq!(left(&[(text, 10, 200, 60)]), [text]);
         }
+        assert_eq!(left(&[("TikTok", 290, 390, 60)]), ["TikTok"]);
+        // One subtitle in two parts, while the logo is there too.
+        let parts = [("I saw it on", 200, 380, 60), ("TikTok", 390, 480, 61), ("TikTok", 10, 106, 2), ("@hatrickr72nd", 8, 109, 33)];
+        assert_eq!(left(&parts), ["I saw it on", "TikTok"]);
+        // The second row of one that starts at the left, and a channel that is talked about.
+        assert_eq!(left(&[("I saw it on", 40, 220, 40), ("TikTok", 40, 130, 72)]).len(), 2);
+        assert_eq!(left(&[("I follow", 200, 330, 60), ("@mrbeast", 340, 480, 60)]).len(), 2);
     }
 
     #[test]

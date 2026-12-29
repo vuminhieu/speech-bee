@@ -95,7 +95,7 @@ Không cần duyệt thì bỏ chọn **Dừng để duyệt bản dịch** trư
 - Máy nghe sai câu gốc thì sửa câu gốc, rồi cho dịch lại một lượt những câu đó.
 - Câu đang chọn hiện cỡ lớn dưới video, để xem lại đoạn đó, nghe thử và đổi giọng tại chỗ.
 - Bấm **⋯** ở mỗi câu để sửa mốc giờ, tách làm hai, gộp với câu sau, hoặc chọn giọng riêng.
-- Câu không cần, ví dụ logo hay tên kênh bị đọc nhầm thành lời, thì bấm thùng rác để xóa. Muốn xóa nhiều câu một lượt, bấm **Chọn câu**, đánh dấu rồi bấm **Xóa**. Câu đã xóa không được đọc và không có phụ đề; lấy lại bằng **Hoàn tác** hoặc ở mục **Đã xóa**.
+- Câu không cần, ví dụ chữ quảng cáo bị đọc nhầm thành lời, thì bấm thùng rác để xóa. Logo và tên kênh TikTok thì máy tự bỏ. Muốn xóa nhiều câu một lượt, bấm **Chọn câu**, đánh dấu rồi bấm **Xóa**. Câu đã xóa không được đọc và không có phụ đề; lấy lại bằng **Hoàn tác** hoặc ở mục **Đã xóa**.
 - Có thể tìm và thay hàng loạt, giữ tiếng gốc ở câu tùy chọn, hoặc dịch lại theo tên riêng và ghi chú.
 
 Không có thời gian xem hết? Lọc **Cần xem** để chỉ thấy những câu máy nghi ngờ, ví dụ câu còn từ vô nghĩa. Câu có thể quá dài và câu đã rút gọn cho kịp hình cũng lọc riêng được.
