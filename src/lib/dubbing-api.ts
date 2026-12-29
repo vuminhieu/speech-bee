@@ -77,6 +77,8 @@ export interface DubLine {
   edited: boolean;
   /** Keeps the original sound. */
   skip: boolean;
+  /** Nobody speaks there, only a cough or a cry was heard. Left out on purpose. */
+  onlySounds?: boolean;
   /** Id of the voice that reads it. Null for the one of the video. */
   voice: string | null;
   emotion: Emotion;

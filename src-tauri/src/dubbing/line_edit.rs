@@ -86,6 +86,7 @@ impl Project {
         line.edited = !line.vi.is_empty() && (line.edited || next.edited);
         line.en_edited |= next.en_edited;
         line.skip &= next.skip;
+        line.only_sounds &= next.only_sounds;
         (line.recognised, line.spoken, line.placed) = (None, None, None);
         Ok(())
     }

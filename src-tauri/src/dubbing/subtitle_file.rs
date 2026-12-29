@@ -2,7 +2,7 @@
 //! that of the translation.
 
 use super::{
-    han::{has_cjk, has_han, is_kana},
+    han::{has_cjk, has_han, is_kana, pieces},
     project::{Language, Line},
     screen_rows::Shown,
     sentences::{sentences, Word},
@@ -246,7 +246,15 @@ pub fn is_vietnamese_file(path: &Path) -> Result<bool, String> {
 /// accents. In real Vietnamese most letters have none.
 fn is_old_cjk(bytes: &[u8]) -> bool {
     let is_old = Encoding::for_bom(bytes).is_none() && std::str::from_utf8(bytes).is_err();
-    is_old && bytes.iter().filter(|byte| !byte.is_ascii()).count() > bytes.iter().filter(|byte| byte.is_ascii_alphabetic()).count()
+    // Marks like "<font color=…>" are the same everywhere. Neither encoding has "<" inside a character.
+    let mut in_mark = false;
+    let (mut others, mut letters) = (0, 0);
+    for &byte in bytes {
+        in_mark = byte == b'<' || in_mark && byte != b'>' && byte != b'\n';
+        others += usize::from(!in_mark && !byte.is_ascii());
+        letters += usize::from(!in_mark && byte.is_ascii_alphabetic());
+    }
+    is_old && others > letters
 }
 
 /// Sentences often run over several entries. Each word gets its share of the time, so that they can be put together like
@@ -255,7 +263,8 @@ fn words(cues: &[Cue], language: Language) -> Vec<Word> {
     let split = |text: &str| -> Vec<String> {
         match language {
             Language::English => text.split_whitespace().map(str::to_owned).collect(),
-            Language::Chinese | Language::Japanese => text.chars().filter(|c| !c.is_whitespace()).map(String::from).collect(),
+            Language::Japanese => pieces(text),
+            Language::Chinese => text.chars().filter(|c| !c.is_whitespace()).map(String::from).collect(),
         }
     };
     let mut words = Vec::new();
@@ -352,7 +361,7 @@ mod tests {
     #[test]
     fn old_files_in_other_languages_are_not_taken_for_vietnamese() {
         let path = std::env::temp_dir().join(format!("speech-bee-{}.srt", uuid::Uuid::new_v4()));
-        for (encoding, said) in [(SHIFT_JIS, ["今日はどこへ行くの?", "ちょっと東京まで。", "気をつけてね。"]), (GB18030, ["你去哪里？", "我不知道他在哪。", "没有人，回家吧。"])] {
+        for (encoding, said) in [(SHIFT_JIS, ["<font color=\"#ffff00\">今日はどこへ行くの?</font>", "<font color=\"#ffff00\">ちょっと東京まで。</font>", "気をつけてね。"]), (GB18030, ["你去哪里？", "我不知道他在哪。", "没有人，回家吧。"])] {
             fs::write(&path, encoding.encode(&srt(&said)).0).unwrap();
             assert_eq!(is_vietnamese_file(&path), Ok(false), "{said:?}");
         }
@@ -374,6 +383,8 @@ mod tests {
         assert_eq!(read_srt(&japanese, Language::Japanese).len(), 5);
         let marked = read_srt(&srt(&["今日はどこへ", "行くの?え?", "東京へ。"]), Language::Japanese);
         assert_eq!(marked.iter().map(|line| line.en.as_str()).collect::<Vec<_>>(), ["今日はどこへ行くの?", "え?", "東京へ。"]);
+        let marked = read_srt(&srt(&["なに!?", "え……", "「行くぞ!」", "DVDを見る。", "2026年に?"]), Language::Japanese);
+        assert_eq!(marked.iter().map(|line| line.en.as_str()).collect::<Vec<_>>(), ["なに!?", "え……", "「行くぞ!」", "DVDを見る。", "2026年に?"]);
     }
 
     #[test]

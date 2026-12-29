@@ -65,6 +65,7 @@ impl Project {
             let line = &mut self.lines[change.index];
             if let Some(en) = change.en.map(|en| en.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|en| *en != line.en) {
                 line.en = en;
+                line.only_sounds = false;
                 (line.recognised, line.heard, line.on_screen) = (None, None, None);
                 line.en_edited = true;
                 // `Translate` still counts as finished: the user may correct more lines before all are translated together.

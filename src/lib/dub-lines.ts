@@ -40,8 +40,8 @@ export function mayBeTooLong(line: DubLine, next: DubLine | undefined): boolean 
 /** Why a line deserves a look, or null. */
 export function lineProblem(line: DubLine, readAloud = true): string | null {
   if (needsTranslation(line)) return "Chờ dịch lại";
-  // The user emptied it on purpose.
-  if (!line.vi) return line.edited ? null : readAloud ? "Chưa dịch được, đang giữ tiếng gốc" : "Chưa dịch được, không có phụ đề";
+  // Left empty on purpose: by the user, or because nobody speaks there.
+  if (!line.vi) return line.edited || line.onlySounds ? null : readAloud ? "Chưa dịch được, đang giữ tiếng gốc" : "Chưa dịch được, không có phụ đề";
   if (line.skip) return null;
   if (line.oddWord && !line.edited && readText(line).normalize("NFC").includes(line.oddWord)) return `“${line.oddWord}” có vẻ không phải tiếng Việt, hãy xem lại`;
   if (line.onScreen && !line.edited) return `Phụ đề trong hình ghi khác: ${line.onScreen}`;

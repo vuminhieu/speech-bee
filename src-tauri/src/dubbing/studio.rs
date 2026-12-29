@@ -448,7 +448,9 @@ impl Studio {
         project.lines = sentences(&words);
         if project.language == Language::Japanese {
             // Its recogniser writes down coughs and cries too.
-            project.lines.iter_mut().for_each(|line| line.skip = japanese::is_only_sounds(&line.en));
+            for line in project.lines.iter_mut().filter(|line| japanese::is_only_sounds(&line.en)) {
+                (line.skip, line.only_sounds) = (true, true);
+            }
         }
         if project.approved {
             // Nobody will be asked.

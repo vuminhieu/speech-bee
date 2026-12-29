@@ -56,14 +56,13 @@ pub async fn translate(
             }
         }
         tidy(project, range.clone());
-        replace_odd_words(project, range.clone(), &background, translator, job).await?;
-        tidy(project, range);
+        replace_odd_words(project, range, &background, translator, job).await?;
         save(project)?;
     }
     Ok(())
 }
 
-/// Before words are checked, because "Shō" is none, and again for what was asked anew.
+/// Before words are checked, because "Shō" is none.
 fn tidy(project: &mut Project, range: Range<usize>) {
     if project.language == Language::Japanese {
         let names: Vec<&str> = project.names.iter().map(|name| name.name.as_str()).collect();
@@ -90,6 +89,9 @@ async fn one_by_one(project: &mut Project, range: Range<usize>, background: &str
 /// Asks again for lines with words that do not exist. What stays wrong is kept and pointed out: the rest of the line may
 /// be right, and the user sees it before it is read.
 async fn replace_odd_words(project: &mut Project, range: Range<usize>, background: &str, translator: &impl Translator, job: &Job) -> Result<(), String> {
+    let names: Vec<String> = project.names.iter().map(|name| name.name.clone()).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let is_japanese = project.language == Language::Japanese;
     let told: Vec<String> = project.names.iter().map(|name| name.name.clone()).chain([project.notes.clone()]).collect();
     for line in &mut project.lines[range] {
         let en = line.en.clone();
@@ -99,7 +101,7 @@ async fn replace_odd_words(project: &mut Project, range: Range<usize>, backgroun
         let answer = job.unless_cancelled(translator.ask(&prompt::single_without_word(background, line, word), LINE_TOKENS)).await;
         job.check()?;
         // There already is a translation, so an error here is no reason to stop.
-        let better = answer.ok().and_then(|answer| prompt::read_single(&answer, &en)).filter(|vi| odd_word(vi, &sources).is_none());
+        let better = answer.ok().and_then(|answer| prompt::read_single(&answer, &en)).map(|vi| if is_japanese { japanese::tidy(&vi, &names) } else { vi }).filter(|vi| odd_word(vi, &sources).is_none());
         if let Some(vi) = better {
             (line.vi, line.odd_word) = (vi, None);
         }

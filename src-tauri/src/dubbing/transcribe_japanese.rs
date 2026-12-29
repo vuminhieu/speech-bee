@@ -17,6 +17,8 @@ pub fn from_tokens(tokens: &[String], starts: &[f32], lengths: &[f32], offset: f
     // Rare characters come byte by byte.
     let mut bytes: Vec<u8> = Vec::new();
     let mut bytes_start = 0.0;
+    // A space between words of other languages comes alone.
+    let mut is_new = false;
     for (i, (token, &start)) in tokens.iter().zip(starts).enumerate() {
         let mut start = f64::from(start);
         let end = start + f64::from(*lengths.get(i).unwrap_or(&0.08)).min(LONGEST_WORD);
@@ -26,28 +28,27 @@ pub fn from_tokens(tokens: &[String], starts: &[f32], lengths: &[f32], offset: f
                     bytes_start = start;
                 }
                 bytes.push(byte);
-                match std::str::from_utf8(&bytes) {
-                    Ok(character) => {
-                        let character = character.to_owned();
-                        bytes.clear();
-                        start = bytes_start;
-                        character
-                    }
-                    Err(_) => {
-                        // What cannot become a character any more is left out.
-                        if bytes.len() >= 4 {
-                            bytes.clear();
-                        }
-                        continue;
-                    }
+                // What cannot become a character any more is left out, but not what comes after it.
+                while let Some(wrong) = std::str::from_utf8(&bytes).err().and_then(|e| e.error_len()) {
+                    bytes.drain(..wrong);
+                    bytes_start = start;
                 }
+                let Some(character) = String::from_utf8(bytes.clone()).ok().filter(|character| !character.is_empty()) else { continue };
+                bytes.clear();
+                start = bytes_start;
+                character
             }
             None => {
                 bytes.clear();
                 token.clone()
             }
         };
-        add(&mut words, &text, seconds(start), seconds(end));
+        is_new |= text.starts_with([' ', '▁']);
+        let text = text.trim_matches([' ', '▁']);
+        if !text.is_empty() {
+            add(&mut words, text, is_new, seconds(start), seconds(end));
+            is_new = false;
+        }
     }
     words
 }
@@ -58,10 +59,15 @@ fn byte(token: &str) -> Option<u8> {
     u8::from_str_radix(digits, 16).ok()
 }
 
-fn add(words: &mut Vec<Word>, token: &str, start: f64, end: f64) {
-    let is_new = token.starts_with([' ', '▁']);
-    let token = token.trim_matches([' ', '▁']);
+/// Whether a token goes on with the word before it: "D", "VD" and "20", "26" are one word each, and so is "3", ".", "5".
+fn goes_on(word: &str, token: &str) -> bool {
     let is_letter = |c: char| c.is_alphanumeric() && !is_cjk(c);
+    let is_number = |text: &str| text.ends_with(|c: char| c.is_ascii_digit());
+    token.starts_with(is_letter) && word.ends_with(is_letter)
+        || token.starts_with(|c: char| c.is_ascii_digit()) && word.strip_suffix(['.', ',', ':']).is_some_and(is_number)
+}
+
+fn add(words: &mut Vec<Word>, token: &str, is_new: bool, start: f64, end: f64) {
     let mut parts = pieces(token);
     if parts.is_empty() {
         // Marks belong to what is before them.
@@ -70,8 +76,7 @@ fn add(words: &mut Vec<Word>, token: &str, start: f64, end: f64) {
         }
         return;
     }
-    // "D", "VD" and "20", "26" are one word each.
-    if let Some(word) = words.last_mut().filter(|word| !is_new && token.starts_with(is_letter) && word.text.ends_with(is_letter)) {
+    if let Some(word) = words.last_mut().filter(|word| !is_new && goes_on(&word.text, token)) {
         word.text.push_str(&parts.remove(0));
         word.end = end;
     }
@@ -111,11 +116,15 @@ mod tests {
         assert_eq!((words[0].start, words[0].end), (1.0, 1.6));
         // Bytes that are missing something leave nothing behind.
         assert_eq!(texts(&heard(&["<0xE9>", "<0xA8>", "だ", " <0x99>", "<0xFF>", "<0xFF>", "<0xFF>", "よ", "<0xE9>"], 0.0)), ["だ", "よ"]);
+        assert_eq!(texts(&heard(&["<0xFF>", "<0xE9>", "<0xA8>", "<0x99>", "<0xE9>", "<0xE9>", "<0xAB>", "<0xAD>"], 0.0)), ["騙", "髭"]);
     }
 
     #[test]
     fn letters_and_numbers_stay_together() {
-        assert_eq!(texts(&heard(&["この", "D", "VD", "は", "20", "26", "年", " OK", " go"], 0.0)), ["こ", "の", "DVD", "は", "2026", "年", "OK", "go"]);
+        assert_eq!(texts(&heard(&["この", "D", "VD", "は", "20", "26", "年", " ", "o", "k", " ", "go"], 0.0)), ["こ", "の", "DVD", "は", "2026", "年", "ok", "go"]);
+        let words = heard(&["約", "3", ".", "5", "倍", "、", "1", ",", "000", "人", "、", "10", ":", "30", "。"], 0.0);
+        assert_eq!(texts(&words), ["約", "3.5", "倍、", "1,000", "人、", "10:30。"]);
+        assert_eq!(sentences(&words).iter().map(|line| line.en.as_str()).collect::<Vec<_>>(), ["約3.5倍、1,000人、10:30。"]);
     }
 
     #[test]

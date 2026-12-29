@@ -1,6 +1,6 @@
 //! One video being dubbed, kept on disk so that the work can go on after the app was closed.
 
-use super::{exports::Export, film::InFilm, fit::Placed, japanese, look::Look, write_video::is_same_file};
+use super::{exports::Export, film::InFilm, fit::Placed, look::Look, write_video::is_same_file};
 use crate::ffmpeg::Video;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -210,6 +210,9 @@ pub struct Line {
     pub edited: bool,
     /// Leaves the original sound as it is here.
     pub skip: bool,
+    /// Nobody speaks here: the recogniser wrote down a cough or a cry. Left out on purpose, not because it failed.
+    #[serde(default)]
+    pub only_sounds: bool,
     /// Id of the voice that reads it, when it is not the one of the video.
     #[serde(default)]
     pub voice: Option<String>,
@@ -222,7 +225,7 @@ pub struct Line {
 
 impl Line {
     pub fn new(start: f64, end: f64, en: String) -> Self {
-        Self { start, end, en, recognised: None, heard: None, on_screen: None, en_edited: false, vi: String::new(), odd_word: None, spoken: None, edited: false, skip: false, voice: None, emotion: Emotion::Usual, placed: None }
+        Self { start, end, en, recognised: None, heard: None, on_screen: None, en_edited: false, vi: String::new(), odd_word: None, spoken: None, edited: false, skip: false, only_sounds: false, voice: None, emotion: Emotion::Usual, placed: None }
     }
 
     /// Still has to be translated. Lines the user emptied and those that could not be translated do not.
@@ -235,7 +238,7 @@ impl Line {
         // Without the original words there is nothing to translate: the user brought the translation.
         if !self.en.is_empty() && !self.edited && (!self.skip || self.vi.is_empty()) {
             // Skipped because it could not be translated: worth another try. A cough stays one.
-            self.skip &= japanese::is_only_sounds(&self.en);
+            self.skip &= self.only_sounds;
             self.vi.clear();
             self.odd_word = None;
             self.spoken = None;

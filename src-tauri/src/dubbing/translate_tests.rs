@@ -283,9 +283,18 @@ fn what_japanese_leaves_in_vietnamese_is_tidied_before_words_are_checked() {
 }
 
 #[test]
+fn a_better_answer_is_tidied_before_it_is_checked() {
+    let translator = fake(|call, _| Ok(if call == 1 { "1| Shō Quánguyên!" } else { "Shō-kun đến rồi!" }.into()));
+    let mut project = japanese(&["翔君が来た!"]);
+    run(&mut project, &translator, &Job::default()).unwrap();
+    assert_eq!((project.lines[0].vi.as_str(), project.lines[0].odd_word.as_deref()), ("Sho đến rồi!", None));
+}
+
+#[test]
 fn a_cough_keeps_the_original_sound() {
     let mut project = japanese(&["ゴホッ!", "え?"]);
-    project.lines[0].skip = true;
+    (project.lines[0].skip, project.lines[0].only_sounds) = (true, true);
+    // That one could not be translated.
     project.lines[1].skip = true;
     project.lines.iter_mut().for_each(Line::forget_translation);
     assert_eq!(project.lines.iter().map(|line| line.skip).collect::<Vec<_>>(), [true, false]);
