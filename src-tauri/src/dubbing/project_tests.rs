@@ -232,6 +232,17 @@ fn names_it_has_already_change_nothing() {
     assert_eq!(project.names, [name("Hoa", "花"), name("Minh", "敏"), name("Lan", "兰")]);
 }
 
+/// Lines are told apart by their times, also after they were saved.
+#[test]
+fn times_are_the_same_after_saving() {
+    let folder = temp_folder();
+    let mut project = example();
+    project.lines = (0..2000).map(|i| f64::from(i) * 1.7 + 1.0 / 3.0).chain([1959.2259999999999]).map(|start| Line::new(start, start + 0.1, "a".into())).collect();
+    project.save(&folder).unwrap();
+    assert!(Project::open(&folder, &project.id).unwrap().lines == project.lines);
+    fs::remove_dir_all(folder).unwrap();
+}
+
 #[test]
 fn deleted_lines_are_saved_and_older_projects_have_none() {
     let folder = temp_folder();

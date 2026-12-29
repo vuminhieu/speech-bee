@@ -116,8 +116,8 @@ impl Project {
         // From the last one, so that the numbers of the others stay right.
         for index in indices.into_iter().rev() {
             let line = Line { placed: None, ..self.lines.remove(index) };
-            let before = self.lines[..index].iter().rev().take_while(|other| times(other) == times(&line)).count();
-            let place = self.removed.partition_point(|other| times(&other.line) < times(&line));
+            let before = self.lines[..index].iter().rev().take_while(|other| other.start == line.start).count();
+            let place = self.removed.partition_point(|other| other.line.start < line.start);
             self.removed.insert(place, Removed { line, before });
         }
         Ok(())
@@ -133,8 +133,8 @@ impl Project {
                 line.on_screen = None;
                 line.skip |= line.needs_translation();
             }
-            let first = self.lines.partition_point(|other| times(other) < times(&line));
-            let same = self.lines[first..].iter().take_while(|other| times(other) == times(&line)).count();
+            let first = self.lines.partition_point(|other| other.start < line.start);
+            let same = self.lines[first..].iter().take_while(|other| other.start == line.start).count();
             self.lines.insert(first + before.min(same), line);
         }
         Ok(())
@@ -148,11 +148,6 @@ fn existing(indices: &[usize], lines: usize) -> Result<BTreeSet<usize>, String> 
         return Err("Không tìm thấy câu cần sửa.".into());
     }
     Ok(indices)
-}
-
-/// Lines are in the order of these.
-fn times(line: &Line) -> (f64, f64) {
-    (line.start, line.end)
 }
 
 /// Cuts the original words where about this share of them was said, at the end of a sentence or part of one if one is near.
@@ -304,7 +299,8 @@ mod tests {
     fn lines_with_the_same_times_come_back_in_their_order() {
         for gone in [vec![0], vec![1], vec![2], vec![0, 1], vec![0, 2], vec![1, 2]] {
             let mut project = project();
-            project.lines.iter_mut().for_each(|line| (line.start, line.end) = (5.0, 7.0));
+            // Subtitles are only in the order they begin.
+            project.lines.iter_mut().zip([8.0, 7.0, 7.0]).for_each(|(line, end)| (line.start, line.end) = (5.0, end));
             let before = originals(&project.lines).join("|");
             project.edit_line(remove(&gone)).unwrap();
             project.edit_line(restore(&(0..gone.len()).collect::<Vec<_>>())).unwrap();

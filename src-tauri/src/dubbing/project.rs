@@ -235,7 +235,7 @@ impl Line {
 pub struct Removed {
     #[serde(flatten)]
     pub line: Line,
-    /// How many lines with exactly the same times went before it. Subtitles in two languages have such pairs.
+    /// How many lines that begin at exactly the same time went before it. Subtitles in two languages have such pairs.
     #[serde(default)]
     pub before: usize,
 }

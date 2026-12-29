@@ -119,11 +119,13 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
     (changes: LineChange[]) =>
       changeLines(id, (newest) => {
         const places = placesOf(lines, newest);
-        return changes.map((change) => {
+        const found = changes.flatMap((change) => {
           const index = places[change.index];
-          if (index === undefined) throw new Error("Câu này vừa thay đổi. Hãy sửa lại.");
-          return { ...change, index };
+          return index === undefined ? [] : [{ ...change, index }];
         });
+        // It was deleted, moved or cut a moment ago. That is no reason to refuse the next work, as a change that got lost is.
+        if (found.length < changes.length) toast.error("Câu này vừa thay đổi. Hãy xem lại.");
+        return found;
       }),
     [changeLines, id, lines],
   );
@@ -145,8 +147,8 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
     });
   }, []);
   const keys = useMemo(() => keysOf(lines), [lines]);
-  /** The button of a deleted line is gone, and whoever uses the keyboard goes on at the next one. */
-  const focusAt = useRef<number | null>(null);
+  /** The place of a line that was just deleted. Another object each time. */
+  const [gone, setGone] = useState<{ index: number } | null>(null);
   /** The numbers of the lines are others now. */
   const renumber = useCallback((before: DubLine[], now: DubLine[]) => {
     setPicked((picked) => (picked ? new Set() : null));
@@ -154,15 +156,11 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
     setTools(null);
     lastPicked.current = null;
     setChosen(({ index }) => ({ index: movedTo(index, before, now), typing: false }));
+    const index = placesOf(before, now).indexOf(undefined);
+    setGone(index < 0 ? null : { index });
   }, []);
   const { remove, restore } = useLineRemoval(id, dubbing, renumber);
-  const removeOne = useCallback(
-    (index: number) => {
-      focusAt.current = index;
-      void remove(lines, [index]);
-    },
-    [remove, lines],
-  );
+  const removeOne = useCallback((index: number) => void remove(lines, [index]), [remove, lines]);
   const showTime = useCallback((seconds: number) => setNow(lineAt(lines, seconds)), [lines]);
   const fail = useCallback(() => setPlayable(false), []);
 
@@ -194,12 +192,11 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
     lastGoTo.current = goTo;
   }, [goTo, goToLine]);
   useEffect(() => {
-    const wanted = focusAt.current;
-    if (wanted === null || document.activeElement !== document.body) return;
-    focusAt.current = null;
-    const next = shown.find((index) => index >= wanted) ?? shown.at(-1);
+    // Its button is gone, and whoever uses the keyboard goes on at the next line. Only right then: later it would take the cursor away.
+    if (!gone || document.activeElement !== document.body) return;
+    const next = newestShown.current.find((index) => index >= gone.index) ?? newestShown.current.at(-1);
     list.current?.querySelector<HTMLElement>(`#dub-line-${next} [data-remove]`)?.focus({ preventScroll: true });
-  }, [shown]);
+  }, [gone]);
   // Lines can be joined.
   const focused = Math.min(chosen.index, lines.length - 1);
   useEffect(() => {
@@ -356,7 +353,6 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
                   )}
                   {filter === "removed" && <DubRemovedLines lines={project.removed} language={language} onSeek={seek} onRestore={(wanted) => void restore(project.removed, wanted)} />}
                   <ol ref={list} hidden={filter === "removed"} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onClick={(e) => chooseRow(e.target)} onFocus={(e) => {
-                    focusAt.current = null;
                     setHeld(e.target.closest("li")?.id ?? null);
                     chooseRow(e.target);
                   }}>
@@ -449,7 +445,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
             setPicked((before) => (before ? new Set() : null));
             setHeld(null);
             lastPicked.current = null;
-            return dubbing.editLine(id, edit);
+            return dubbing.editLine(id, lines, edit);
           }}
           onChange={change}
           onClose={() => setTools(null)}

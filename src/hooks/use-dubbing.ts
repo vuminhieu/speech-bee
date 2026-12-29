@@ -295,7 +295,13 @@ export function useDubbing() {
       [update],
     ),
     moveLines,
-    editLine: (id: string, edit: LineEdit) => update(() => editDubbingLine(id, edit), true),
+    /** Its number is that of a line in `shown`, and others may have been deleted before it is its turn. */
+    editLine: (id: string, shown: DubLine[], edit: Extract<LineEdit, { index: number }>) =>
+      update(async () => {
+        const index = placesOf(shown, newest.current?.lines ?? [])[edit.index];
+        if (index === undefined) throw new Error("Câu này vừa thay đổi. Hãy xem lại.");
+        return editDubbingLine(id, { ...edit, index });
+      }, true),
     changeSettings: (id: string, settings: DubbingSettings) => update(() => changeDubbingSettings(id, settings), true),
     /** Makes it again with these options: up to the video, or to a new translation that has to be approved. */
     redo: (id: string, settings: DubbingSettings, redo: Redo, stopForReview: boolean, replace: boolean) => {
