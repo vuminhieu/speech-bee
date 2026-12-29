@@ -26,6 +26,7 @@ pub mod remove_voice;
 mod run;
 mod same_meaning;
 mod screen_correct;
+mod screen_logos;
 mod screen_reader;
 mod screen_rows;
 pub mod screen_text;

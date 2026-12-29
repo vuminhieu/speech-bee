@@ -7,6 +7,7 @@ use super::{
     cover_times::{written, Area, ScreenText, Times},
     job::Job,
     remove_voice::{load_runtime, runtime},
+    screen_logos::without_logos,
     screen_reader::{Picture, Reader},
     project::Language,
     screen_rows::{find_band, is_written, join, say, Band, Sample, Shown},
@@ -104,7 +105,7 @@ fn work(args: &[OsString]) -> Result<(), String> {
         Some((band, shape)) if what == READ => film.read(&mut reader, band, shape, |share| on_share(FINDING + (1.0 - FINDING) * share))?,
         _ => Default::default(),
     };
-    let found = ScreenText { language, area: place.map(|(band, shape)| band.area(shape)), shown, written };
+    let found = ScreenText { language, area: place.map(|(band, shape)| band.area(shape)), shown, written, without_logos: true };
     let found = serde_json::to_vec(&found).map_err(|e| e.to_string())?;
     fs::write(out, found).map_err(|e| e.to_string())
 }
@@ -139,14 +140,18 @@ impl Film<'_> {
                 shape = Some(height / WIDTH as f64);
                 let top = (HIGHEST * height) as usize;
                 let lower = picture.part(0, top, picture.width, picture.height);
+                let mut found = Vec::new();
                 for place in reader.find(&lower)? {
                     if place.width() * 5 < place.height() * 6 {
                         continue;
                     }
                     let (text, sureness) = reader.read(&lower.part(place.left, place.top, place.right, place.bottom))?;
-                    if sureness > 0.8 && text.chars().filter(|c| c.is_alphabetic()).count() >= 2 && is_written(&text, self.language) {
-                        let across = |x: usize| x as f64 / picture.width as f64;
-                        samples.push(Sample { left: across(place.left), right: across(place.right), top: (top + place.top) as f64 / height, bottom: (top + place.bottom) as f64 / height, text });
+                    let across = |x: usize| x as f64 / picture.width as f64;
+                    found.push((Sample { left: across(place.left), right: across(place.right), top: (top + place.top) as f64 / height, bottom: (top + place.bottom) as f64 / height, text }, sureness));
+                }
+                for (sample, sureness) in without_logos(found, |(sample, _)| (&sample.text, sample.left, sample.right)) {
+                    if sureness > 0.8 && sample.text.chars().filter(|c| c.is_alphabetic()).count() >= 2 && is_written(&sample.text, self.language) {
+                        samples.push(sample);
                     }
                 }
             }
@@ -188,8 +193,7 @@ impl Film<'_> {
             if pictures.read_exact(&mut picture.pixels).is_err() {
                 break;
             }
-            let mut texts = Vec::new();
-            let mut anything = Vec::new();
+            let mut found = Vec::new();
             for place in reader.find(&picture)? {
                 let size = place.height() as f64 / ROW;
                 // Rather a part of what is written above or below.
@@ -198,6 +202,12 @@ impl Film<'_> {
                     continue;
                 }
                 let (text, sureness) = reader.read(&picture.part(place.left, place.top, place.right, place.bottom))?;
+                found.push((place, middle, text, sureness));
+            }
+            let across = |x: usize| x as f64 / width as f64;
+            let mut texts = Vec::new();
+            let mut anything = Vec::new();
+            for (place, middle, text, sureness) in without_logos(found, |(place, _, text, _)| (text, across(place.left), across(place.right))) {
                 // Enough to be covered, even when it is not enough to be translated.
                 if sureness > 0.5 && text.chars().any(char::is_alphanumeric) {
                     anything.push(text.clone());
