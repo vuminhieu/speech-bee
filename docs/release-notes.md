@@ -2,6 +2,14 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.13.0
+
+- Chọn cảm xúc cho từng câu lồng tiếng: Vui, Buồn hoặc Giận. Ô Cảm xúc nằm cạnh ô Giọng, dưới video, và trong nút ba chấm của mỗi câu.
+- Câu không chọn thì vẫn đọc Bình thường, y như trước. Máy không tự gán cảm xúc.
+- Cùng một cảm xúc, hợp giọng này có thể không hợp giọng khác. Bấm Nghe câu này trước khi dùng.
+- Đổi cảm xúc rồi tạo lại video thì máy chỉ đọc lại những câu đã đổi. Dùng được cả với video đã làm từ trước.
+- Cảm xúc còn là phần thử nghiệm của bộ đọc, nên các câu này có thể nghe khác đi khi bộ đọc lên bản mới.
+
 ## 0.12.0
 
 - Che phụ đề gốc in sẵn trong hình: vùng che giờ chỉ hiện khi phụ đề gốc hiện ra, không còn mờ hay đen suốt phim. Muốn như cũ thì chọn Suốt video ở mục Che lúc nào.
