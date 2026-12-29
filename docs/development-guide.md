@@ -1,6 +1,22 @@
 # Hướng dẫn phát triển Speech Bee
 
-App desktop chạy offline: đọc văn bản tiếng Việt, nhân bản giọng từ file mẫu, chép lời từ file âm thanh.
+Ứng dụng Windows làm vietsub và lồng tiếng cho video tiếng Anh, tiếng Trung, kèm đọc văn bản, tạo giọng và chép lời. Mọi xử lý chạy trên máy người dùng.
+
+Cách dùng ứng dụng nằm trong [hướng dẫn sử dụng](user-guide.md). Trang này dành cho người sửa mã.
+
+- [Chạy lần đầu](#chạy-lần-đầu)
+- [Lệnh thường dùng](#lệnh-thường-dùng)
+- [Kiến trúc](#kiến-trúc)
+- [Cấu trúc](#cấu-trúc)
+- [Cách hoạt động](#cách-hoạt-động)
+- [Cấu hình và dữ liệu](#cấu-hình-và-dữ-liệu)
+- [Nâng engine và mô hình](#nâng-engine-và-mô-hình)
+- [Bộ cài Windows](#bộ-cài-windows)
+- [Phát hành và khóa ký](#phát-hành-và-khóa-ký)
+- [Đổi giao diện](#đổi-giao-diện)
+- [Mã lấy từ VietNote](#mã-lấy-từ-vietnote)
+- [Giới hạn hiện tại](#giới-hạn-hiện-tại)
+- [Lỗi thường gặp](#lỗi-thường-gặp)
 
 ## Cần có
 
@@ -14,6 +30,8 @@ npm run download-ai   # tải engine và mô hình, khoảng 1 GB
 npm run tauri dev
 ```
 
+Làm phần lồng tiếng thì chạy thêm `npm run download-dubbing`, khoảng 14 GB. Hai script tải bỏ qua những tệp đã có, nên chạy lại được nếu đứt mạng.
+
 Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là thấy ngay.
 
 ## Lệnh thường dùng
@@ -21,6 +39,7 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | Lệnh | Việc |
 |---|---|
 | `npm run tauri dev` | Chạy app khi phát triển |
+| `npm run typecheck` | Kiểm tra kiểu TypeScript |
 | `npm run build` | Kiểm tra kiểu và build giao diện |
 | `cargo test --manifest-path src-tauri/Cargo.toml` | Test phần Rust |
 | `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_ --skip every_step` | Thêm test cần mô hình và công cụ đã tải, của `download-ai` và `download-dubbing` |
@@ -37,6 +56,8 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `npm run package` | Tạo bộ cài Windows trong `release/`. Thêm `-- --unsigned` để đóng gói thử không cần khóa ký |
 | `npm run release` | Kiểm tra, đóng gói và đăng phiên bản trên `main` lên GitHub Releases. Thêm `-- --check` để chỉ kiểm tra |
 
+Giao diện chưa có test tự động, trừ phần tính toán trong `src/lib/`. Khi sửa giao diện, chạy `npm run typecheck` rồi thử trong ứng dụng.
+
 GitHub Actions (`.github/workflows/test.yml`) chạy các test không cần mô hình và card đồ họa ở mỗi pull request và mỗi lần đẩy lên `main`. Các test còn lại phải chạy tay trước khi phát hành.
 
 `.github/workflows/installer.yml` đóng gói trên máy sạch, không dùng khóa ký, rồi chạy `scripts/test-installer.mjs`:
@@ -46,15 +67,49 @@ GitHub Actions (`.github/workflows/test.yml`) chạy các test không cần mô 
 
 Workflow này chạy ở mỗi lần đẩy lên `main` và ở pull request có sửa phần đóng gói hoặc kho dữ liệu. Nó không thử nút cập nhật trong app, chép lời và lồng tiếng.
 
+## Kiến trúc
+
+```mermaid
+flowchart LR
+  UI["Giao diện<br/>React + TypeScript"] -->|Lệnh Tauri| Core["Phần lõi<br/>Rust"]
+  Core -->|HTTP trên 127.0.0.1| TTS["vieneu.exe<br/>đọc và nhân bản giọng"]
+  Core --> STT["sherpa-onnx<br/>VietNote hoặc viet-asr"]
+  STT --> Text["Chữ số, dấu câu, viết hoa<br/>cho VietNote"]
+  Core --> Doc["Lấy chữ từ<br/>.docx, .doc, .txt"]
+  Core --> Dub["VietSub và Thuyết Minh"]
+  Dub --> Tools["ffmpeg, llama-server<br/>tiến trình riêng"]
+```
+
+| Phần | Công nghệ |
+|---|---|
+| Khung ứng dụng | Tauri 2 |
+| Giao diện | React 19, TypeScript, Vite, Tailwind CSS 4, shadcn/ui |
+| Sóng âm | wavesurfer.js |
+| Giọng nói | VieNeu-TTS v3 Turbo qua VieNeu-TTS-Rust 0.2.7 |
+| Nhận dạng | sherpa-onnx 2.0.4 |
+| Dấu câu | ONNX Runtime |
+
 ## Cấu trúc
+
+```text
+ai-components.json                Phiên bản engine và mô hình đang dùng
+dubbing-components.json           Công cụ và mô hình lồng tiếng
+dubbing-chinese-components.json   Phần chỉ video tiếng Trung cần
+scripts/                          Tải mô hình, kiểm tra bản mới, tạo khóa ký, đóng gói, phát hành
+samples/texts/                    Văn bản mẫu
+tools/stt-bench/                  Công cụ so tốc độ và độ chính xác khi chép lời
+docs/                             Hướng dẫn sử dụng, tài liệu này, nội dung phát hành, hình và video
+```
+
+Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `models/`, `outputs/`, `release/`, `samples/voices/`, `samples/recordings/`.
 
 ```text
 src/                    Giao diện React
 ├── styles/theme.css    Màu, font, bo góc: đổi giao diện ở đây
-├── screens/            Sáu màn hình: speak, transcribe, dub, voices, storage, settings
-├── components/         Trang giấy nhập văn bản, danh sách giọng, sóng âm, các bản đã đọc, form tạo giọng
+├── screens/            Sáu màn hình: dub, speak, transcribe, voices, storage, settings
+├── components/         Thành phần của các màn. Phần lồng tiếng bắt đầu bằng `dub-`
 ├── components/ui/      Component shadcn/ui, sửa trực tiếp được
-├── hooks/              Danh sách giọng, đọc và hủy, bản nháp, kéo thả tệp, nghe thử, cài đặt
+├── hooks/              Trạng thái dùng chung: lồng tiếng, hàng đợi, phim, giọng, bản đọc, kéo thả tệp, cài đặt
 ├── components/split-view.tsx  Hai khung với vạch kéo được, dùng ở mọi màn trừ phần Giao diện và Cập nhật
 ├── lib/pane-width.ts   Giới hạn và cách đổi bề rộng khung; có test
 ├── lib/playback.ts     Mỗi lúc chỉ phát một âm thanh
@@ -70,9 +125,13 @@ src/                    Giao diện React
 ├── lib/new-film.ts     Đặt tên và số tập khi thêm video; có test
 ├── lib/films.ts        Các tập của một phim, trạng thái và việc làm được; có test
 ├── lib/dub-lines.ts    Câu cần xem, tìm và thay; có test
+├── lib/dub-line-edit.ts  Tách câu và sửa mốc giờ; có test
+├── lib/dub-emotions.ts  Các cảm xúc của câu; có test
+├── lib/dub-drop.ts     Nhận ra video và tệp phụ đề được thả vào; có test
+├── lib/dub-queue.ts    Chữ và thứ tự của hàng đợi; có test
 ├── lib/dub-address.ts  Đổi xưng hô trong các câu đã chọn; có test
 ├── lib/address-note.ts Câu dặn máy dịch về xưng hô; có test
-└── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, dữ liệu đã lưu ở saved-api.ts, cài đặt ở settings-api.ts
+└── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, hàng đợi ở dub-queue-api.ts, phim ở film-api.ts, dữ liệu đã lưu ở saved-api.ts, dung lượng ở storage-api.ts, cài đặt ở settings-api.ts
 src-tauri/src/          Phần Rust
 ├── commands.rs         Các lệnh giao diện gọi được
 ├── tts.rs              Mở, gọi và tắt engine VieNeu
@@ -89,12 +148,15 @@ src-tauri/src/          Phần Rust
 ├── sidecar.rs          Mở, chờ và tắt chương trình chạy kèm; chúng tự tắt theo app
 ├── ffmpeg.rs           Xem video, lấy tiếng, đổi tốc độ
 ├── dubbing/            VietSub và Thuyết Minh: lồng tiếng, phụ đề video
-│   ├── commands.rs     Các lệnh của màn Lồng tiếng
+│   ├── commands.rs     Các lệnh của màn VietSub và Thuyết Minh
 │   ├── library.rs      Danh sách bản lồng tiếng; mỗi lúc chỉ một việc chạy
 │   ├── project.rs, edit.rs   Hồ sơ trên đĩa; sửa gì thì phải làm lại bước nào
 │   ├── film.rs, film_commands.rs   Phim nhiều tập: tên, số tập, nơi lưu, dựng lại khi mất kho
 │   ├── video_names.rs, remake.rs   Tên và chỗ của tệp ghi ra, lần đầu và những lần sau
 │   ├── exports.rs      Video nào do app ghi và được phép vào Thùng rác
+│   ├── tools.rs, computer.rs   Tải phần lồng tiếng từ trong app; xem máy có đủ mạnh không
+│   ├── run.rs, job.rs  Chạy một hồ sơ và báo tiến độ; hủy từ luồng khác
+│   ├── queue.rs, queue_worker.rs, queue_commands.rs   Hàng đợi
 │   ├── studio.rs       Chạy lần lượt các bước, làm tiếp từ chỗ dừng
 │   ├── transcribe.rs, sentences.rs   Chép lời tiếng Anh, gom thành câu
 │   ├── transcribe_chinese.rs, timing.rs, han.rs   Chép lời tiếng Trung, mốc của từng chữ, đếm và ghép chữ Hán
@@ -107,8 +169,10 @@ src-tauri/src/          Phần Rust
 │   ├── video_subtitles.rs   Lấy lời từ phụ đề của video thay cho nghe
 │   ├── screen_correct.rs   Sửa lời nghe được theo phụ đề đó
 │   ├── mix.rs, sound.rs, subtitles.rs, write_video.rs   Trộn, phụ đề, ghi tệp
-│   ├── check_video.rs, compare.rs   Mở lại video đã ghi, so với bản gốc và tiếng đã trộn
+│   └── check_video.rs, compare.rs   Mở lại video đã ghi, so với bản gốc và tiếng đã trộn
 ├── pinned_tools.rs     Tải, giải nén công cụ và mô hình lồng tiếng; cùng danh sách và dấu với scripts/fetch-pinned-files.mjs
+├── stay_awake.rs       Giữ máy không tự ngủ khi đang làm việc dài
+├── app_log.rs          Nhật ký lỗi
 ├── activity.rs         Không cho thay engine khi đang đọc, tạo giọng, chép lời
 ├── audio.rs            Đọc MP3/M4A/WAV..., ghi WAV, cắt file dài
 └── paths.rs            Tìm thư mục engine và mô hình
@@ -200,7 +264,28 @@ src-tauri/src/          Phần Rust
   - **Dọn tệp nặng** xóa `original.wav`, `background.wav`, `dubbed.wav`. `undo_missing` cho chạy lại đúng bước còn thiếu; dấu "đã xuất" được giữ vì video không đổi. Giữ `voice.wav`, vì ghép lại nó cần đúng giọng và đúng `READING_VERSION` cũ.
 - **Cập nhật** có hai phần. Mỗi lần mở, app tự hỏi GitHub có bản mới của chính nó không (tắt được trong Cài đặt) và báo ở góc dưới trái. Tauri updater tải bộ cài nhỏ của app từ GitHub Releases và kiểm chữ ký. Sau đó app so `ai-components.json` được biên dịch sẵn bên trong với tệp trên máy, rồi tải phần khác từ GitHub và Hugging Face của tác giả.
 - **Thay engine và mô hình** diễn ra trong thư mục `.update/`: tệp cũ được giữ tới khi engine mới đọc được một câu. App bị tắt giữa chừng thì lần mở sau trả lại tệp cũ.
-- App tìm `engines/` và `models/` theo thứ tự: biến `SPEECH_BEE_HOME`, các thư mục phía trên file `.exe`, rồi thư mục dữ liệu của người dùng.
+
+## Cấu hình và dữ liệu
+
+Ứng dụng chạy được ngay, không cần tệp `.env`.
+
+| Biến môi trường | Tác dụng |
+|---|---|
+| `SPEECH_BEE_HOME` | Thư mục chứa `engines/` và `models/`. Nếu không đặt, ứng dụng tìm ở các thư mục phía trên tệp `.exe`, rồi tới thư mục dữ liệu của người dùng |
+| `SPEECH_BEE_DOCUMENTS` | Chỉ dùng khi test: thư mục chứa tệp Word thật |
+
+| Dữ liệu | Nơi lưu |
+|---|---|
+| Giọng đã tạo | `engines/vieneu/voices/`, thêm một bản trong `speech-bee.db` |
+| Bản đọc | `%LOCALAPPDATA%\vn.speechbee.desktop\`: chữ trong `speech-bee.db`, âm thanh trong `readings\` |
+| Bản chép lời | `speech-bee.db` ở cùng thư mục |
+| Phim và tùy chọn chung của phim, cài đặt, bảng cách đọc, bộ tên, giọng yêu thích, giọng ẩn, tên mới của giọng có sẵn | `speech-bee.db` ở cùng thư mục |
+| Bản lồng tiếng | `%LOCALAPPDATA%\vn.speechbee.desktop\dubbing\`, khoảng 4 GB cho phim 100 phút. Xóa hoặc dọn trong màn **VietSub và Thuyết Minh** hay **Dung lượng** |
+| Nhật ký lỗi | `%LOCALAPPDATA%\vn.speechbee.desktop\logs\app.log`. Chỉ nằm trên máy, có thể chứa đường dẫn tệp |
+| Bản nháp đang nhập | Bộ nhớ cục bộ của ứng dụng |
+| Âm thanh nghe thử | Thư mục cache, bị xóa ở lần mở sau |
+
+> Khi gỡ cài đặt, ô xóa dữ liệu ứng dụng sẽ xóa cả thư mục `vn.speechbee.desktop`, gồm bản đọc, bản chép lời, bản lồng tiếng, bảng cách đọc, bộ tên và bản giữ thêm của các giọng đã tạo. Đừng chọn ô đó nếu còn cần chúng.
 
 ## Nâng engine và mô hình
 
@@ -264,14 +349,16 @@ Sửa các biến trong `src/styles/theme.css`: `:root` là nền sáng, `.dark`
 
 ## Giới hạn hiện tại
 
-- Dấu câu của VietNote đôi khi đặt sai, nhất là dấu phẩy. Số bị cắt đôi giữa hai đoạn 20 giây sẽ không được ghép lại.
-- Cả file âm thanh được nạp vào RAM: khoảng 700 MB cho mỗi giờ ở 48 kHz.
-- Chưa hủy được khi đang tạo giọng hoặc chép lời.
-- Tệp Word: không đọc số thứ tự tự động, header, footer, chú thích. Chữ đã xóa khi theo dõi thay đổi có thể còn sót trong `.doc`. Chưa mở được tệp có mật khẩu và Word 95 trở về trước.
-- Lồng tiếng: chỉ nhận MP4, MOV, MKV, WebM, vì ffmpeg làm lệch tiếng ở TS, MPG. WebM không ghi thời lượng (thường do trình duyệt quay) bị từ chối. Ảnh bìa trong MKV không được giữ.
-- Bộ cài chưa ký số nên Windows SmartScreen có thể cảnh báo.
+Những gì người dùng gặp nằm ở [hướng dẫn sử dụng](user-guide.md#những-điều-speech-bee-chưa-làm-được). Khi sửa mã, cần biết thêm:
+
+- Số bị cắt đôi giữa hai đoạn chép lời 20 giây sẽ không được ghép lại.
+- Chỉ nhận MP4, MOV, MKV, WebM, vì ffmpeg làm lệch tiếng ở TS, MPG. Ảnh bìa trong MKV không được giữ.
 - Chưa kiểm tra trên macOS.
 
 ## Lỗi thường gặp
 
 - **Tauri báo chưa cài Rust dù đã cài:** một mục trong PATH của Windows thừa dấu `"`. `npm run tauri` tự bỏ qua lỗi này; nên sửa luôn trong Environment Variables.
+- **Màn chép lời báo "Chưa tải mô hình này":** chạy lại `npm run download-ai`, hoặc kiểm tra `SPEECH_BEE_HOME`.
+- **Khi đóng gói báo `Engine không phải ...` hoặc `Thiếu hoặc sai phiên bản`:** chạy lại `npm run download-ai`.
+- **Khi đóng gói báo thiếu thư viện Visual C++:** cài Visual Studio Build Tools với phần C++.
+- **Khi đóng gói báo `Máy mới cài sẽ thiếu thư viện`:** xem [Bộ cài Windows](#bộ-cài-windows).
