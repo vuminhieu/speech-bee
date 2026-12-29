@@ -87,7 +87,7 @@ if (checkedCommit() !== commit) fail("Mã nguồn đã đổi trong lúc đóng 
 const files = [`SpeechBee-${version}-setup.exe`, `SpeechBee-${version}-update.exe`, "latest.json"].map((name) => join(root, "release", name));
 if (JSON.parse(readFileSync(files[2], "utf8")).version !== version) fail("latest.json không phải của bản này. Chưa đăng gì.");
 
-const body = `${notes}\n\n**Cài mới:** tải \`SpeechBee-${version}-setup.exe\`. **Đang dùng bản 0.2.0 trở lên:** cập nhật trong Cài đặt, phần Cập nhật.`;
+const body = `${notes}\n\n**Cài mới:** tải \`SpeechBee-${version}-setup.exe\`.`;
 const about = ["--target", commit, "--title", `Speech Bee ${version}`, "--notes", body];
 // A draft left by an attempt that failed is used again.
 gh("release", existing ? "edit" : "create", tag, "--draft", ...about);
