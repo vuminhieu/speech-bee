@@ -236,7 +236,7 @@ fn names_it_has_already_change_nothing() {
 fn deleted_lines_are_saved_and_older_projects_have_none() {
     let folder = temp_folder();
     let mut project = example();
-    project.removed = vec![project.lines.remove(0)];
+    project.removed = vec![Removed { line: project.lines.remove(0), before: 1 }];
     project.save(&folder).unwrap();
     assert_eq!(Project::open(&folder, &project.id).unwrap(), project);
     let file = folder.join(&project.id).join(PROJECT_FILE);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cuts, exactTime, indexAfterRemoval, indicesOf, parseTime, rangeShown } from "./dub-line-edit.ts";
+import { cuts, exactTime, keysOf, movedTo, parseTime, placesOf, rangeShown } from "./dub-line-edit.ts";
 
 test("a line can be cut after each word", () => {
   assert.deepEqual(cuts("Chào  anh. Đi 😀 đâu"), [
@@ -24,24 +24,28 @@ const line = (start: number, en: string, vi = "") => ({ start, end: start + 1, e
 test("lines are found by what they are, because their numbers change", () => {
   const shown = [line(0, "TikTok"), line(1, "@a"), line(2, "Hello."), line(3, "Bye.")];
   // The first one was deleted, and the answer is not on the screen yet.
-  const newest = shown.slice(1);
-  assert.deepEqual(indicesOf(newest, [shown[1]]), [0]);
-  // Gone already.
-  assert.deepEqual(indicesOf(newest, [shown[0]]), []);
-  assert.deepEqual(indicesOf(newest, [shown[3], shown[1]]), [0, 2]);
+  assert.deepEqual(placesOf(shown, shown.slice(1)), [undefined, 0, 1, 2]);
+  // Its words were changed a moment ago.
+  assert.deepEqual(placesOf(shown, [shown[0], line(1, "@b", "b"), shown[3]]), [0, 1, undefined, 2]);
 });
 
-test("a line is still found when its words were just changed", () => {
-  const newest = [line(0, "Hi.", "Chào"), line(1, "Bye!", "Tạm biệt nhé")];
-  assert.deepEqual(indicesOf(newest, [line(1, "Bye.", "Tạm biệt")]), [1]);
+test("of lines said at the same time none is taken for another", () => {
+  // Subtitles of the user have no original words.
+  const shown = [line(5, "", "Chào anh."), line(5, "", "Hello.")];
+  assert.deepEqual(placesOf(shown, shown), [0, 1]);
+  assert.deepEqual(placesOf(shown, [shown[0], line(5, "", "Hello!")]), [0, 1]);
+  // Clicked twice, the second one is gone already: that is no reason to delete the first.
+  assert.deepEqual(placesOf(shown, [shown[0]]), [0, undefined]);
+  assert.deepEqual(placesOf(shown, [shown[1]]), [undefined, 0]);
+  // Nothing tells them apart, and there are still two.
+  const same = [line(0, "a"), line(0, "a")];
+  assert.deepEqual(placesOf(same, same), [0, 1]);
 });
 
-test("of lines said at the same time the one with the same words is meant", () => {
-  const newest = [line(0, "a"), line(0, "b"), line(0, "c")];
-  assert.deepEqual(indicesOf(newest, [line(0, "b")]), [1]);
-  // Each stands for one line, whichever is asked for first.
-  assert.deepEqual(indicesOf(newest, [line(0, "x"), line(0, "a")]), [0, 1]);
-  assert.deepEqual(indicesOf([line(0, "a"), line(0, "a")], [line(0, "a"), line(0, "a")]), [0, 1]);
+test("a line keeps its key when others are deleted", () => {
+  const lines = [line(0, "a"), line(5, "", "x"), line(5, "", "y"), line(9, "b")];
+  assert.equal(new Set(keysOf(lines)).size, 4);
+  assert.deepEqual(keysOf(lines.slice(1)), keysOf(lines).slice(1));
 });
 
 test("Shift only chooses lines that are shown", () => {
@@ -52,9 +56,12 @@ test("Shift only chooses lines that are shown", () => {
   assert.deepEqual(rangeShown([0, 5, 9], 2, 9), [5, 9]);
 });
 
-test("the line that is worked on stays the same when others are deleted", () => {
-  assert.equal(indexAfterRemoval(7, [0, 1, 2, 27]), 4);
-  assert.equal(indexAfterRemoval(1, [4]), 1);
-  // It was deleted itself: the next one takes its place.
-  assert.equal(indexAfterRemoval(3, [1, 3]), 2);
+test("the line that is worked on stays the same when others go or come back", () => {
+  const all = [0, 1, 2, 3, 4].map((start) => line(start, `${start}`));
+  const some = [all[1], all[3], all[4]];
+  assert.equal(movedTo(3, all, some), 1);
+  assert.equal(movedTo(1, some, all), 3);
+  // It was deleted itself: the next one takes its place, or the last one.
+  assert.equal(movedTo(2, all, some), 1);
+  assert.equal(movedTo(4, all, all.slice(0, 2)), 1);
 });

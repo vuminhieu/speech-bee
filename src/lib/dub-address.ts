@@ -1,5 +1,6 @@
 /** Changes how one character calls others and himself, in the lines the user picked for him. */
 import type { DubLine, LineChange } from "@/lib/dubbing-api";
+import { placesOf } from "./dub-line-edit.ts";
 import { readText } from "./dub-lines.ts";
 
 const WORDS = ["anh", "chị", "em", "cô", "chú", "bác", "cậu", "dì", "ông", "bà", "cháu", "con", "ngài", "bạn", "tôi", "tớ", "mình", "mày", "tao", "ta", "ngươi"].map((word) => word.normalize("NFC"));
@@ -110,5 +111,11 @@ export function changeAddress(lines: readonly DubLine[], hits: readonly AddressH
 
 /** Brings back what was there before, but not over what the user wrote since. */
 export function undoAddress(before: readonly DubLine[], done: readonly LineChange[], now: readonly DubLine[]): LineChange[] {
-  return done.filter(({ index, vi }) => now[index] && now[index].start === before[index].start && readText(now[index]) === vi).map(({ index }) => ({ index, vi: readText(before[index]) }));
+  // Others may have been deleted since, so they are not always where they were.
+  const left = before.map((line, index) => ({ ...line, vi: done.find((change) => change.index === index)?.vi ?? line.vi }));
+  const places = placesOf(left, now);
+  return done.flatMap(({ index, vi }) => {
+    const place = places[index];
+    return place !== undefined && readText(now[place]) === vi ? [{ index: place, vi: readText(before[index]) }] : [];
+  });
 }

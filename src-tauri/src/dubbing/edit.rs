@@ -113,7 +113,7 @@ impl Project {
         if self.voice != settings.voice {
             // Another voice speaks faster or slower, so other lines have to be worded shorter.
             // Deleted lines may come back.
-            self.lines.iter_mut().chain(&mut self.removed).filter(|line| line.voice.is_none()).for_each(|line| line.spoken = None);
+            self.lines.iter_mut().chain(self.removed.iter_mut().map(|removed| &mut removed.line)).filter(|line| line.voice.is_none()).for_each(|line| line.spoken = None);
             self.undo(&[Step::Read, Step::Mix, Step::Write]);
         }
         if self.original_voice != settings.original_voice {
@@ -155,7 +155,7 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dubbing::fit::Placed;
+    use crate::dubbing::{fit::Placed, project::Removed};
 
     fn finished_project() -> Project {
         let mut project = Project::new("film.mp4".into(), Kind::Film, "a".into());
@@ -399,13 +399,14 @@ mod tests {
     #[test]
     fn deleted_lines_stay_deleted_when_the_rest_is_made_anew() {
         let mut project = finished_project();
-        project.removed = vec![project.lines[0].clone(), Line { voice: Some("own".into()), ..project.lines[1].clone() }];
+        let removed = |line| Removed { line, before: 0 };
+        project.removed = vec![removed(project.lines[0].clone()), removed(Line { voice: Some("own".into()), ..project.lines[1].clone() })];
         let removed = project.removed.clone();
         project.change_settings(settings(&project), true);
         assert_eq!((project.lines.len(), &project.removed), (3, &removed), "what was translated is still there when they come back");
         // Worded shorter for the voice of before.
         project.change_settings(Settings { voice: "b".into(), ..settings(&project) }, false);
-        assert_eq!(project.removed.iter().map(|line| line.spoken.as_deref()).collect::<Vec<_>>(), [None, Some("ngắn")]);
+        assert_eq!(project.removed.iter().map(|removed| removed.line.spoken.as_deref()).collect::<Vec<_>>(), [None, Some("ngắn")]);
         // They belong to words that are gone.
         project.listen_again(Language::English);
         assert!(project.removed.is_empty());

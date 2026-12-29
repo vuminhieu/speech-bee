@@ -31,7 +31,7 @@ interface Props {
   onPick: (index: number, range: boolean) => void;
   onTools: (index: number) => void;
   /** Missing for the only line. */
-  onRemove?: (line: DubLine) => void;
+  onRemove?: (index: number) => void;
   onSeek: (seconds: number) => void;
   /** Resolves to false when it could not be saved. */
   onChange: (change: LineChange) => Promise<boolean>;
@@ -114,7 +114,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
           <Button variant="ghost" size="icon-sm" title="Mốc giờ, tách, gộp, đổi giọng, cảm xúc" aria-label={`Chỉnh câu ${number}`} onClick={() => onTools(index)}>
             <DotsThreeIcon weight="bold" />
           </Button>
-          <Button variant="ghost" size="icon-sm" title="Xóa câu này" aria-label={`Xóa câu ${number}`} disabled={!onRemove} onClick={() => onRemove?.(line)}>
+          <Button variant="ghost" size="icon-sm" data-remove title="Xóa câu này" aria-label={`Xóa câu ${number}`} disabled={!onRemove} onClick={() => onRemove?.(index)}>
             <TrashIcon />
           </Button>
         </div>

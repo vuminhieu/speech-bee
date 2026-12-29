@@ -230,6 +230,16 @@ impl Line {
     }
 }
 
+/// A line the user deleted.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Removed {
+    #[serde(flatten)]
+    pub line: Line,
+    /// How many lines with exactly the same times went before it. Subtitles in two languages have such pairs.
+    #[serde(default)]
+    pub before: usize,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
@@ -276,7 +286,7 @@ pub struct Project {
     pub lines: Vec<Line>,
     /// Lines the user deleted, in the order of their times. Nothing reads them; they are kept to be brought back.
     #[serde(default)]
-    pub removed: Vec<Line>,
+    pub removed: Vec<Removed>,
     /// The translation may be read. Projects from before there was a review never wait for one.
     #[serde(default = "yes")]
     pub approved: bool,

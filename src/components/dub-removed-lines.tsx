@@ -9,7 +9,8 @@ interface Props {
   /** What the original words are written in. */
   language: DubbingLanguage;
   onSeek: (seconds: number) => void;
-  onRestore: (lines: DubLine[]) => void;
+  /** Numbers in `lines`. */
+  onRestore: (indices: number[]) => void;
 }
 
 /** The lines the user deleted, in place of those the video has. */
@@ -19,7 +20,7 @@ export function DubRemovedLines({ lines, language, onSeek, onRestore }: Props) {
       <div className="flex items-center gap-2 pb-2 text-sm">
         <p className="text-muted-foreground mr-auto">Các câu này không được đọc và không có phụ đề.</p>
         {lines.length > 1 && (
-          <Button variant="outline" size="sm" onClick={() => onRestore(lines)}>
+          <Button variant="outline" size="sm" onClick={() => onRestore([...lines.keys()])}>
             <ArrowCounterClockwiseIcon /> Lấy lại tất cả
           </Button>
         )}
@@ -44,7 +45,7 @@ export function DubRemovedLines({ lines, language, onSeek, onRestore }: Props) {
               )}
               <p>{readText(line)}</p>
             </div>
-            <Button variant="outline" size="sm" aria-label={`Lấy lại câu ở ${clock(line.start)}`} onClick={() => onRestore([line])}>
+            <Button variant="outline" size="sm" aria-label={`Lấy lại câu ở ${clock(line.start)}`} onClick={() => onRestore([index])}>
               <ArrowCounterClockwiseIcon /> Lấy lại
             </Button>
           </li>

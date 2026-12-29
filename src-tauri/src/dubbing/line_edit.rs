@@ -2,7 +2,7 @@
 
 use super::{
     han,
-    project::{Line, Project, Step},
+    project::{Line, Project, Removed, Step},
     sentences::both,
 };
 use serde::Deserialize;
@@ -115,22 +115,27 @@ impl Project {
         }
         // From the last one, so that the numbers of the others stay right.
         for index in indices.into_iter().rev() {
-            let line = self.lines.remove(index);
-            put_in_order(&mut self.removed, Line { placed: None, ..line });
+            let line = Line { placed: None, ..self.lines.remove(index) };
+            let before = self.lines[..index].iter().rev().take_while(|other| times(other) == times(&line)).count();
+            let place = self.removed.partition_point(|other| times(&other.line) < times(&line));
+            self.removed.insert(place, Removed { line, before });
         }
         Ok(())
     }
 
     fn restore_lines(&mut self, indices: &[usize]) -> Result<(), String> {
         let is_settled = self.approved && self.is_finished(Step::Translate);
-        for index in existing(indices, self.removed.len())?.into_iter().rev() {
-            let mut line = self.removed.remove(index);
+        // From the first one, because `before` counts lines that may be among them.
+        for (restored, index) in existing(indices, self.removed.len())?.into_iter().enumerate() {
+            let Removed { mut line, before } = self.removed.remove(index - restored);
             if is_settled {
                 // As with the other lines when they were approved. Nothing is translated any more, so the original stays.
                 line.on_screen = None;
                 line.skip |= line.needs_translation();
             }
-            put_in_order(&mut self.lines, line);
+            let first = self.lines.partition_point(|other| times(other) < times(&line));
+            let same = self.lines[first..].iter().take_while(|other| times(other) == times(&line)).count();
+            self.lines.insert(first + before.min(same), line);
         }
         Ok(())
     }
@@ -145,10 +150,9 @@ fn existing(indices: &[usize], lines: usize) -> Result<BTreeSet<usize>, String> 
     Ok(indices)
 }
 
-/// Of lines that begin at the same time, the one that ends first goes first.
-fn put_in_order(lines: &mut Vec<Line>, line: Line) {
-    let place = lines.partition_point(|other| (other.start, other.end) < (line.start, line.end));
-    lines.insert(place, line);
+/// Lines are in the order of these.
+fn times(line: &Line) -> (f64, f64) {
+    (line.start, line.end)
 }
 
 /// Cuts the original words where about this share of them was said, at the end of a sentence or part of one if one is near.
@@ -255,8 +259,8 @@ mod tests {
         LineEdit::Restore { indices: indices.to_vec() }
     }
 
-    fn originals(lines: &[Line]) -> Vec<&str> {
-        lines.iter().map(|line| line.en.as_str()).collect()
+    fn originals<'a>(lines: impl IntoIterator<Item = &'a Line>) -> Vec<&'a str> {
+        lines.into_iter().map(|line| line.en.as_str()).collect()
     }
 
     #[test]
@@ -264,8 +268,8 @@ mod tests {
         let mut project = project();
         // Named twice, a line is still only one.
         project.edit_line(remove(&[2, 0, 2])).unwrap();
-        assert_eq!((originals(&project.lines), originals(&project.removed)), (vec!["你好，我是李。"], vec!["I know him. He lives over there, in the old house.", "Bye."]));
-        assert!(project.lines[0].spoken.is_some() && project.removed.iter().all(|line| line.placed.is_none() && line.spoken.is_some()));
+        assert_eq!((originals(&project.lines), originals(project.removed.iter().map(|removed| &removed.line))), (vec!["你好，我是李。"], vec!["I know him. He lives over there, in the old house.", "Bye."]));
+        assert!(project.lines[0].spoken.is_some() && project.removed.iter().all(|Removed { line, .. }| line.placed.is_none() && line.spoken.is_some()));
         assert_eq!(project.next_step(), Some(Step::Read));
     }
 
@@ -294,6 +298,18 @@ mod tests {
         project.edit_line(restore(&[0])).unwrap();
         assert_eq!(project.lines.iter().map(|line| line.end).collect::<Vec<_>>()[1..], [10.0, 14.0]);
         assert!(project.lines.is_sorted_by_key(|line| line.start));
+    }
+
+    #[test]
+    fn lines_with_the_same_times_come_back_in_their_order() {
+        for gone in [vec![0], vec![1], vec![2], vec![0, 1], vec![0, 2], vec![1, 2]] {
+            let mut project = project();
+            project.lines.iter_mut().for_each(|line| (line.start, line.end) = (5.0, 7.0));
+            let before = originals(&project.lines).join("|");
+            project.edit_line(remove(&gone)).unwrap();
+            project.edit_line(restore(&(0..gone.len()).collect::<Vec<_>>())).unwrap();
+            assert_eq!(originals(&project.lines).join("|"), before, "{gone:?}");
+        }
     }
 
     #[test]

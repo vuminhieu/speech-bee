@@ -25,7 +25,7 @@ import type { Voice } from "@/lib/api";
 import { problemsOf } from "@/lib/dub-check";
 import { isSame } from "@/lib/dub-redo";
 import { hasVoice } from "@/lib/dub-result";
-import { indexAfterRemoval, rangeShown } from "@/lib/dub-line-edit";
+import { keysOf, movedTo, placesOf, rangeShown } from "@/lib/dub-line-edit";
 import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
 import { aheadText, canRemake, soundNotice } from "@/lib/dub-state";
 import { type Dubbing, type DubLine, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo, languageName } from "@/lib/dubbing-api";
@@ -106,11 +106,28 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
   /** For `pick`, which stays the same so that not every row is drawn again. */
   const newestShown = useRef(shown);
   useEffect(() => void (newestShown.current = shown), [shown]);
+  // Otherwise the list would go there by itself when a line is deleted later.
+  useEffect(() => {
+    if (!hasRemoved) setFilter((now) => (now === "removed" ? "all" : now));
+  }, [hasRemoved]);
   const untranslated = useMemo(() => lines.filter(needsTranslation).length, [lines]);
   const { changeLines } = dubbing;
 
   const seek = useCallback((seconds: number) => player.current?.play(seconds), []);
-  const change = useCallback((lineChange: LineChange) => changeLines(id, () => [lineChange]), [changeLines, id]);
+  /** `changes` have the numbers that are on the screen. Others may have been deleted before it is their turn. */
+  const changeShown = useCallback(
+    (changes: LineChange[]) =>
+      changeLines(id, (newest) => {
+        const places = placesOf(lines, newest);
+        return changes.map((change) => {
+          const index = places[change.index];
+          if (index === undefined) throw new Error("Câu này vừa thay đổi. Hãy sửa lại.");
+          return { ...change, index };
+        });
+      }),
+    [changeLines, id, lines],
+  );
+  const change = useCallback((lineChange: LineChange) => changeShown([lineChange]), [changeShown]);
   /** What is replaced is what is read, so it is looked for in the lines as they are shown. */
   const replaceIn = (changesFor: (lines: DubLine[]) => LineChange[]) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)));
   const listen = useCallback((index: number, text: string, line: DubLine) => void toggle(index, () => previewDubbingLine(text, line.voice ?? voice, line.emotion)), [toggle, voice]);
@@ -127,15 +144,25 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
       return next;
     });
   }, []);
+  const keys = useMemo(() => keysOf(lines), [lines]);
+  /** The button of a deleted line is gone, and whoever uses the keyboard goes on at the next one. */
+  const focusAt = useRef<number | null>(null);
   /** The numbers of the lines are others now. */
-  const renumber = useCallback((removed: number[]) => {
-    setPicked((before) => (before ? new Set() : null));
+  const renumber = useCallback((before: DubLine[], now: DubLine[]) => {
+    setPicked((picked) => (picked ? new Set() : null));
     setHeld(null);
+    setTools(null);
     lastPicked.current = null;
-    setChosen((before) => (removed.length > 0 ? { index: indexAfterRemoval(before.index, removed), typing: false } : before));
+    setChosen(({ index }) => ({ index: movedTo(index, before, now), typing: false }));
   }, []);
   const { remove, restore } = useLineRemoval(id, dubbing, renumber);
-  const removeOne = useCallback((line: DubLine) => void remove([line]), [remove]);
+  const removeOne = useCallback(
+    (index: number) => {
+      focusAt.current = index;
+      void remove(lines, [index]);
+    },
+    [remove, lines],
+  );
   const showTime = useCallback((seconds: number) => setNow(lineAt(lines, seconds)), [lines]);
   const fail = useCallback(() => setPlayable(false), []);
 
@@ -166,6 +193,13 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
     if (goTo && goTo !== lastGoTo.current) goToLine(goTo.line);
     lastGoTo.current = goTo;
   }, [goTo, goToLine]);
+  useEffect(() => {
+    const wanted = focusAt.current;
+    if (wanted === null || document.activeElement !== document.body) return;
+    focusAt.current = null;
+    const next = shown.find((index) => index >= wanted) ?? shown.at(-1);
+    list.current?.querySelector<HTMLElement>(`#dub-line-${next} [data-remove]`)?.focus({ preventScroll: true });
+  }, [shown]);
   // Lines can be joined.
   const focused = Math.min(chosen.index, lines.length - 1);
   useEffect(() => {
@@ -313,16 +347,16 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
                       usualVoice={voice}
                       onReplace={replaceIn}
                       onVoice={(own) => {
-                        const chosen = [...picked];
                         // The next ones belong to somebody else: still chosen, these would get that voice too.
-                        void changeLines(id, () => chosen.map((index) => ({ index, voice: own ?? "" }))).then((saved) => saved && setPicked((now) => now && new Set()));
+                        void changeShown([...picked].map((index) => ({ index, voice: own ?? "" }))).then((saved) => saved && setPicked((now) => now && new Set()));
                       }}
-                      onRemove={() => void remove([...picked].map((index) => lines[index]))}
+                      onRemove={() => void remove(lines, [...picked])}
                       onClose={() => setPicked(null)}
                     />
                   )}
-                  {filter === "removed" && <DubRemovedLines lines={project.removed} language={language} onSeek={seek} onRestore={(wanted) => void restore(wanted)} />}
+                  {filter === "removed" && <DubRemovedLines lines={project.removed} language={language} onSeek={seek} onRestore={(wanted) => void restore(project.removed, wanted)} />}
                   <ol ref={list} hidden={filter === "removed"} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onClick={(e) => chooseRow(e.target)} onFocus={(e) => {
+                    focusAt.current = null;
                     setHeld(e.target.closest("li")?.id ?? null);
                     chooseRow(e.target);
                   }}>
@@ -331,7 +365,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
                       return (
                         <DubLineRow
                           language={language}
-                          key={index}
+                          key={keys[index]}
                           index={index}
                           line={line}
                           current={index === focused}
@@ -365,8 +399,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
               {lines[focused] && (
                 <div onInput={() => setTyped(true)}>
                   <DubLineFocus
-                    // The start tells lines apart when others before them were split or joined.
-                    key={`${focused} ${lines[focused].start}`}
+                    key={keys[focused]}
                     index={focused}
                     line={lines[focused]}
                     language={language}
@@ -413,7 +446,9 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
           voices={voices}
           usualVoice={voice}
           onEdit={(edit) => {
-            renumber([]);
+            setPicked((before) => (before ? new Set() : null));
+            setHeld(null);
+            lastPicked.current = null;
             return dubbing.editLine(id, edit);
           }}
           onChange={change}

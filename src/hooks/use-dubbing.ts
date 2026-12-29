@@ -31,7 +31,7 @@ import {
   type SubtitleSource,
   type VideoAdds,
 } from "@/lib/dubbing-api";
-import { indicesOf } from "@/lib/dub-line-edit";
+import { placesOf } from "@/lib/dub-line-edit";
 import type { Redo } from "@/lib/dub-redo";
 import { canRemake } from "@/lib/dub-state";
 import { keptText, trashedText } from "@/lib/deleted-text";
@@ -60,6 +60,13 @@ type Purpose = Pick<RunningDubbing, "writing" | "stopsForReview">;
 const VIDEO: Purpose = { writing: true, stopsForReview: false };
 const SOUND: Purpose = { writing: false, stopsForReview: false };
 const TRANSLATION: Purpose = { writing: false, stopsForReview: true };
+
+/** What deleting lines or bringing them back did. */
+interface MovedLines {
+  moved: DubLine[];
+  before: DubLine[];
+  now: Dubbing;
+}
 
 export function useDubbing() {
   const [list, setList] = useState<DubbingSummary[]>([]);
@@ -162,20 +169,26 @@ export function useDubbing() {
   };
 
   /**
-   * Deletes lines or brings them back, and resolves to the numbers they had. What is known of them is what was shown:
-   * they are looked for when it is their turn, because a change before this one may have moved them.
+   * Deletes lines or brings them back. `wanted` are numbers in `shown`, the list the user chose them from. Where they are
+   * is looked up when it is their turn, because a change before this one may have moved them. Resolves to null when
+   * nothing was changed, and otherwise to what moved and how the lines were `before` and are `now`.
    */
   const moveLines = useCallback(
-    async (id: string, kind: "remove" | "restore", wanted: DubLine[]) => {
-      let indices: number[] = [];
+    async (id: string, kind: "remove" | "restore", shown: DubLine[], wanted: number[]) => {
+      let done = null as MovedLines | null;
       const saved = await update(async () => {
         const open = newest.current;
         // Another dubbing may have been opened meanwhile, which has to stay on the screen.
         if (open?.id !== id) return null;
-        indices = indicesOf(kind === "remove" ? open.lines : open.removed, wanted);
-        return indices.length > 0 ? editDubbingLine(id, { kind, indices }) : null;
+        const from = kind === "remove" ? open.lines : open.removed;
+        const places = placesOf(shown, from);
+        const indices = wanted.flatMap((index) => places[index] ?? []);
+        if (indices.length === 0) return null;
+        const now = await editDubbingLine(id, { kind, indices });
+        done = { moved: indices.map((index) => from[index]), before: open.lines, now };
+        return now;
       }, true);
-      return saved ? indices : [];
+      return saved ? done : null;
     },
     [update],
   );
