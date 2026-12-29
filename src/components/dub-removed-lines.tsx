@@ -1,7 +1,7 @@
 import { ArrowCounterClockwiseIcon, PlayIcon } from "@phosphor-icons/react";
 import { Button } from "@/components/ui/button";
 import { readText } from "@/lib/dub-lines";
-import type { DubbingLanguage, DubLine } from "@/lib/dubbing-api";
+import { type DubbingLanguage, type DubLine, LANGUAGE_CODES } from "@/lib/dubbing-api";
 import { clock } from "@/lib/format";
 
 interface Props {
@@ -39,7 +39,7 @@ export function DubRemovedLines({ lines, language, onSeek, onRestore }: Props) {
             </button>
             <div className="selectable min-w-0 flex-1 [overflow-wrap:anywhere]">
               {line.en && (
-                <p lang={language === "chinese" ? "zh" : "en"} className="text-muted-foreground text-[0.8125rem]">
+                <p lang={LANGUAGE_CODES[language]} className="text-muted-foreground text-[0.8125rem]">
                   {line.en}
                 </p>
               )}
