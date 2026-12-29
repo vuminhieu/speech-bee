@@ -343,10 +343,10 @@ impl Studio {
         let covered = match cover.filter(|cover| cover.timed) {
             Some(cover) => {
                 let text = match ScreenText::open(&folder.join(SCREEN_TEXT), project.language) {
-                    Some(text) => Some(text),
-                    None => {
+                    Some(text) if !text.is_doubtful() => Some(text),
+                    earlier => {
                         read = READING;
-                        self.screen_text(&video, project.language, &folder, job, |share| on_share(READING * share))?
+                        self.screen_text(&video, project.language, &folder, job, |share| on_share(READING * share))?.or(earlier)
                     }
                 };
                 Some(text.and_then(|text| text.times_for(&cover, video.seconds)))

@@ -3,6 +3,7 @@
 use super::{
     look::Cover,
     project::Language,
+    screen_logos::may_have_logo,
     screen_rows::{fixed, Shown},
 };
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,9 @@ pub struct ScreenText {
     pub shown: Vec<Shown>,
     /// From when until when anything is written there, also what could not be read well or is in another language.
     pub written: Times,
+    /// Logos were left out. Earlier versions took them for subtitles.
+    #[serde(default)]
+    pub without_logos: bool,
 }
 
 impl ScreenText {
@@ -36,6 +40,12 @@ impl ScreenText {
     pub fn open(path: &Path, language: Language) -> Option<Self> {
         let found: Self = serde_json::from_slice(&fs::read(path).ok()?).ok()?;
         (found.language == language).then_some(found)
+    }
+
+    /// An earlier version found it and may have read a logo, so it is better read again. Not everything of those
+    /// versions is: a whole film takes long.
+    pub fn is_doubtful(&self) -> bool {
+        !self.without_logos && self.shown.iter().any(|shown| may_have_logo(&shown.text))
     }
 
     /// When to cover this area. `None` when that cannot be told, and it has to be covered all the time: without
@@ -107,7 +117,7 @@ mod tests {
     }
 
     fn found(area: Option<Area>) -> ScreenText {
-        ScreenText { language: Language::Chinese, area, shown: Vec::new(), written: vec![(10.0, 12.0)] }
+        ScreenText { language: Language::Chinese, area, shown: Vec::new(), written: vec![(10.0, 12.0)], without_logos: true }
     }
 
     #[test]
@@ -152,6 +162,21 @@ mod tests {
         fs::write(&path, serde_json::to_vec(&found(None)).unwrap()).unwrap();
         assert!(ScreenText::open(&path, Language::Chinese).is_some() && ScreenText::open(&path, Language::English).is_none());
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn only_results_that_may_have_a_logo_are_read_again() {
+        let path = std::env::temp_dir().join(format!("speech-bee-{}.json", uuid::Uuid::new_v4().simple()));
+        let is_doubtful = |text: &str, without_logos| {
+            let shown = vec![Shown { from: 1.0, until: 2.0, text: text.into() }];
+            ScreenText { shown, without_logos, ..found(None) }.is_doubtful()
+        };
+        // The last one is a subtitle about it, and is not read again every time.
+        assert_eq!([is_doubtful("你好", false), is_doubtful("TikTok @name", false), is_doubtful("看TikTok", true)], [false, true, false]);
+        // From a version that did not know about them.
+        fs::write(&path, r#"{"language":"chinese","area":null,"shown":[{"from":1.0,"until":2.0,"text":"TikTok"}],"written":[]}"#).unwrap();
+        assert!(ScreenText::open(&path, Language::Chinese).unwrap().is_doubtful());
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

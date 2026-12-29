@@ -7,6 +7,7 @@ use super::{
     cover_times::{written, Area, ScreenText, Times},
     job::Job,
     remove_voice::{load_runtime, runtime},
+    screen_logos::without_logos,
     screen_reader::{Picture, Reader},
     project::Language,
     screen_rows::{find_band, is_written, join, say, Band, Sample, Shown},
@@ -64,14 +65,23 @@ impl ScreenReader<'_> {
 
     /// Runs the helper process.
     fn run(&self, what: &str, video: &Path, seconds: f64, language: Language, job: &Job, on_share: impl Fn(f64)) -> Result<ScreenText, String> {
-        let _ = fs::remove_file(self.out);
+        // What an earlier version found is still better than nothing when this fails or is cancelled.
+        let new = self.out.with_extension("new");
         let models = self.root.path().join("models").join("ocr");
         let mut command = Command::new(self.program);
         command.arg(HELPER).args([&runtime(self.root), &models, &self.ffmpeg.program("ffmpeg")]).arg(video).arg(seconds.to_string());
-        command.arg(if language == Language::Chinese { CHINESE } else { ENGLISH }).arg(self.out).arg(what);
-        job.run(&mut command, |line| line.strip_prefix(SHARE)?.trim().parse().ok(), on_share)?;
-        let found = fs::read(self.out).map_err(|e| e.to_string())?;
-        serde_json::from_slice(&found).map_err(|e| e.to_string())
+        command.arg(if language == Language::Chinese { CHINESE } else { ENGLISH }).arg(&new).arg(what);
+        let work = || {
+            job.run(&mut command, |line| line.strip_prefix(SHARE)?.trim().parse().ok(), on_share)?;
+            let found = serde_json::from_slice(&fs::read(&new).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            fs::rename(&new, self.out).map_err(|e| e.to_string())?;
+            Ok(found)
+        };
+        let found = work();
+        if found.is_err() {
+            let _ = fs::remove_file(&new);
+        }
+        found
     }
 }
 
@@ -104,7 +114,7 @@ fn work(args: &[OsString]) -> Result<(), String> {
         Some((band, shape)) if what == READ => film.read(&mut reader, band, shape, |share| on_share(FINDING + (1.0 - FINDING) * share))?,
         _ => Default::default(),
     };
-    let found = ScreenText { language, area: place.map(|(band, shape)| band.area(shape)), shown, written };
+    let found = ScreenText { language, area: place.map(|(band, shape)| band.area(shape)), shown, written, without_logos: true };
     let found = serde_json::to_vec(&found).map_err(|e| e.to_string())?;
     fs::write(out, found).map_err(|e| e.to_string())
 }
@@ -139,11 +149,15 @@ impl Film<'_> {
                 shape = Some(height / WIDTH as f64);
                 let top = (HIGHEST * height) as usize;
                 let lower = picture.part(0, top, picture.width, picture.height);
+                let mut found = Vec::new();
                 for place in reader.find(&lower)? {
                     if place.width() * 5 < place.height() * 6 {
                         continue;
                     }
                     let (text, sureness) = reader.read(&lower.part(place.left, place.top, place.right, place.bottom))?;
+                    found.push((place, text, sureness));
+                }
+                for (place, text, sureness) in without_logos(found, picture.width, |(place, text, _)| (text, *place)) {
                     if sureness > 0.8 && text.chars().filter(|c| c.is_alphabetic()).count() >= 2 && is_written(&text, self.language) {
                         let across = |x: usize| x as f64 / picture.width as f64;
                         samples.push(Sample { left: across(place.left), right: across(place.right), top: (top + place.top) as f64 / height, bottom: (top + place.bottom) as f64 / height, text });
@@ -188,8 +202,7 @@ impl Film<'_> {
             if pictures.read_exact(&mut picture.pixels).is_err() {
                 break;
             }
-            let mut texts = Vec::new();
-            let mut anything = Vec::new();
+            let mut found = Vec::new();
             for place in reader.find(&picture)? {
                 let size = place.height() as f64 / ROW;
                 // Rather a part of what is written above or below.
@@ -198,6 +211,11 @@ impl Film<'_> {
                     continue;
                 }
                 let (text, sureness) = reader.read(&picture.part(place.left, place.top, place.right, place.bottom))?;
+                found.push((place, middle, text, sureness));
+            }
+            let mut texts = Vec::new();
+            let mut anything = Vec::new();
+            for (place, middle, text, sureness) in without_logos(found, width, |(place, _, text, _)| (text, *place)) {
                 // Enough to be covered, even when it is not enough to be translated.
                 if sureness > 0.5 && text.chars().any(char::is_alphanumeric) {
                     anything.push(text.clone());
