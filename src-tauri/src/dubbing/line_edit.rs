@@ -1,13 +1,14 @@
-//! Cuts lines in two, joins them, and changes when they are said, for where the recogniser went wrong.
+//! Cuts lines in two, joins them, changes when they are said, and deletes them, for where the recogniser went wrong.
 
 use super::{
     han,
-    project::{Line, Project, Step},
+    project::{Line, Project, Removed, Step},
     sentences::both,
 };
 use serde::Deserialize;
+use std::collections::BTreeSet;
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum LineEdit {
     /// `at` counts the characters of the translation that stay in the first line.
@@ -15,6 +16,10 @@ pub enum LineEdit {
     /// With the next one.
     Join { index: usize },
     Times { index: usize, start: f64, end: f64 },
+    /// Several at once. They go to `Project::removed`.
+    Remove { indices: Vec<usize> },
+    /// Brings deleted lines back. `indices` count in `Project::removed`.
+    Restore { indices: Vec<usize> },
 }
 
 /// Shorter ones could not be heard.
@@ -29,6 +34,8 @@ impl Project {
             LineEdit::Split { index, at } => self.split_line(index, at)?,
             LineEdit::Join { index } => self.join_lines(index)?,
             LineEdit::Times { index, start, end } => self.move_line(index, start, end)?,
+            LineEdit::Remove { indices } => self.remove_lines(&indices)?,
+            LineEdit::Restore { indices } => self.restore_lines(&indices)?,
         }
         self.undo(&[Step::Read, Step::Mix, Step::Write]);
         Ok(())
@@ -100,6 +107,47 @@ impl Project {
         (line.start, line.end, line.spoken, line.placed) = (start, end, None, None);
         Ok(())
     }
+
+    fn remove_lines(&mut self, indices: &[usize]) -> Result<(), String> {
+        let indices = existing(indices, self.lines.len())?;
+        if indices.len() == self.lines.len() {
+            return Err("Phải còn ít nhất một câu.".into());
+        }
+        // From the last one, so that the numbers of the others stay right.
+        for index in indices.into_iter().rev() {
+            let line = Line { placed: None, ..self.lines.remove(index) };
+            let before = self.lines[..index].iter().rev().take_while(|other| other.start == line.start).count();
+            let place = self.removed.partition_point(|other| other.line.start < line.start);
+            self.removed.insert(place, Removed { line, before });
+        }
+        Ok(())
+    }
+
+    fn restore_lines(&mut self, indices: &[usize]) -> Result<(), String> {
+        let is_settled = self.approved && self.is_finished(Step::Translate);
+        // From the first one, because `before` counts lines that may be among them.
+        for (restored, index) in existing(indices, self.removed.len())?.into_iter().enumerate() {
+            let Removed { mut line, before } = self.removed.remove(index - restored);
+            if is_settled {
+                // As with the other lines when they were approved. Nothing is translated any more, so the original stays.
+                line.on_screen = None;
+                line.skip |= line.needs_translation();
+            }
+            let first = self.lines.partition_point(|other| other.start < line.start);
+            let same = self.lines[first..].iter().take_while(|other| other.start == line.start).count();
+            self.lines.insert(first + before.min(same), line);
+        }
+        Ok(())
+    }
+}
+
+/// Each number once, from the lowest. Fails when there is none, or no line for one.
+fn existing(indices: &[usize], lines: usize) -> Result<BTreeSet<usize>, String> {
+    let indices: BTreeSet<usize> = indices.iter().copied().collect();
+    if indices.last().is_none_or(|&last| last >= lines) {
+        return Err("Không tìm thấy câu cần sửa.".into());
+    }
+    Ok(indices)
 }
 
 /// Cuts the original words where about this share of them was said, at the end of a sentence or part of one if one is near.
@@ -121,7 +169,7 @@ fn split_words(text: &str, share: f64) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dubbing::{fit::Placed, project::Kind};
+    use crate::dubbing::{fit::Placed, project::{Emotion, Kind}};
 
     fn project() -> Project {
         let mut project = Project::new("film.mp4".into(), Kind::Film, "a".into());
@@ -196,5 +244,99 @@ mod tests {
         }
         assert!(project.edit_line(LineEdit::Times { index: 2, start: 9.0, end: 13.0 }).is_err());
         assert_eq!(project.lines[1].start, 9.5);
+    }
+
+    fn remove(indices: &[usize]) -> LineEdit {
+        LineEdit::Remove { indices: indices.to_vec() }
+    }
+
+    fn restore(indices: &[usize]) -> LineEdit {
+        LineEdit::Restore { indices: indices.to_vec() }
+    }
+
+    fn originals<'a>(lines: impl IntoIterator<Item = &'a Line>) -> Vec<&'a str> {
+        lines.into_iter().map(|line| line.en.as_str()).collect()
+    }
+
+    #[test]
+    fn deleted_lines_are_kept_in_the_order_of_their_times() {
+        let mut project = project();
+        // Named twice, a line is still only one.
+        project.edit_line(remove(&[2, 0, 2])).unwrap();
+        assert_eq!((originals(&project.lines), originals(project.removed.iter().map(|removed| &removed.line))), (vec!["你好，我是李。"], vec!["I know him. He lives over there, in the old house.", "Bye."]));
+        assert!(project.lines[0].spoken.is_some() && project.removed.iter().all(|Removed { line, .. }| line.placed.is_none() && line.spoken.is_some()));
+        assert_eq!(project.next_step(), Some(Step::Read));
+    }
+
+    #[test]
+    fn lines_come_back_as_they_were() {
+        let mut project = project();
+        (project.lines[0].voice, project.lines[0].emotion) = (Some("b".into()), Emotion::Sad);
+        (project.lines[1].edited, project.lines[1].skip) = (true, true);
+        let before = project.lines.clone();
+        project.edit_line(remove(&[0])).unwrap();
+        project.edit_line(remove(&[0])).unwrap();
+        project.edit_line(restore(&[1, 0])).unwrap();
+        let expected: Vec<Line> = before.iter().enumerate().map(|(i, line)| Line { placed: line.placed.filter(|_| i == 2), ..line.clone() }).collect();
+        assert_eq!((project.lines, project.removed), (expected, vec![]));
+    }
+
+    #[test]
+    fn a_line_finds_its_place_among_lines_that_were_changed() {
+        let mut project = project();
+        project.edit_line(remove(&[1])).unwrap();
+        project.edit_line(LineEdit::Split { index: 0, at: 16 }).unwrap();
+        project.edit_line(restore(&[0])).unwrap();
+        assert_eq!(originals(&project.lines), ["I know him.", "He lives over there, in the old house.", "你好，我是李。", "Bye."]);
+        project.edit_line(remove(&[1])).unwrap();
+        project.edit_line(LineEdit::Join { index: 1 }).unwrap();
+        project.edit_line(restore(&[0])).unwrap();
+        assert_eq!(project.lines.iter().map(|line| line.end).collect::<Vec<_>>()[1..], [10.0, 14.0]);
+        assert!(project.lines.is_sorted_by_key(|line| line.start));
+    }
+
+    #[test]
+    fn lines_with_the_same_times_come_back_in_their_order() {
+        for gone in [vec![0], vec![1], vec![2], vec![0, 1], vec![0, 2], vec![1, 2]] {
+            let mut project = project();
+            // Subtitles are only in the order they begin.
+            project.lines.iter_mut().zip([8.0, 7.0, 7.0]).for_each(|(line, end)| (line.start, line.end) = (5.0, end));
+            let before = originals(&project.lines).join("|");
+            project.edit_line(remove(&gone)).unwrap();
+            project.edit_line(restore(&(0..gone.len()).collect::<Vec<_>>())).unwrap();
+            assert_eq!(originals(&project.lines).join("|"), before, "{gone:?}");
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_deleted_or_brought_back_changes_nothing() {
+        let mut project = project();
+        project.edit_line(remove(&[2])).unwrap();
+        Step::ALL.into_iter().for_each(|step| project.finish(step));
+        let before = project.clone();
+        for edit in [remove(&[]), remove(&[0, 2]), remove(&[0, 1]), restore(&[]), restore(&[0, 1])] {
+            assert!(project.edit_line(edit.clone()).is_err() && project == before, "{edit:?}");
+        }
+    }
+
+    #[test]
+    fn a_line_without_a_translation_does_not_bring_the_translator_back_after_the_approval() {
+        let mut waiting = project();
+        waiting.approved = false;
+        waiting.lines[1].forget_translation();
+        waiting.lines[1].on_screen = Some("再见".into());
+        waiting.edit_line(remove(&[1])).unwrap();
+        let mut approved = waiting.clone();
+        // While the user still looks at the translation, it can be translated like any other.
+        waiting.edit_line(restore(&[0])).unwrap();
+        assert!(waiting.lines[1].needs_translation() && waiting.lines[1].on_screen.is_some() && waiting.approve().is_err());
+        approved.approve().unwrap();
+        let mut stopped = approved.clone();
+        approved.edit_line(restore(&[0])).unwrap();
+        assert_eq!((approved.lines[1].skip, approved.lines[1].on_screen.as_deref(), approved.next_step()), (true, None, Some(Step::Read)));
+        // The translator has not come to an end yet, and will do this one too.
+        stopped.undo(&[Step::Translate]);
+        stopped.edit_line(restore(&[0])).unwrap();
+        assert!(stopped.lines[1].needs_translation());
     }
 }

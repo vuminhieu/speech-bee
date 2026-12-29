@@ -31,6 +31,7 @@ import {
   type SubtitleSource,
   type VideoAdds,
 } from "@/lib/dubbing-api";
+import { placesOf } from "@/lib/dub-line-edit";
 import type { Redo } from "@/lib/dub-redo";
 import { canRemake } from "@/lib/dub-state";
 import { keptText, trashedText } from "@/lib/deleted-text";
@@ -59,6 +60,13 @@ type Purpose = Pick<RunningDubbing, "writing" | "stopsForReview">;
 const VIDEO: Purpose = { writing: true, stopsForReview: false };
 const SOUND: Purpose = { writing: false, stopsForReview: false };
 const TRANSLATION: Purpose = { writing: false, stopsForReview: true };
+
+/** What deleting lines or bringing them back did. */
+interface MovedLines {
+  moved: DubLine[];
+  before: DubLine[];
+  now: Dubbing;
+}
 
 export function useDubbing() {
   const [list, setList] = useState<DubbingSummary[]>([]);
@@ -104,11 +112,12 @@ export function useDubbing() {
     await reload();
   }, [reload, show]);
 
-  /** Runs one request after the ones before it and shows the project it returns. `typed`: it saves what the user wrote or chose. */
-  const update = useCallback((request: () => Promise<Dubbing>, typed = false) => {
+  /** Runs one request after the ones before it and shows the project it returns, if any. `typed`: it saves what the user wrote or chose. */
+  const update = useCallback((request: () => Promise<Dubbing | null>, typed = false) => {
     const next = saving.current.then(async () => {
       try {
-        show(await request());
+        const changed = await request();
+        if (changed) show(changed);
         setError(null);
         return true;
       } catch (e) {
@@ -158,6 +167,31 @@ export function useDubbing() {
       setRunning(null);
     }
   };
+
+  /**
+   * Deletes lines or brings them back. `wanted` are numbers in `shown`, the list the user chose them from. Where they are
+   * is looked up when it is their turn, because a change before this one may have moved them. Resolves to null when
+   * nothing was changed, and otherwise to what moved and how the lines were `before` and are `now`.
+   */
+  const moveLines = useCallback(
+    async (id: string, kind: "remove" | "restore", shown: DubLine[], wanted: number[]) => {
+      let done = null as MovedLines | null;
+      const saved = await update(async () => {
+        const open = newest.current;
+        // Another dubbing may have been opened meanwhile, which has to stay on the screen.
+        if (open?.id !== id) return null;
+        const from = kind === "remove" ? open.lines : open.removed;
+        const places = placesOf(shown, from);
+        const indices = wanted.flatMap((index) => places[index] ?? []);
+        if (indices.length === 0) return null;
+        const now = await editDubbingLine(id, { kind, indices });
+        done = { moved: indices.map((index) => from[index]), before: open.lines, now };
+        return now;
+      }, true);
+      return saved ? done : null;
+    },
+    [update],
+  );
 
   /** Everything up to the finished video, or to a translation that has to be approved first. */
   const run = (id: string) => work((onProgress) => runDubbing(id, true, onProgress), id, newest.current?.approved === false ? TRANSLATION : VIDEO);
@@ -260,7 +294,14 @@ export function useDubbing() {
       (id: string, changesFor: (lines: DubLine[]) => LineChange[]) => update(() => changeDubbingLines(id, changesFor(newest.current?.lines ?? [])), true),
       [update],
     ),
-    editLine: (id: string, edit: LineEdit) => update(() => editDubbingLine(id, edit), true),
+    moveLines,
+    /** Its number is that of a line in `shown`, and others may have been deleted before it is its turn. */
+    editLine: (id: string, shown: DubLine[], edit: Extract<LineEdit, { index: number }>) =>
+      update(async () => {
+        const index = placesOf(shown, newest.current?.lines ?? [])[edit.index];
+        if (index === undefined) throw new Error("Câu này vừa thay đổi. Hãy xem lại.");
+        return editDubbingLine(id, { ...edit, index });
+      }, true),
     changeSettings: (id: string, settings: DubbingSettings) => update(() => changeDubbingSettings(id, settings), true),
     /** Makes it again with these options: up to the video, or to a new translation that has to be approved. */
     redo: (id: string, settings: DubbingSettings, redo: Redo, stopForReview: boolean, replace: boolean) => {

@@ -82,4 +82,7 @@ test("undo keeps what the user wrote since", () => {
   const done = [{ index: 0, vi: "Chú đi." }, { index: 1, vi: "Chú ở lại." }];
   assert.deepEqual(undoAddress(before, done, [line("Chú đi."), line("Chú ở lại.")]), [{ index: 0, vi: "Ông đi." }, { index: 1, vi: "Ông ở lại." }]);
   assert.deepEqual(undoAddress(before, done, [line("Chú đi nhé."), line("Chú ở lại.", { start: 5 })]), []);
+  // A line before them was deleted meanwhile.
+  const later = (vi: string, start: number, more = {}) => line(vi, { start, end: start + 1, ...more });
+  assert.deepEqual(undoAddress([later("TikTok", 0), later("Ông đi.", 1)], [{ index: 1, vi: "Chú đi." }], [later("Chú đi.", 1)]), [{ index: 0, vi: "Ông đi." }]);
 });

@@ -112,7 +112,8 @@ impl Project {
     pub fn change_settings(&mut self, settings: Settings, translate_again: bool) {
         if self.voice != settings.voice {
             // Another voice speaks faster or slower, so other lines have to be worded shorter.
-            self.lines.iter_mut().filter(|line| line.voice.is_none()).for_each(|line| line.spoken = None);
+            // Deleted lines may come back.
+            self.lines.iter_mut().chain(self.removed.iter_mut().map(|removed| &mut removed.line)).filter(|line| line.voice.is_none()).for_each(|line| line.spoken = None);
             self.undo(&[Step::Read, Step::Mix, Step::Write]);
         }
         if self.original_voice != settings.original_voice {
@@ -142,6 +143,7 @@ impl Project {
     pub fn listen_again(&mut self, language: Language) {
         self.language = language;
         self.lines.clear();
+        self.removed.clear();
         // Everything is made anew, so nothing is missing.
         self.trimmed = false;
         self.translation_is_old = false;
@@ -153,7 +155,7 @@ impl Project {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dubbing::fit::Placed;
+    use crate::dubbing::{fit::Placed, project::Removed};
 
     fn finished_project() -> Project {
         let mut project = Project::new("film.mp4".into(), Kind::Film, "a".into());
@@ -392,5 +394,21 @@ mod tests {
         project.change_lines(vec![LineChange { index: 0, vi: None, skip: Some(true), en: None, voice: None, emotion: None }]).unwrap();
         project.change_settings(settings(&project), true);
         assert_eq!((project.lines[0].vi.as_str(), project.lines[0].skip), ("một", true));
+    }
+
+    #[test]
+    fn deleted_lines_stay_deleted_when_the_rest_is_made_anew() {
+        let mut project = finished_project();
+        let removed = |line| Removed { line, before: 0 };
+        project.removed = vec![removed(project.lines[0].clone()), removed(Line { voice: Some("own".into()), ..project.lines[1].clone() })];
+        let removed = project.removed.clone();
+        project.change_settings(settings(&project), true);
+        assert_eq!((project.lines.len(), &project.removed), (3, &removed), "what was translated is still there when they come back");
+        // Worded shorter for the voice of before.
+        project.change_settings(Settings { voice: "b".into(), ..settings(&project) }, false);
+        assert_eq!(project.removed.iter().map(|removed| removed.line.spoken.as_deref()).collect::<Vec<_>>(), [None, Some("ngắn")]);
+        // They belong to words that are gone.
+        project.listen_again(Language::English);
+        assert!(project.removed.is_empty());
     }
 }

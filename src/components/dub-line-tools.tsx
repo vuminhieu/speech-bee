@@ -18,7 +18,7 @@ interface Props {
   voices: Voice[];
   /** Id of the voice of the video. */
   usualVoice: string;
-  onEdit: (edit: LineEdit) => Promise<boolean>;
+  onEdit: (edit: Extract<LineEdit, { index: number }>) => Promise<boolean>;
   onChange: (change: LineChange) => Promise<boolean>;
   onClose: () => void;
 }

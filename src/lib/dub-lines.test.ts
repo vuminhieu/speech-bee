@@ -58,6 +58,8 @@ test("a line that was emptied on purpose is no problem", () => {
 test("lines are filtered by what was done to them", () => {
   const short = line(0, "đầy đủ", { spoken: "ngắn" });
   assert.deepEqual([short, line(1, "a"), line(2, "a", { spoken: "a" })].map((l) => passes(l, "shortened")), [true, false, false]);
+  // Those are in a list of their own.
+  assert.ok(!passes(short, "removed"));
   assert.ok(!passes({ ...short, skip: true }, "shortened") && passes(short, "all") && !passes(short, "problems"));
 });
 

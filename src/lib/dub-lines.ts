@@ -54,10 +54,12 @@ export function lineProblem(line: DubLine, readAloud = true): string | null {
 /** Was worded shorter than the full translation to fit. */
 export const isShortened = (line: DubLine) => !line.skip && line.spoken !== null && line.spoken !== line.vi;
 
-export type LineFilter = "all" | "problems" | "shortened" | "long";
+/** `removed` shows other lines instead: those the user deleted. */
+export type LineFilter = "all" | "problems" | "shortened" | "long" | "removed";
 
 /** `tooLong` is what `mayBeTooLong` said about the line. */
 export function passes(line: DubLine, filter: LineFilter, tooLong = false): boolean {
+  if (filter === "removed") return false;
   if (filter === "long") return tooLong;
   if (filter === "problems") return lineProblem(line) !== null;
   return filter === "all" || isShortened(line);
