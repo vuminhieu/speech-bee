@@ -2,6 +2,15 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.14.0
+
+- Xóa câu không cần, ví dụ logo hay tên kênh bị đọc nhầm thành lời: bấm thùng rác ở câu đó. Câu đã xóa không được đọc và không có phụ đề, chỗ đó phát tiếng gốc.
+- Xóa nhiều câu một lượt: bấm Chọn câu, đánh dấu rồi bấm Xóa. Giữ Shift để chọn cả đoạn.
+- Lấy lại câu đã xóa bằng Hoàn tác, hoặc ở mục Đã xóa, kể cả sau khi tắt ứng dụng. Câu trở lại đủ lời, giọng và cảm xúc.
+- Nút Theo nhân vật nay có tên Chọn câu, vẫn dùng để đổi giọng và xưng hô cho nhiều câu.
+- Giữ Shift khi đang lọc thì chỉ chọn những câu đang hiện, không chọn cả câu bị ẩn như trước.
+- Dùng được với video đã làm từ trước. Nếu quay về bản cũ rồi sửa tiếp, danh sách Đã xóa sẽ mất.
+
 ## 0.13.0
 
 - Chọn cảm xúc cho từng câu lồng tiếng: Vui, Buồn hoặc Giận. Ô Cảm xúc nằm cạnh ô Giọng, dưới video, và trong nút ba chấm của mỗi câu.
