@@ -2,6 +2,15 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.15.0
+
+- Làm vietsub và lồng tiếng cho video tiếng Nhật: chọn Tiếng Nhật ở bước đầu. Lần đầu ứng dụng mời tải thêm khoảng 650 MB. Chỉ làm video tiếng Anh, tiếng Trung thì không phải tải.
+- Nên ghi tên nhân vật bằng chữ Nhật kèm cách viết bạn muốn, ví dụ Haibara và 灰原, để cả phim dịch thống nhất. Muốn giữ chữ senpai thì ghi senpai và 先輩.
+- Dùng được phụ đề tiếng Nhật có sẵn: tệp .srt, phụ đề đi kèm video, và chữ nằm ngang in trong hình.
+- Phần tiếng Nhật còn mới, mới thử trên một tập anime và hai phim cũ. Hãy xem kỹ xưng hô khi duyệt. Lời bài hát thường vô nghĩa, bấm Chọn câu để xóa cả đoạn.
+- Tệp phụ đề Nhật và Trung kiểu cũ không còn bị nhận nhầm là tiếng Việt.
+- Nếu quay về bản cũ hơn, ứng dụng không mở được các video tiếng Nhật đã làm.
+
 ## 0.14.1
 
 - Dùng phụ đề có sẵn trong hình: logo TikTok và tên kênh không còn bị đọc thành câu. Câu có nhắc tới TikTok vẫn giữ.
