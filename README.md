@@ -1,6 +1,6 @@
 # Speech Bee
 
-**Biến phim và video tiếng Anh, tiếng Trung thành bản tiếng Việt, có vietsub, có lồng tiếng, ngay trên máy tính của bạn.**
+**Biến phim và video tiếng Anh, tiếng Trung, tiếng Nhật thành bản tiếng Việt, có vietsub, có lồng tiếng, ngay trên máy tính của bạn.**
 
 Kéo video vào, máy chép lời và dịch, rồi dừng lại để bạn duyệt từng câu. Bấm một nút là có video mới: phụ đề Việt trên hình, giọng Việt đọc theo lời thoại, nhạc nền và tiếng động vẫn còn nguyên. Video không rời khỏi máy của bạn.
 
@@ -24,6 +24,7 @@ Máy cần bao lâu cho một tập 45 phút, chưa tính lúc bạn duyệt:
 |---|---|---|
 | Phim tiếng Anh | khoảng 13 phút | khoảng 30 phút |
 | Phim tiếng Trung | khoảng 25 phút | khoảng 40 phút |
+| Phim tiếng Nhật | khoảng 13 phút | khoảng 30 phút |
 
 Đây là ước tính với phụ đề in vào hình, trên máy đủ cấu hình bên dưới. Ứng dụng báo thời gian dự kiến cho từng video trước khi bạn bắt đầu.
 
@@ -61,7 +62,7 @@ Chỉ cần đọc văn bản hoặc chép lời thì bỏ qua bước 3.
 
 ## Làm video đầu tiên
 
-**1. Đưa video vào.** Kéo video vào cửa sổ, chọn **Tiếng Anh** hoặc **Tiếng Trung**, và cho biết video có sẵn phụ đề tiếng đó không. Bấm **Bắt đầu lồng tiếng**.
+**1. Đưa video vào.** Kéo video vào cửa sổ, chọn **Tiếng Anh**, **Tiếng Trung** hoặc **Tiếng Nhật**, và cho biết video có sẵn phụ đề tiếng đó không. Bấm **Bắt đầu lồng tiếng**.
 
 ![Kéo video vào, chọn tiếng gốc rồi bắt đầu](docs/images/long-tieng-bat-dau.gif)
 
@@ -80,6 +81,7 @@ Chỉ cần đọc văn bản hoặc chép lời thì bỏ qua bước 3.
 | Đổi kiểu phụ đề, che phụ đề gốc, dùng tệp `.srt` | [Chuẩn bị video](docs/user-guide.md#chuẩn-bị-video) |
 | Sửa xưng hô, chọn giọng cho từng nhân vật | [Duyệt bản dịch](docs/user-guide.md#duyệt-bản-dịch) |
 | Làm phim tiếng Trung cho đúng tên nhân vật | [Phim tiếng Trung](docs/user-guide.md#phim-tiếng-trung) |
+| Làm anime và phim tiếng Nhật | [Phim tiếng Nhật](docs/user-guide.md#phim-tiếng-nhật) |
 | Làm cả bộ phim | [Phim nhiều tập](docs/user-guide.md#phim-nhiều-tập) |
 | Đổi giọng hay sửa lời sau khi đã có video | [Sửa video đã làm](docs/user-guide.md#sửa-video-đã-làm) |
 | Tạo giọng đọc của riêng bạn | [Quản lý giọng](docs/user-guide.md#quản-lý-giọng) |
@@ -124,6 +126,7 @@ Mã nguồn của Speech Bee chưa có giấy phép phát hành. Các thành ph�
 | [llama.cpp](https://github.com/ggml-org/llama.cpp) | MIT |
 | [Parakeet TDT 0.6B v2](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2) của NVIDIA, chép lời tiếng Anh | CC BY 4.0 |
 | [Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B), chép lời tiếng Trung | Apache-2.0 |
+| [Haas-ja 1.5](https://huggingface.co/third-intelligence/Haas-ja-v1.5) của Third Intelligence, [bản chuyển đổi của cộng đồng](https://huggingface.co/mikasa0231/Haas-ja-v1.5-sherpa-onnx-int8-fast), chép lời tiếng Nhật | Apache-2.0 |
 | [PP-OCRv6 small](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx), đọc phụ đề in trong hình | Apache-2.0 |
 | [forced-alignment-chinese](https://github.com/lars76/forced-alignment-chinese), mốc thời gian tiếng Trung | MIT |
 | [Silero VAD](https://github.com/snakers4/silero-vad), tìm chỗ có tiếng nói | MIT |

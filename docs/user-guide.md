@@ -9,6 +9,7 @@ Mới dùng lần đầu? Hãy xem [cách cài đặt](../README.md#cài-đặt)
 - [Nhận video](#nhận-video): tệp nằm ở đâu, máy tự kiểm gì
 - [Sửa video đã làm](#sửa-video-đã-làm)
 - [Phim tiếng Trung](#phim-tiếng-trung)
+- [Phim tiếng Nhật](#phim-tiếng-nhật)
 - [Phim nhiều tập](#phim-nhiều-tập)
 - [Quản lý phim và video](#quản-lý-phim-và-video)
 
@@ -30,7 +31,7 @@ Mới dùng lần đầu? Hãy xem [cách cài đặt](../README.md#cài-đặt)
 
 ## Chuẩn bị video
 
-Kéo video vào màn **VietSub và Thuyết Minh**. Ứng dụng nhận MP4, MOV, MKV và WebM, nói tiếng Anh hoặc tiếng Trung.
+Kéo video vào màn **VietSub và Thuyết Minh**. Ứng dụng nhận MP4, MOV, MKV và WebM, nói tiếng Anh, tiếng Trung hoặc tiếng Nhật.
 
 Hai điều phải trả lời là tiếng gốc của video, và video có sẵn phụ đề tiếng đó không. Các mục còn lại đã có lựa chọn sẵn; mục đang đóng vẫn ghi bạn đang chọn gì. Video sau tự dùng lại các lựa chọn của lần trước, trừ tiếng gốc và ô **Dừng để duyệt bản dịch**.
 
@@ -152,6 +153,16 @@ Làm như phim tiếng Anh, chỉ chọn **Tiếng Trung** ở bước đầu. L
 - **Ghi tên trước bằng chữ Hán,** kèm tên Việt. Máy nghe và dịch đều đúng hơn. Quên ghi thì mở **Tùy chọn**, mục **Nguồn lời**, chọn **Nghe lại**; việc này làm mất lời đã sửa.
 - **Phim có phụ đề Trung in sẵn:** dù bạn để máy nghe, nó vẫn đọc phụ đề đó để sửa chữ nghe nhầm. Câu đã sửa có dòng **Máy nghe** và nút **Dùng lời nghe** nếu bạn muốn lấy lại lời cũ.
 - **Thêm cách xưng hô** ghi sẵn câu dặn cho máy dịch, ví dụ người bán gọi khách là "ngài". Chỉ nên dặn một cách hay gặp nhất, vì máy dễ dùng lẫn cho người khác. Phần còn lại đổi khi duyệt.
+
+## Phim tiếng Nhật
+
+Làm như phim tiếng Anh, chỉ chọn **Tiếng Nhật** ở bước đầu. Lần đầu, ứng dụng mời tải thêm 650 MB.
+
+- **Ghi tên nhân vật bằng chữ Nhật,** kèm cách viết bạn muốn, ví dụ `Haibara` và `灰原`. Không ghi thì một tên có thể bị dịch thành nhiều kiểu. Đã dịch rồi mới ghi thì mở **Tùy chọn** và chọn dịch lại, không cần nghe lại.
+- **Senpai, -kun, -chan:** máy dịch 先輩 thành "anh, chị khóa trên" và bỏ các đuôi -san, -kun, -chan. Muốn giữ chữ senpai thì ghi `senpai` và `先輩` vào bảng tên.
+- **Bài hát** hay ra lời vụn vô nghĩa. Khi duyệt, bấm **Chọn câu**, giữ `Shift` để đánh dấu cả đoạn rồi bấm **Xóa**.
+- **Tiếng ho, tiếng kêu** được giữ nguyên tiếng gốc, không có phụ đề.
+- **Xưng hô** phải xem kỹ. Tiếng Nhật hay bỏ chủ ngữ, nên máy đoán sai nhiều hơn phim tiếng Anh.
 
 ## Phim nhiều tập
 
@@ -290,18 +301,19 @@ Có bản mới thì một khung nhỏ hiện ở góc dưới bên trái. Bấm
 - Không biết ai đang nói, nên xưng hô có thể sai và bạn phải tự chọn giọng cho từng nhân vật.
 - Tiếng Trung chỉ có tiếng phổ thông, và hay nhầm từ đồng âm, nhất là thuật ngữ.
 - Phim tiếng Trung có phụ đề khác hẳn lời nói thì được dịch theo phụ đề.
+- Tiếng Nhật mới được thử trên một tập anime và hai phim cũ. Lời trong bài hát hầu như không dùng được.
 - Chữ in trong hình như biển hiệu không được dịch.
 
 **Đọc phụ đề có sẵn trên hình**
 
-- Chỉ đọc được chữ nằm ngang ở phần dưới hình.
+- Chỉ đọc được chữ nằm ngang ở phần dưới hình. Phụ đề Nhật viết dọc không đọc được.
 - Khi dùng phụ đề thay lời nghe, lời nói không có phụ đề sẽ không được dịch, còn chữ chú thích nằm cùng chỗ thì bị dịch như lời nói.
 - Với video tiếng Anh, đọc phụ đề in trong hình lâu hơn nghe.
 
 **Che phụ đề gốc**
 
 - Máy chỉ tìm phụ đề cùng tiếng gốc. Phim nói tiếng Anh mà in chữ Trung, hoặc phim không tìm thấy phụ đề, thì vùng che có mặt suốt video.
-- Video chưa được đọc phụ đề thì ghi lâu hơn, vì máy phải đọc hình trước. Video tiếng Anh cần tải thêm mô hình đọc phụ đề.
+- Video chưa được đọc phụ đề thì ghi lâu hơn, vì máy phải đọc hình trước. Video tiếng Anh, tiếng Nhật cần tải thêm mô hình đọc phụ đề.
 
 **Tệp video**
 
