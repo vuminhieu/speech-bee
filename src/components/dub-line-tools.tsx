@@ -1,5 +1,6 @@
 import { ArrowsMergeIcon, ScissorsIcon } from "@phosphor-icons/react";
 import { useState } from "react";
+import { DubEmotionSelect } from "@/components/dub-emotion-select";
 import { DubVoiceSelect } from "@/components/dub-voice-select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
@@ -22,7 +23,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** What is rarely needed for a line: other times, cutting it in two, joining it with the next, a voice of its own. */
+/** What is rarely needed for a line: other times, cutting it in two, joining it with the next, a voice or an emotion of its own. */
 export function DubLineTools({ index, line, next, readAloud, voices, usualVoice, onEdit, onChange, onClose }: Props) {
   const [start, setStart] = useState(exactTime(line.start));
   const [end, setEnd] = useState(exactTime(line.end));
@@ -34,7 +35,7 @@ export function DubLineTools({ index, line, next, readAloud, voices, usualVoice,
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent title={`Câu ${index + 1}`} className="max-w-xl">
-        <DialogDescription className="sr-only">Đổi mốc giờ, tách, gộp hoặc đổi giọng của câu này</DialogDescription>
+        <DialogDescription className="sr-only">Đổi mốc giờ, tách, gộp, đổi giọng hoặc cảm xúc của câu này</DialogDescription>
         <div className="grid gap-6">
           <form
             onSubmit={(event) => {
@@ -63,11 +64,20 @@ export function DubLineTools({ index, line, next, readAloud, voices, usualVoice,
           </form>
 
           {readAloud && (
-            <div>
-              <Label htmlFor="line-voice" className="mb-1.5">
-                Giọng đọc câu này
-              </Label>
-              <DubVoiceSelect id="line-voice" voices={voices} usual={usualVoice} value={line.voice} onChange={(voice) => void onChange({ index, voice: voice ?? "" })} />
+            <div className="grid gap-3 sm:grid-cols-[1fr_10rem]">
+              <div className="min-w-0">
+                <Label htmlFor="line-voice" className="mb-1.5">
+                  Giọng đọc câu này
+                </Label>
+                <DubVoiceSelect id="line-voice" voices={voices} usual={usualVoice} value={line.voice} onChange={(voice) => void onChange({ index, voice: voice ?? "" })} />
+              </div>
+              <div>
+                <Label htmlFor="line-emotion" className="mb-1.5">
+                  Cảm xúc
+                </Label>
+                <DubEmotionSelect id="line-emotion" value={line.emotion} onChange={(emotion) => void onChange({ index, emotion })} />
+              </div>
+              <p className="text-muted-foreground text-sm sm:col-span-2">Cảm xúc hợp giọng này có thể không hợp giọng khác, nên nghe thử trước khi dùng.</p>
             </div>
           )}
 

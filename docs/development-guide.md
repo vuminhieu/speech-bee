@@ -190,7 +190,7 @@ src-tauri/src/          Phần Rust
   - Dải đọc luôn chừa thêm một dòng ở trên và dưới: phụ đề hai dòng có khi quá hiếm để lọt vào khung lấy mẫu, mà sót dòng là mất lời.
   - Tiếng Việt đọc ra mất dấu nên trông giống tiếng Anh. `is_spoken` phân biệt bằng những từ tiếng Anh nào cũng cần.
   - **Tệp phụ đề có sẵn** (`subtitle_file.rs`): tệp tiếng Việt cho những câu có `en` rỗng. Câu như vậy không bao giờ được dịch lại.
-  - **Tách, gộp, dời câu** (`line_edit.rs`) đổi số thứ tự của mọi câu sau nó, nên giao diện bỏ các câu đang đánh dấu. Giọng riêng nằm ở `Line::voice`; luôn hỏi `Project::voice_of`, đừng dùng thẳng `project.voice`.
+  - **Tách, gộp, dời câu** (`line_edit.rs`) đổi số thứ tự của mọi câu sau nó, nên giao diện bỏ các câu đang đánh dấu. Giọng riêng nằm ở `Line::voice`; luôn hỏi `Project::voice_of`, đừng dùng thẳng `project.voice`. Cảm xúc nằm ở `Line::emotion` và trong tên tệp của `readings/`; `Usual` giữ tên cũ và không gửi gì cho bộ đọc, nên câu thường nghe y như trước.
   - Video HDR (`smpte2084`, `arib-std-b67`) được `libplacebo` đổi về BT.709 trước khi in phụ đề. Đừng bỏ `gamut_mode` và `tonemapping`: để mặc định thì màu đỏ ngả cam. Chưa thử Dolby Vision.
   - Câu không vừa giờ được đọc sớm tối đa 0,3 giây khi trước nó không có ai nói, viết gọn lại (trừ câu từ 5 chữ trở xuống), tăng tốc tối đa 1,35 lần, rồi lấn sang khoảng lặng. Không bao giờ làm chậm hình.
   - Bản đọc được giữ theo nội dung câu nên sửa một câu chỉ đọc lại câu đó. Đổi thông số giọng trong `read_steadily` thì tăng `READING_VERSION`.

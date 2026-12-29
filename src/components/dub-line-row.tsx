@@ -5,6 +5,7 @@ import { DubLineField } from "@/components/dub-line-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useSavedText } from "@/hooks/use-saved-text";
+import { describeReading } from "@/lib/dub-emotions";
 import { isShortened, lineProblem, readText, timeOf } from "@/lib/dub-lines";
 import type { DubbingLanguage, DubLine, LineChange } from "@/lib/dubbing-api";
 import { clock } from "@/lib/format";
@@ -32,7 +33,7 @@ interface Props {
   onSeek: (seconds: number) => void;
   /** Resolves to false when it could not be saved. */
   onChange: (change: LineChange) => Promise<boolean>;
-  onPreview: (index: number, text: string, voice: string | null) => void;
+  onPreview: (index: number, text: string, line: DubLine) => void;
 }
 
 /** One sentence. Only visible rows are drawn, because a film has more than a thousand. */
@@ -44,6 +45,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
   const problem = lineProblem(line, readAloud);
   const SkipIcon = readAloud ? UserSoundIcon : SubtitlesSlashIcon;
   const number = index + 1;
+  const own = describeReading(voiceName, line.emotion);
 
   const preserved = readAloud ? "giữ tiếng gốc" : "không có phụ đề";
 
@@ -86,7 +88,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
             title="Nghe câu này"
             aria-label={preview === "playing" ? `Dừng câu ${number}` : `Nghe câu ${number}`}
             disabled={preview === "loading" || !text.trim()}
-            onClick={() => onPreview(index, text, line.voice)}
+            onClick={() => onPreview(index, text, line)}
           >
             {preview === "loading" ? <SpinnerIcon className="animate-spin" /> : preview === "playing" ? <StopIcon weight="fill" /> : <SpeakerHighIcon />}
           </Button>
@@ -107,7 +109,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
           >
             <SkipIcon weight={line.skip ? "fill" : "regular"} />
           </Button>
-          <Button variant="ghost" size="icon-sm" title="Mốc giờ, tách, gộp, đổi giọng" aria-label={`Chỉnh câu ${number}`} onClick={() => onTools(index)}>
+          <Button variant="ghost" size="icon-sm" title="Mốc giờ, tách, gộp, đổi giọng, cảm xúc" aria-label={`Chỉnh câu ${number}`} onClick={() => onTools(index)}>
             <DotsThreeIcon weight="bold" />
           </Button>
         </div>
@@ -140,7 +142,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
           placeholder={line.edited || !reviewing ? `Để trống: ${preserved}` : "Tự viết câu tiếng Việt ở đây"}
           className={cn(line.skip && "line-through opacity-60")}
         />
-        {voiceName !== null && readAloud && <p className="text-muted-foreground mt-1 px-2.5 text-[0.8125rem]">Giọng: {voiceName}</p>}
+        {own !== null && readAloud && <p className="text-muted-foreground mt-1 px-2.5 text-[0.8125rem]">{own}</p>}
         {problem && <p className="text-destructive mt-1 px-2.5 text-[0.8125rem]">{problem}</p>}
         {tooLong && (
           <p className="text-shortened mt-1 px-2.5 text-[0.8125rem]">{line.edited || !line.en ? "Có thể quá dài, sẽ phải đọc nhanh" : "Có thể quá dài, ứng dụng có thể rút gọn khi đọc"}</p>

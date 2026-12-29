@@ -61,6 +61,29 @@ pub enum WordsFrom {
     NotInVideo,
 }
 
+/// How a line is read. The engine moves the voice a little towards it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Emotion {
+    #[default]
+    Usual,
+    Happy,
+    Sad,
+    Angry,
+}
+
+impl Emotion {
+    /// What the engine calls it. `None` leaves the reading exactly as it is without emotions.
+    pub fn for_engine(self) -> Option<&'static str> {
+        match self {
+            Self::Usual => None,
+            Self::Happy => Some("vui"),
+            Self::Sad => Some("buon"),
+            Self::Angry => Some("gian"),
+        }
+    }
+}
+
 /// What happens to the original voices while a line is read in Vietnamese.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -176,6 +199,8 @@ pub struct Line {
     /// Id of the voice that reads it, when it is not the one of the video.
     #[serde(default)]
     pub voice: Option<String>,
+    #[serde(default)]
+    pub emotion: Emotion,
     /// Where the reading ended up; `None` until the line is read.
     #[serde(default)]
     pub placed: Option<Placed>,
@@ -183,7 +208,7 @@ pub struct Line {
 
 impl Line {
     pub fn new(start: f64, end: f64, en: String) -> Self {
-        Self { start, end, en, recognised: None, heard: None, on_screen: None, en_edited: false, vi: String::new(), odd_word: None, spoken: None, edited: false, skip: false, voice: None, placed: None }
+        Self { start, end, en, recognised: None, heard: None, on_screen: None, en_edited: false, vi: String::new(), odd_word: None, spoken: None, edited: false, skip: false, voice: None, emotion: Emotion::Usual, placed: None }
     }
 
     /// Still has to be translated. Lines the user emptied and those that could not be translated do not.

@@ -113,16 +113,19 @@ impl TtsEngine {
         self.request_speech(json!({ "voice": voice, "input": text, "speed": speed, "response_format": "wav" })).await
     }
 
-    /// Reads one line of a dubbed video, always with the same expression. Returns WAV bytes.
-    pub async fn read_steadily(&self, text: &str, voice: &str) -> Result<Vec<u8>, String> {
-        self.request_speech(json!({
+    /// Reads one line of a dubbed video, always with the same expression. `emotion` is a word of the engine. Returns WAV bytes.
+    pub async fn read_steadily(&self, text: &str, voice: &str, emotion: Option<&str>) -> Result<Vec<u8>, String> {
+        let mut request = json!({
             "voice": voice, "input": text, "speed": 1.0, "response_format": "wav",
             // Chosen by ear for the channel's voice.
             "temperature": 0.68, "top_k": 22, "top_p": 0.92, "repetition_penalty": 1.12, "seed": 7,
             // Cloned voices are otherwise read four times to keep the best one, which takes five times as long.
             "clone_candidates": 1,
-        }))
-        .await
+        });
+        if let Some(emotion) = emotion {
+            request["emotion"] = emotion.into();
+        }
+        self.request_speech(request).await
     }
 
     async fn request_speech(&self, body: Value) -> Result<Vec<u8>, String> {
@@ -348,8 +351,11 @@ mod tests {
     #[test]
     #[cfg(windows)]
     fn cloned_voices_are_read_once() {
-        let request = request_of(async |engine| engine.read_steadily("Xin chào.", "giong_kenh_cu").await);
+        let request = request_of(async |engine| engine.read_steadily("Xin chào.", "giong_kenh_cu", None).await);
         assert_eq!((&request["clone_candidates"], &request["voice"], &request["input"]), (&json!(1), &json!("giong_kenh_cu"), &json!("Xin chào.")));
+        assert!(request.get("emotion").is_none(), "without one it sounds as it always did");
+        let request = request_of(async |engine| engine.read_steadily("Xin chào.", "giong_kenh_cu", Some("vui")).await);
+        assert_eq!((&request["emotion"], &request["seed"]), (&json!("vui"), &json!(7)));
     }
 
     #[test]

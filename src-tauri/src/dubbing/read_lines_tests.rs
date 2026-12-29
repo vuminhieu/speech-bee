@@ -14,14 +14,16 @@ struct FakeReader {
     asked: RefCell<Vec<String>>,
     /// Who read them.
     voices: RefCell<Vec<String>>,
+    emotions: RefCell<Vec<Emotion>>,
     /// Texts that fail, and how often.
     failing: RefCell<Vec<(&'static str, usize)>>,
 }
 
 impl Reader for FakeReader {
-    async fn read(&self, text: &str, voice: &str) -> Result<Vec<u8>, String> {
+    async fn read(&self, text: &str, voice: &str, emotion: Emotion) -> Result<Vec<u8>, String> {
         self.asked.borrow_mut().push(text.to_owned());
         self.voices.borrow_mut().push(voice.to_owned());
+        self.emotions.borrow_mut().push(emotion);
         if let Some((_, left)) = self.failing.borrow_mut().iter_mut().find(|(failing, left)| text == *failing && *left > 0) {
             *left -= 1;
             return Err("bộ đọc hỏng".into());
@@ -327,7 +329,7 @@ fn looking_for_changed_words_is_quick() {
     setup.project.finish(Step::Read);
     fs::create_dir_all(setup.folder.join(READINGS)).unwrap();
     for line in &setup.project.lines {
-        fs::write(reading_file(&setup.folder, "voice", &setup.words.spoken_form(line.spoken.as_ref().unwrap())), "").unwrap();
+        fs::write(reading_file(&setup.folder, "voice", Emotion::Usual, &setup.words.spoken_form(line.spoken.as_ref().unwrap())), "").unwrap();
     }
     let started = std::time::Instant::now();
     assert!(!reads_other_words(&setup.folder, &setup.project, &setup.words));
@@ -406,6 +408,33 @@ fn after_reading_ahead_only_what_changed_is_read() {
     setup.project.lines.iter_mut().for_each(|line| line.spoken = None);
     setup.run_ahead().unwrap();
     assert!(setup.asked().contains(&"Một câu.".into()));
+}
+
+#[test]
+fn a_line_can_have_an_emotion() {
+    let mut setup = Setup::new(&AHEAD[..2], &[]);
+    setup.project.lines.iter_mut().for_each(|line| line.edited = true);
+    setup.run().unwrap();
+    setup.project.finish(Step::Read);
+    assert_eq!(setup.reader.emotions.take(), [Emotion::Usual; 2]);
+    setup.project.lines[1].emotion = Emotion::Angry;
+    assert!(reads_other_words(&setup.folder, &setup.project, &setup.words));
+    setup.run().unwrap();
+    assert_eq!(setup.reader.emotions.take(), [Emotion::Angry], "only that line is read again");
+    assert!(!reads_other_words(&setup.folder, &setup.project, &setup.words));
+    // Without it, the reading from before is still there.
+    setup.project.lines[1].emotion = Emotion::Usual;
+    setup.run().unwrap();
+    assert_eq!(setup.reader.emotions.take(), []);
+}
+
+#[test]
+fn readings_from_before_emotions_keep_their_names() {
+    let name = |emotion| reading_file(Path::new(""), "voice", emotion, "Xin chào.").file_stem().unwrap().to_string_lossy().into_owned();
+    let before: String = Sha256::digest("1|voice|Xin chào.").iter().take(16).map(|b| format!("{b:02x}")).collect();
+    assert_eq!(name(Emotion::Usual), before);
+    let names: HashSet<_> = [Emotion::Usual, Emotion::Happy, Emotion::Sad, Emotion::Angry].map(name).into();
+    assert_eq!(names.len(), 4);
 }
 
 #[test]

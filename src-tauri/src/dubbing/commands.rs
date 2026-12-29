@@ -11,7 +11,7 @@ use super::{
     queue_commands::leave_queue,
     queue_worker::{tell, Queue},
     run::{call_the_user, rest_later, work, DubbingProgress, Run},
-    project::{Adds, Language, Project, Step},
+    project::{Adds, Emotion, Language, Project, Step},
     read_lines::reads_other_words,
     redo::{self, Given, Redo},
     remake::{is_same_kind, last_video, new_place, same_place, suggested_place},
@@ -559,10 +559,11 @@ pub async fn preview_dubbing_line(
     tts: State<'_, TtsEngine>,
     text: String,
     voice: String,
+    emotion: Emotion,
 ) -> Result<Clip, String> {
     let _busy = activity.begin().await;
     let words = words_now(&app).await?;
-    let wav = tts.read_steadily(&words.spoken_form(&text), &voice).await?;
+    let wav = tts.read_steadily(&words.spoken_form(&text), &voice, emotion.for_engine()).await?;
     let path = new_cache_file(&app)?;
     blocking(move || keep_clip(path, &wav)).await
 }

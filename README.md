@@ -168,6 +168,7 @@ Có tập mới thì mở phim, bấm **Thêm tập**, hoặc thả lại thư m
 - Xem video với giọng Việt ngay trong ứng dụng, chuyển qua lại với tiếng gốc.
 - Sửa lời từng câu ngay trong ô chữ (Enter để lưu và sang câu sau, Esc để bỏ chữ vừa gõ), nghe thử, tìm và thay, giữ tiếng gốc ở câu tùy chọn, dịch lại theo tên riêng và ghi chú xưng hô.
 - Câu bạn bấm hoặc câu đang phát hiện cỡ lớn ngay dưới video: sửa lời, xem lại đoạn đó, nghe thử và đổi giọng tại chỗ. Enter ở đây cũng sang câu sau.
+- **Cảm xúc từng câu:** chọn **Vui**, **Buồn** hoặc **Giận** cho câu cần nhấn, cạnh chỗ chọn giọng. Các câu khác vẫn đọc **Bình thường**. Cùng một cảm xúc, hợp giọng này có thể không hợp giọng khác, nên bấm **Nghe câu này** trước. Tạo lại video thì máy chỉ đọc lại những câu đã đổi.
 - Có bản dịch chờ duyệt thì dải vàng ở đầu trang dẫn thẳng tới đó.
 - **Trang của phim** có mọi tập theo số, và các lựa chọn dùng chung cho tập thêm sau: kiểu phụ đề, giọng, tên riêng, nơi lưu. Nút **⋯** ở mỗi tập để làm trước, đổi số tập, dọn tệp nặng hoặc xóa.
 - Một tệp có hai tập thì ghi số là `7-8`, tập phụ thì `7.5`. Phim chia nhiều phần thì mỗi phần là một phim riêng.
