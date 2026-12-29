@@ -3,7 +3,7 @@
 use super::{
     fit::{words_that_fit, Slot, COMFORTABLE},
     job::Job,
-    project::{Line, Project, Step},
+    project::{Emotion, Line, Project, Step},
     same_meaning::keeps_meaning,
     translate::Translator,
     translate_prompt as prompt,
@@ -39,7 +39,7 @@ const REWRITE_TOKENS: u32 = 160;
 
 pub trait Reader {
     /// Returns a WAV file.
-    async fn read(&self, text: &str, voice: &str) -> Result<Vec<u8>, String>;
+    async fn read(&self, text: &str, voice: &str, emotion: Emotion) -> Result<Vec<u8>, String>;
     /// Writes a faster copy of a WAV file with the same pitch.
     fn speed_up(&self, from: &Path, to: &Path, speed: f64) -> Result<(), String>;
 }
@@ -144,7 +144,7 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
         let line = &project.lines[i];
         let mut text = line.spoken.as_ref().unwrap_or(&line.vi).clone();
         let voice = project.voice_of(line);
-        let mut reading = self.reading(voice, &text).await?;
+        let mut reading = self.reading(voice, line.emotion, &text).await?;
         // Settled in an earlier run, or worded by the user, maybe in a file of subtitles: then there is no original.
         if line.spoken.is_some() || line.edited || line.en.is_empty() {
             return Ok((text, reading));
@@ -165,7 +165,7 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
                 continue;
             }
             // The longer reading is still there when this one fails.
-            let Ok(other) = self.reading(voice, &shorter).await else {
+            let Ok(other) = self.reading(voice, line.emotion, &shorter).await else {
                 self.job.check()?;
                 continue;
             };
@@ -176,13 +176,13 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
         Ok((text, reading))
     }
 
-    async fn reading(&self, voice: &str, text: &str) -> Result<Reading, String> {
+    async fn reading(&self, voice: &str, emotion: Emotion, text: &str) -> Result<Reading, String> {
         let text = self.words.spoken_form(text);
-        let path = reading_file(self.folder, voice, &text);
+        let path = reading_file(self.folder, voice, emotion, &text);
         if let Some(reading) = Reading::open(path.clone()) {
             return Ok(reading);
         }
-        let wav = self.twice(|| self.reader.read(&text, voice)).await?;
+        let wav = self.twice(|| self.reader.read(&text, voice, emotion)).await?;
         let samples = without_silence(&decode(&wav)?).ok_or("bộ đọc trả về âm thanh trống.")?;
         // Written under another name first: a file that was cut off must not be taken for a reading.
         let part = path.with_extension("part");
@@ -216,8 +216,10 @@ impl<R: Reader, T: Translator> ReadLines<'_, R, T> {
 }
 
 /// `text` is what the engine is given.
-fn reading_file(folder: &Path, voice: &str, text: &str) -> PathBuf {
-    let name: String = Sha256::digest([READING_VERSION, voice, text].join("|")).iter().take(16).map(|b| format!("{b:02x}")).collect();
+fn reading_file(folder: &Path, voice: &str, emotion: Emotion, text: &str) -> PathBuf {
+    // Without an emotion it has the name it always had, so nothing is read again. No voice has a "+" in its id.
+    let voice = emotion.for_engine().map_or(Cow::Borrowed(voice), |emotion| format!("{voice}+{emotion}").into());
+    let name: String = Sha256::digest([READING_VERSION, &*voice, text].join("|")).iter().take(16).map(|b| format!("{b:02x}")).collect();
     folder.join(READINGS).join(name + ".wav")
 }
 
@@ -230,7 +232,7 @@ pub fn reads_other_words(folder: &Path, project: &Project, words: &Words) -> boo
     let used = fs::read_to_string(folder.join(VOICE_READINGS)).ok();
     let used: Option<HashSet<&str>> = used.as_deref().map(|names| names.lines().collect());
     let is_old = |(line, text): (&Line, &String)| {
-        let file = reading_file(folder, project.voice_of(line), &words.spoken_form(text));
+        let file = reading_file(folder, project.voice_of(line), line.emotion, &words.spoken_form(text));
         match &used {
             Some(used) => !used.contains(&*reading_name(&file)),
             // Made before the app remembered it: then there is only the reading that was used.

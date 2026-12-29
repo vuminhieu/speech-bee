@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineAt, lineProblem, linesFor, mayBeTooLong, needsTranslation, passes, readText, replaceAll, subtitleAt } from "./dub-lines.ts";
 
-const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "a", vi, oddWord: null, heard: null, onScreen: null, spoken: null, edited: false, skip: false, voice: null, placed: null, ...more });
+const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "a", vi, oddWord: null, heard: null, onScreen: null, spoken: null, edited: false, skip: false, voice: null, emotion: "usual" as const, placed: null, ...more });
 
 test("the shorter wording is what is read", () => {
   assert.equal(readText(line(0, "đầy đủ", { spoken: "ngắn" })), "ngắn");

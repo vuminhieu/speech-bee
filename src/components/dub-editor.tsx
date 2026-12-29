@@ -107,7 +107,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
   const change = useCallback((lineChange: LineChange) => changeLines(id, () => [lineChange]), [changeLines, id]);
   /** What is replaced is what is read, so it is looked for in the lines as they are shown. */
   const replaceIn = (changesFor: (lines: DubLine[]) => LineChange[]) => changeLines(id, (newest) => changesFor(linesFor(adds, newest, videoSeconds)));
-  const listen = useCallback((index: number, text: string, own: string | null) => void toggle(index, () => previewDubbingLine(text, own ?? voice)), [toggle, voice]);
+  const listen = useCallback((index: number, text: string, line: DubLine) => void toggle(index, () => previewDubbingLine(text, line.voice ?? voice, line.emotion)), [toggle, voice]);
   const pick = useCallback((index: number, range: boolean) => {
     const from = lastPicked.current;
     lastPicked.current = index;

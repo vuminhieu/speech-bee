@@ -13,6 +13,8 @@ export type DubbingKind = "film" | "talk";
 /** How well the original voice is heard under the new one. The levels are in `src-tauri/src/dubbing/project.rs`. */
 export type OriginalVoice = "clear" | "quiet" | "faint" | "removed";
 /** What the video gets. */
+/** How a line is read. The same as `Emotion` in `src-tauri/src/dubbing/project.rs`. */
+export type Emotion = "usual" | "happy" | "sad" | "angry";
 export type VideoAdds = "both" | "subtitles" | "voice";
 export type DubbingStep = "listen" | "translate" | "read" | "removeVoice" | "mix" | "write";
 
@@ -73,6 +75,7 @@ export interface DubLine {
   skip: boolean;
   /** Id of the voice that reads it. Null for the one of the video. */
   voice: string | null;
+  emotion: Emotion;
   /** When it is read, and how much faster than normal. */
   placed: { at: number; until: number; speed: number } | null;
 }
@@ -215,6 +218,7 @@ export interface LineChange {
   en?: string;
   /** Id of the voice that reads it. Empty for the one of the video. */
   voice?: string;
+  emotion?: Emotion;
 }
 
 /** The same as `LineEdit` in `src-tauri/src/dubbing/line_edit.rs`. */
@@ -294,7 +298,7 @@ export const deleteDubbingAndVideos = (id: string) => invoke<DeletedVideos>("del
 /** Resolves to the freed bytes. */
 export const trimDubbing = (id: string) => invoke<number>("trim_dubbing", { id });
 export const cancelDubbing = () => invoke<void>("cancel_dubbing");
-export const previewDubbingLine = (text: string, voice: string) => invoke<Clip>("preview_dubbing_line", { text, voice });
+export const previewDubbingLine = (text: string, voice: string, emotion: Emotion) => invoke<Clip>("preview_dubbing_line", { text, voice, emotion });
 export const showDubbedVideo = (id: string) => invoke<void>("show_dubbed_video", { id });
 export const playDubbedVideo = (id: string) => invoke<void>("play_dubbed_video", { id });
 

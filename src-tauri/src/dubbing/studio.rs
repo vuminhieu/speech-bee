@@ -7,7 +7,7 @@ use super::{
     job::Job,
     llama_server::LlamaServer,
     look::Look,
-    project::{Adds, Language, Project, Source, Step, WordsFrom},
+    project::{Adds, Emotion, Language, Project, Source, Step, WordsFrom},
     remembered_answers::Remembered,
     read_lines::{ReadLines, Reader, READINGS, VOICE_TRACK},
     remove_voice::remove_voice,
@@ -591,8 +591,8 @@ struct StudioReader<'a> {
 }
 
 impl Reader for StudioReader<'_> {
-    async fn read(&self, text: &str, voice: &str) -> Result<Vec<u8>, String> {
-        self.tts.read_steadily(text, voice).await
+    async fn read(&self, text: &str, voice: &str, emotion: Emotion) -> Result<Vec<u8>, String> {
+        self.tts.read_steadily(text, voice, emotion.for_engine()).await
     }
 
     fn speed_up(&self, from: &Path, to: &Path, speed: f64) -> Result<(), String> {

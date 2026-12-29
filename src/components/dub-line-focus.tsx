@@ -1,5 +1,6 @@
 import { DotsThreeIcon, PlayIcon, SpeakerHighIcon, SpinnerIcon, StopIcon } from "@phosphor-icons/react";
 import { useEffect, useRef } from "react";
+import { DubEmotionSelect } from "@/components/dub-emotion-select";
 import { DubLineField } from "@/components/dub-line-field";
 import { DubVoiceSelect } from "@/components/dub-voice-select";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ interface Props {
   /** The user came here with Enter from the line before, and goes on typing. */
   takesFocus: boolean;
   onChange: (change: LineChange) => Promise<boolean>;
-  onPreview: (index: number, text: string, voice: string | null) => void;
+  onPreview: (index: number, text: string, line: DubLine) => void;
   onSeek: (seconds: number) => void;
   onTools: (index: number) => void;
   /** Leads to the next line. Missing at the last one. */
@@ -55,7 +56,7 @@ export function DubLineFocus({ index, line, language, readAloud, voices, usualVo
           <PlayIcon /> Xem đoạn này
         </Button>
         {readAloud && (
-          <Button variant="outline" size="sm" aria-disabled={preview === "loading"} disabled={!field.text.trim()} onClick={() => preview !== "loading" && onPreview(index, field.text, line.voice)}>
+          <Button variant="outline" size="sm" aria-disabled={preview === "loading"} disabled={!field.text.trim()} onClick={() => preview !== "loading" && onPreview(index, field.text, line)}>
             {preview === "loading" ? <SpinnerIcon className="animate-spin" /> : preview === "playing" ? <StopIcon weight="fill" /> : <SpeakerHighIcon />}
             {preview === "playing" ? "Dừng" : "Nghe câu này"}
           </Button>
@@ -70,9 +71,11 @@ export function DubLineFocus({ index, line, language, readAloud, voices, usualVo
       <DubLineField label={`Lời Việt câu ${number}, ô lớn`} field={field} edited={line.edited} large placeholder="Tự viết câu tiếng Việt ở đây" onNext={onNext} />
       {problem && <p className="text-destructive mt-1.5 px-2.5 text-[0.8125rem]">{problem}</p>}
       {readAloud && (
-        <div className="mt-2.5 flex items-center gap-2 text-sm">
+        <div className="mt-2.5 flex flex-wrap items-center gap-2 text-sm">
           <span className="text-muted-foreground shrink-0 pl-2.5">Giọng</span>
-          <DubVoiceSelect label={`Giọng đọc câu ${number}`} className="h-8 w-full max-w-80" voices={voices} usual={usualVoice} value={line.voice} onChange={(voice) => void onChange({ index, voice: voice ?? "" })} />
+          <DubVoiceSelect label={`Giọng đọc câu ${number}`} className="h-8 w-64 shrink" voices={voices} usual={usualVoice} value={line.voice} onChange={(voice) => void onChange({ index, voice: voice ?? "" })} />
+          <span className="text-muted-foreground shrink-0 pl-2.5">Cảm xúc</span>
+          <DubEmotionSelect label={`Cảm xúc câu ${number}`} className="h-8 shrink-0" value={line.emotion} onChange={(emotion) => void onChange({ index, emotion })} />
           {more}
         </div>
       )}
