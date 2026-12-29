@@ -2,6 +2,13 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.14.1
+
+- Dùng phụ đề có sẵn trong hình: logo TikTok và tên kênh không còn bị đọc thành câu. Câu có nhắc tới TikTok vẫn giữ.
+- Vùng che phụ đề gốc không còn hiện ra chỉ vì logo TikTok. Nút Tìm chỗ phụ đề cũng khoanh sát hơn.
+- Video đã làm từ trước: câu cũ giữ nguyên, bấm thùng rác để xóa câu chỉ có logo. Lần tạo lại video tới, máy có thể đọc lại hình một lần nên lâu hơn.
+- Logo của nền tảng khác, như Douyin hay CapCut, chưa được bỏ.
+
 ## 0.14.0
 
 - Xóa câu không cần, ví dụ logo hay tên kênh bị đọc nhầm thành lời: bấm thùng rác ở câu đó. Câu đã xóa không được đọc và không có phụ đề, chỗ đó phát tiếng gốc.
