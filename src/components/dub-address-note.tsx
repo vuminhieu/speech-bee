@@ -84,7 +84,7 @@ export function DubAddressNote({ notes, names, onChange }: Props) {
           <option key={name} value={name} />
         ))}
       </datalist>
-      <p className="text-muted-foreground mt-2.5 text-sm">Nên ghi cách xưng hô hay gặp nhất. Máy không biết ai đang nói, nên các câu còn lại hãy đổi khi duyệt, bằng nút Theo nhân vật.</p>
+      <p className="text-muted-foreground mt-2.5 text-sm">Nên ghi cách xưng hô hay gặp nhất. Máy không biết ai đang nói, nên các câu còn lại hãy đổi khi duyệt, bằng nút Chọn câu.</p>
       <div className="mt-3 flex gap-2">
         <Button type="button" size="sm" variant="outline" disabled={!note} onClick={add}>
           Thêm vào ghi chú

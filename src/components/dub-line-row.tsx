@@ -1,4 +1,4 @@
-import { ArrowCounterClockwiseIcon, DotsThreeIcon, PlayIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, SubtitlesSlashIcon, UserSoundIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, DotsThreeIcon, PlayIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, SubtitlesSlashIcon, TrashIcon, UserSoundIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { memo } from "react";
 import { DubLineField } from "@/components/dub-line-field";
@@ -30,6 +30,8 @@ interface Props {
   /** `range`: all lines since the last one too. */
   onPick: (index: number, range: boolean) => void;
   onTools: (index: number) => void;
+  /** Missing for the only line. */
+  onRemove?: (line: DubLine) => void;
   onSeek: (seconds: number) => void;
   /** Resolves to false when it could not be saved. */
   onChange: (change: LineChange) => Promise<boolean>;
@@ -37,7 +39,7 @@ interface Props {
 }
 
 /** One sentence. Only visible rows are drawn, because a film has more than a thousand. */
-export const DubLineRow = memo(function DubLineRow({ index, line, language, current, reviewing, readAloud, tooLong, preview, voiceName, picked, onPick, onTools, onSeek, onChange, onPreview }: Props) {
+export const DubLineRow = memo(function DubLineRow({ index, line, language, current, reviewing, readAloud, tooLong, preview, voiceName, picked, onPick, onTools, onRemove, onSeek, onChange, onPreview }: Props) {
   const vietnamese = useSavedText(readText(line), (vi) => onChange({ index, vi }));
   const lang = language === "chinese" ? "zh" : "en";
   const original = useSavedText(line.en, (en) => onChange({ index, en }), true);
@@ -69,7 +71,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
           }}
         />
       )}
-      <div className="w-22 shrink-0">
+      <div className={cn("shrink-0", readAloud ? "w-28" : "w-22")}>
         <button
           type="button"
           aria-label={`Xem video từ câu ${number}, ${clock(line.start)}`}
@@ -111,6 +113,9 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
           </Button>
           <Button variant="ghost" size="icon-sm" title="Mốc giờ, tách, gộp, đổi giọng, cảm xúc" aria-label={`Chỉnh câu ${number}`} onClick={() => onTools(index)}>
             <DotsThreeIcon weight="bold" />
+          </Button>
+          <Button variant="ghost" size="icon-sm" title="Xóa câu này" aria-label={`Xóa câu ${number}`} disabled={!onRemove} onClick={() => onRemove?.(line)}>
+            <TrashIcon />
           </Button>
         </div>
       </div>

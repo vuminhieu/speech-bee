@@ -1,30 +1,31 @@
-import { ArrowsClockwiseIcon, CheckCircleIcon, ExportIcon, FilmSlateIcon, FolderOpenIcon, MagnifyingGlassIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, UsersIcon, WaveformIcon } from "@phosphor-icons/react";
+import { ArrowsClockwiseIcon, CheckCircleIcon, ExportIcon, FilmSlateIcon, FolderOpenIcon, ListChecksIcon, MagnifyingGlassIcon, PlayIcon, SlidersHorizontalIcon, TranslateIcon, WaveformIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { DubAddress } from "@/components/dub-address-dialog";
 import { DubCheck } from "@/components/dub-check";
 import { DubExport } from "@/components/dub-export";
 import { DubLineFocus } from "@/components/dub-line-focus";
 import { DubLineTools } from "@/components/dub-line-tools";
 import { DubLineRow } from "@/components/dub-line-row";
 import { DubOptions } from "@/components/dub-options";
+import { DubPickBar } from "@/components/dub-pick-bar";
 import { DubPlayer, type PlayerHandle } from "@/components/dub-player";
 import { DubRemake } from "@/components/dub-remake";
+import { DubRemovedLines } from "@/components/dub-removed-lines";
 import { DubReplace } from "@/components/dub-replace";
-import { DubVoiceSelect } from "@/components/dub-voice-select";
 import { FilterChips } from "@/components/filter-chips";
 import { SplitView } from "@/components/split-view";
 import { Button } from "@/components/ui/button";
 import type { DubbingState } from "@/hooks/use-dubbing";
 import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
 import { useClipPreview } from "@/hooks/use-clip-preview";
+import { useLineRemoval } from "@/hooks/use-line-removal";
 import type { Voice } from "@/lib/api";
 import { problemsOf } from "@/lib/dub-check";
 import { isSame } from "@/lib/dub-redo";
 import { hasVoice } from "@/lib/dub-result";
-import { between } from "@/lib/dub-line-edit";
+import { indexAfterRemoval, rangeShown } from "@/lib/dub-line-edit";
 import { type LineFilter, lineAt, linesFor, mayBeTooLong, needsTranslation, passes } from "@/lib/dub-lines";
 import { aheadText, canRemake, soundNotice } from "@/lib/dub-state";
 import { type Dubbing, type DubLine, type LineChange, previewDubbingLine, type ReadAhead, showDubbedVideo, languageName } from "@/lib/dubbing-api";
@@ -43,6 +44,7 @@ const FILTERS: { id: LineFilter; name: string }[] = [
 const REVIEW_FILTERS: typeof FILTERS = [...FILTERS.slice(0, 2), { id: "long", name: "Có thể quá dài" }];
 /** Nothing has to fit a voice. */
 const SUBTITLE_FILTERS = FILTERS.slice(0, 2);
+const REMOVED_FILTER: (typeof FILTERS)[number] = { id: "removed", name: "Đã xóa" };
 
 interface Props {
   /** Holds the buttons for the whole video. */
@@ -60,12 +62,6 @@ interface Props {
   onApprove?: () => void;
   /** A line to show, chosen elsewhere. Another object each time. */
   goTo: { line: number } | null;
-}
-
-/** The voice all of them have, or null. */
-function sameVoice(picked: ReadonlySet<number>, lines: DubLine[]): string | null {
-  const [first, ...others] = [...picked].map((index) => lines[index]?.voice ?? null);
-  return others.every((voice) => voice === first) ? (first ?? null) : null;
 }
 
 export function DubEditor({ actions, project, dubbing, chineseTools, screenTools, voices, ahead, stopForReview, onApprove, goTo }: Props) {
@@ -87,19 +83,29 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
   const [replacing, setReplacing] = useState(false);
   /** The line whose rarely needed tools are open. */
   const [tools, setTools] = useState<number | null>(null);
-  /** Lines of one character, which get another voice or form of address together. Null while none are being chosen. */
+  /** Lines that are deleted together, or get another voice or form of address. Null while none are being chosen. */
   const [picked, setPicked] = useState<ReadonlySet<number> | null>(null);
-  const lastPicked = useRef(0);
+  /** Where a choice with Shift begins. */
+  const lastPicked = useRef<number | null>(null);
   /** Each time the options start from what is saved. */
   const [opened, setOpened] = useState(0);
   const { preview, toggle } = useClipPreview();
-  const filters = !readAloud ? SUBTITLE_FILTERS : reviewing ? REVIEW_FILTERS : FILTERS;
+  const hasRemoved = project.removed.length > 0;
+  const filters = useMemo(() => {
+    const usual = !readAloud ? SUBTITLE_FILTERS : reviewing ? REVIEW_FILTERS : FILTERS;
+    return hasRemoved ? [...usual, REMOVED_FILTER] : usual;
+  }, [readAloud, reviewing, hasRemoved]);
   const filter = filters.some(({ id }) => id === chosenFilter) ? chosenFilter : "all";
   const tooLong = useMemo(() => lines.map((line, index) => reviewing && readAloud && mayBeTooLong(line, lines[index + 1])), [lines, reviewing, readAloud]);
   const counts = useMemo(
-    () => Object.fromEntries(filters.map(({ id }) => [id, lines.filter((line, index) => passes(line, id, tooLong[index])).length])) as Record<LineFilter, number>,
-    [filters, lines, tooLong],
+    () => ({ ...Object.fromEntries(filters.map(({ id }) => [id, lines.filter((line, index) => passes(line, id, tooLong[index])).length])), removed: project.removed.length }) as Record<LineFilter, number>,
+    [filters, lines, tooLong, project.removed],
   );
+  /** The numbers of the lines in the list. */
+  const shown = useMemo(() => lines.flatMap((line, index) => (passes(line, filter, tooLong[index]) || held === `dub-line-${index}` ? [index] : [])), [lines, filter, tooLong, held]);
+  /** For `pick`, which stays the same so that not every row is drawn again. */
+  const newestShown = useRef(shown);
+  useEffect(() => void (newestShown.current = shown), [shown]);
   const untranslated = useMemo(() => lines.filter(needsTranslation).length, [lines]);
   const { changeLines } = dubbing;
 
@@ -111,14 +117,25 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
   const pick = useCallback((index: number, range: boolean) => {
     const from = lastPicked.current;
     lastPicked.current = index;
+    // What a filter hides is not chosen: nobody would notice that it is deleted too.
+    const between = range && from !== null ? rangeShown(newestShown.current, from, index) : null;
     setPicked((before) => {
       const next = new Set(before);
       // With Shift everything in between is chosen, like in lists of files.
-      if (range) for (const each of between(from, index)) next.add(each);
+      if (between) for (const each of between) next.add(each);
       else if (!next.delete(index)) next.add(index);
       return next;
     });
   }, []);
+  /** The numbers of the lines are others now. */
+  const renumber = useCallback((removed: number[]) => {
+    setPicked((before) => (before ? new Set() : null));
+    setHeld(null);
+    lastPicked.current = null;
+    setChosen((before) => (removed.length > 0 ? { index: indexAfterRemoval(before.index, removed), typing: false } : before));
+  }, []);
+  const { remove, restore } = useLineRemoval(id, dubbing, renumber);
+  const removeOne = useCallback((line: DubLine) => void remove([line]), [remove]);
   const showTime = useCallback((seconds: number) => setNow(lineAt(lines, seconds)), [lines]);
   const fail = useCallback(() => setPlayable(false), []);
 
@@ -265,71 +282,75 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
                         setHeld(null);
                       }}
                     />
-                    <div className="ml-auto flex shrink-0">
-                      <Button variant="ghost" size="sm" className={cn(picked && "bg-accent text-accent-foreground")} title={readAloud ? "Theo nhân vật: đổi giọng hoặc xưng hô cho nhiều câu" : "Theo nhân vật: đổi xưng hô cho nhiều câu"} aria-label="Theo nhân vật" aria-expanded={picked !== null} onClick={() => setPicked(picked ? null : new Set())}>
-                        <UsersIcon /> <span className="hidden @min-[38rem]/lines:inline">Theo nhân vật</span>
+                    <div hidden={filter === "removed"} className="ml-auto flex shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className={cn(picked && "bg-accent text-accent-foreground")}
+                        title={readAloud ? "Chọn nhiều câu để xóa, đổi giọng hoặc xưng hô" : "Chọn nhiều câu để xóa hoặc đổi xưng hô"}
+                        aria-label="Chọn câu"
+                        aria-expanded={picked !== null}
+                        onClick={() => {
+                          lastPicked.current = null;
+                          setPicked(picked ? null : new Set());
+                        }}
+                      >
+                        <ListChecksIcon /> <span className="hidden @min-[38rem]/lines:inline">Chọn câu</span>
                       </Button>
                       <Button variant="ghost" size="sm" className={cn(replacing && "bg-accent text-accent-foreground")} title="Tìm và thay" aria-label="Tìm và thay" aria-expanded={replacing} onClick={() => setReplacing(!replacing)}>
                         <MagnifyingGlassIcon /> <span className="hidden @min-[38rem]/lines:inline">Tìm và thay</span>
                       </Button>
                     </div>
                   </div>
-                  {replacing && <DubReplace lines={lines} onReplace={replaceIn} />}
-                  {picked && (
-                    <div className="bg-accent/50 mb-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
-                      <p className="mr-auto tabular-nums" role="status">
-                        {picked.size === 0 ? "Đánh dấu các câu của một nhân vật. Giữ Shift để chọn cả đoạn." : `Đã chọn ${picked.size.toLocaleString("vi-VN")} câu`}
-                      </p>
-                      {picked.size > 0 && <DubAddress lines={lines} picked={picked} onReplace={replaceIn} />}
-                      {picked.size > 0 && readAloud && (
-                        <DubVoiceSelect
-                          // Starts over for every choice, so that the same voice can be given twice.
-                          key={[...picked].join()}
-                          label="Giọng cho các câu đã chọn"
-                          className="w-56"
-                          voices={voices}
-                          usual={voice}
-                          value={sameVoice(picked, lines)}
-                          onChange={(own) => {
-                            const chosen = [...picked];
-                            // The next ones belong to somebody else: still chosen, these would get that voice too.
-                            void changeLines(id, () => chosen.map((index) => ({ index, voice: own ?? "" }))).then((saved) => saved && setPicked((now) => now && new Set()));
-                          }}
-                        />
-                      )}
-                      <Button variant="ghost" size="sm" onClick={() => setPicked(null)}>
-                        Xong
-                      </Button>
-                    </div>
+                  {replacing && filter !== "removed" && <DubReplace lines={lines} onReplace={replaceIn} />}
+                  {picked && filter !== "removed" && (
+                    <DubPickBar
+                      lines={lines}
+                      picked={picked}
+                      hidden={[...picked].filter((index) => !shown.includes(index)).length}
+                      readAloud={readAloud}
+                      voices={voices}
+                      usualVoice={voice}
+                      onReplace={replaceIn}
+                      onVoice={(own) => {
+                        const chosen = [...picked];
+                        // The next ones belong to somebody else: still chosen, these would get that voice too.
+                        void changeLines(id, () => chosen.map((index) => ({ index, voice: own ?? "" }))).then((saved) => saved && setPicked((now) => now && new Set()));
+                      }}
+                      onRemove={() => void remove([...picked].map((index) => lines[index]))}
+                      onClose={() => setPicked(null)}
+                    />
                   )}
-                  <ol ref={list} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onClick={(e) => chooseRow(e.target)} onFocus={(e) => {
+                  {filter === "removed" && <DubRemovedLines lines={project.removed} language={language} onSeek={seek} onRestore={(wanted) => void restore(wanted)} />}
+                  <ol ref={list} hidden={filter === "removed"} className="min-h-0 flex-1 overflow-y-auto pb-4" onInput={() => setTyped(true)} onClick={(e) => chooseRow(e.target)} onFocus={(e) => {
                     setHeld(e.target.closest("li")?.id ?? null);
                     chooseRow(e.target);
                   }}>
-                    {lines.map(
-                      (line, index) =>
-                        (passes(line, filter, tooLong[index]) || held === `dub-line-${index}`) && (
-                          <DubLineRow
-                            language={language}
-                            key={index}
-                            index={index}
-                            line={line}
-                            current={index === focused}
-                            reviewing={reviewing}
-                            readAloud={readAloud}
-                            tooLong={tooLong[index]}
-                            preview={preview?.key === index ? preview.phase : null}
-                            voiceName={line.voice === null ? null : (voices.find((known) => known.id === line.voice)?.name ?? "không còn nữa, hãy chọn lại")}
-                            picked={picked ? picked.has(index) : null}
-                            onPick={pick}
-                            onTools={setTools}
-                            onSeek={seek}
-                            onChange={change}
-                            onPreview={listen}
-                          />
-                        ),
-                    )}
-                    {counts[filter] === 0 && held === null && <li className="text-muted-foreground p-4">Không có câu nào.</li>}
+                    {shown.map((index) => {
+                      const line = lines[index];
+                      return (
+                        <DubLineRow
+                          language={language}
+                          key={index}
+                          index={index}
+                          line={line}
+                          current={index === focused}
+                          reviewing={reviewing}
+                          readAloud={readAloud}
+                          tooLong={tooLong[index]}
+                          preview={preview?.key === index ? preview.phase : null}
+                          voiceName={line.voice === null ? null : (voices.find((known) => known.id === line.voice)?.name ?? "không còn nữa, hãy chọn lại")}
+                          picked={picked ? picked.has(index) : null}
+                          onPick={pick}
+                          onTools={setTools}
+                          onRemove={lines.length > 1 ? removeOne : undefined}
+                          onSeek={seek}
+                          onChange={change}
+                          onPreview={listen}
+                        />
+                      );
+                    })}
+                    {shown.length === 0 && <li className="text-muted-foreground p-4">Không có câu nào.</li>}
                   </ol>
                 </div>
             }
@@ -392,9 +413,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
           voices={voices}
           usualVoice={voice}
           onEdit={(edit) => {
-            // The numbers of the lines change.
-            setPicked((before) => (before ? new Set() : null));
-            setHeld(null);
+            renumber([]);
             return dubbing.editLine(id, edit);
           }}
           onChange={change}

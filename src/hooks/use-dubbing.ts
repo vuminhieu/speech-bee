@@ -31,6 +31,7 @@ import {
   type SubtitleSource,
   type VideoAdds,
 } from "@/lib/dubbing-api";
+import { indicesOf } from "@/lib/dub-line-edit";
 import type { Redo } from "@/lib/dub-redo";
 import { canRemake } from "@/lib/dub-state";
 import { keptText, trashedText } from "@/lib/deleted-text";
@@ -104,11 +105,12 @@ export function useDubbing() {
     await reload();
   }, [reload, show]);
 
-  /** Runs one request after the ones before it and shows the project it returns. `typed`: it saves what the user wrote or chose. */
-  const update = useCallback((request: () => Promise<Dubbing>, typed = false) => {
+  /** Runs one request after the ones before it and shows the project it returns, if any. `typed`: it saves what the user wrote or chose. */
+  const update = useCallback((request: () => Promise<Dubbing | null>, typed = false) => {
     const next = saving.current.then(async () => {
       try {
-        show(await request());
+        const changed = await request();
+        if (changed) show(changed);
         setError(null);
         return true;
       } catch (e) {
@@ -158,6 +160,25 @@ export function useDubbing() {
       setRunning(null);
     }
   };
+
+  /**
+   * Deletes lines or brings them back, and resolves to the numbers they had. What is known of them is what was shown:
+   * they are looked for when it is their turn, because a change before this one may have moved them.
+   */
+  const moveLines = useCallback(
+    async (id: string, kind: "remove" | "restore", wanted: DubLine[]) => {
+      let indices: number[] = [];
+      const saved = await update(async () => {
+        const open = newest.current;
+        // Another dubbing may have been opened meanwhile, which has to stay on the screen.
+        if (open?.id !== id) return null;
+        indices = indicesOf(kind === "remove" ? open.lines : open.removed, wanted);
+        return indices.length > 0 ? editDubbingLine(id, { kind, indices }) : null;
+      }, true);
+      return saved ? indices : [];
+    },
+    [update],
+  );
 
   /** Everything up to the finished video, or to a translation that has to be approved first. */
   const run = (id: string) => work((onProgress) => runDubbing(id, true, onProgress), id, newest.current?.approved === false ? TRANSLATION : VIDEO);
@@ -260,6 +281,7 @@ export function useDubbing() {
       (id: string, changesFor: (lines: DubLine[]) => LineChange[]) => update(() => changeDubbingLines(id, changesFor(newest.current?.lines ?? [])), true),
       [update],
     ),
+    moveLines,
     editLine: (id: string, edit: LineEdit) => update(() => editDubbingLine(id, edit), true),
     changeSettings: (id: string, settings: DubbingSettings) => update(() => changeDubbingSettings(id, settings), true),
     /** Makes it again with these options: up to the video, or to a new translation that has to be approved. */

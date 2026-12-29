@@ -1,4 +1,5 @@
 use super::*;
+use crate::dubbing::{line_edit::LineEdit, project::{Kind, Project}};
 
 const SECONDS: usize = 12;
 
@@ -83,6 +84,21 @@ fn a_skipped_line_keeps_its_original_voice() {
     assert_eq!((plan.removed.clone(), plan.speaking.clone()), (vec![2.8..5.0, 9.0..10.0], vec![3.0..5.0, 9.0..9.5]));
     let example = example();
     let out = mix(&example, &plan, 4096);
+    assert!(out[at(5.5)..at(8.5)] == example.original[at(5.5)..at(8.5)]);
+}
+
+#[test]
+fn where_a_line_was_deleted_the_sound_is_the_original() {
+    let placed = |at, until| Some(Placed { at, until, speed: 1.0 });
+    let mut project = Project::new("film.mp4".into(), Kind::Film, "a".into());
+    project.lines = vec![
+        Line { placed: placed(3.0, 5.0), ..Line::new(2.8, 4.6, "Hello.".into()) },
+        Line { placed: placed(6.0, 8.0), ..Line::new(6.0, 8.0, "TikTok".into()) },
+        Line { placed: placed(9.0, 9.5), ..Line::new(9.0, 10.0, "Bye.".into()) },
+    ];
+    project.edit_line(LineEdit::Remove { indices: vec![1] }).unwrap();
+    let example = example();
+    let out = mix(&example, &Plan::new(&project.lines, 0.0, 1.0), 4096);
     assert!(out[at(5.5)..at(8.5)] == example.original[at(5.5)..at(8.5)]);
 }
 

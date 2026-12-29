@@ -119,6 +119,8 @@ export interface Dubbing extends DubbingSettings {
   /** The video was written, and nothing was changed since. */
   exported: boolean;
   lines: DubLine[];
+  /** Those the user deleted, which can be brought back. */
+  removed: DubLine[];
   /** The user approved the translation, or never wanted to be asked. Nothing is read before. */
   approved: boolean;
   /** The translation is finished but not approved. The original lines can be corrected only now. */
@@ -222,7 +224,13 @@ export interface LineChange {
 }
 
 /** The same as `LineEdit` in `src-tauri/src/dubbing/line_edit.rs`. */
-export type LineEdit = { kind: "split"; index: number; at: number } | { kind: "join"; index: number } | { kind: "times"; index: number; start: number; end: number };
+export type LineEdit =
+  | { kind: "split"; index: number; at: number }
+  | { kind: "join"; index: number }
+  | { kind: "times"; index: number; start: number; end: number }
+  | { kind: "remove"; indices: number[] }
+  /** These count in `Dubbing.removed`. */
+  | { kind: "restore"; indices: number[] };
 
 type OnProgress = (progress: DubbingProgress) => void;
 

@@ -231,3 +231,19 @@ fn names_it_has_already_change_nothing() {
     assert!(project.take_names(&[name("Hoa", "花"), name("Minh", "敏")], ""));
     assert_eq!(project.names, [name("Hoa", "花"), name("Minh", "敏"), name("Lan", "兰")]);
 }
+
+#[test]
+fn deleted_lines_are_saved_and_older_projects_have_none() {
+    let folder = temp_folder();
+    let mut project = example();
+    project.removed = vec![project.lines.remove(0)];
+    project.save(&folder).unwrap();
+    assert_eq!(Project::open(&folder, &project.id).unwrap(), project);
+    let file = folder.join(&project.id).join(PROJECT_FILE);
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert!(saved.as_object_mut().unwrap().remove("removed").is_some());
+    fs::write(&file, saved.to_string()).unwrap();
+    project.removed.clear();
+    assert_eq!(Project::open(&folder, &project.id).unwrap(), project);
+    fs::remove_dir_all(folder).unwrap();
+}

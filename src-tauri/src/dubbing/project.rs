@@ -274,6 +274,9 @@ pub struct Project {
     #[serde(default)]
     pub trimmed: bool,
     pub lines: Vec<Line>,
+    /// Lines the user deleted, in the order of their times. Nothing reads them; they are kept to be brought back.
+    #[serde(default)]
+    pub removed: Vec<Line>,
     /// The translation may be read. Projects from before there was a review never wait for one.
     #[serde(default = "yes")]
     pub approved: bool,
@@ -326,6 +329,7 @@ impl Project {
             exports: Vec::new(),
             trimmed: false,
             lines: Vec::new(),
+            removed: Vec::new(),
             approved: true,
             translation_is_old: false,
             source: None,

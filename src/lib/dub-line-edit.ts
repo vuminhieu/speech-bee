@@ -1,4 +1,5 @@
-/** Cutting lines in two, and the times they are said at. */
+/** Cutting lines in two, the times they are said at, and which ones are meant when some are deleted. */
+import type { DubLine } from "@/lib/dubbing-api";
 
 /** Where a line can be cut: after each word but the last. `at` counts characters as Rust does, which knows no halves of them. */
 export function cuts(text: string): { word: string; at: number }[] {
@@ -26,5 +27,28 @@ export function parseTime(text: string): number | null {
   return parts.reduce((sum, part) => sum * 60 + Number(part), 0);
 }
 
-/** All numbers between two, for choosing several with Shift. */
-export const between = (a: number, b: number) => Array.from({ length: Math.abs(a - b) + 1 }, (_, i) => Math.min(a, b) + i);
+/** What tells one line from another. The translation does not: it may have been saved a moment ago. */
+type Said = Pick<DubLine, "start" | "end" | "en">;
+
+/**
+ * Where the `wanted` lines are now, in order. Their numbers may have changed since they were shown, because others were
+ * deleted meanwhile. Those that are gone are left out.
+ */
+export function indicesOf(lines: Said[], wanted: Said[]): number[] {
+  const found = new Set<number>();
+  const find = (isMeant: (line: Said, meant: Said) => boolean, meant: Said) => {
+    const index = lines.findIndex((line, i) => !found.has(i) && line.start === meant.start && line.end === meant.end && isMeant(line, meant));
+    if (index >= 0) found.add(index);
+    return index >= 0;
+  };
+  // First those that are certain, so that no other line takes their place.
+  const others = wanted.filter((meant) => !find((line, { en }) => line.en === en, meant));
+  for (const meant of others) find(() => true, meant);
+  return [...found].sort((a, b) => a - b);
+}
+
+/** The lines from one to another, for choosing several with Shift. `shown` are the numbers of those in the list. */
+export const rangeShown = (shown: number[], from: number, to: number) => shown.filter((index) => Math.min(from, to) <= index && index <= Math.max(from, to));
+
+/** The number of a line after the `removed` ones are gone. */
+export const indexAfterRemoval = (index: number, removed: number[]) => index - removed.filter((gone) => gone < index).length;
