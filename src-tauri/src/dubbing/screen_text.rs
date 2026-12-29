@@ -24,8 +24,6 @@ use std::{
 /// First argument that makes the app's program do this instead of opening a window.
 const HELPER: &str = "read-screen";
 const SHARE: &str = "share ";
-const CHINESE: &str = "chinese";
-const ENGLISH: &str = "english";
 /// Read everything, or only find out where the subtitles are.
 const READ: &str = "read";
 const FIND: &str = "find";
@@ -70,7 +68,7 @@ impl ScreenReader<'_> {
         let models = self.root.path().join("models").join("ocr");
         let mut command = Command::new(self.program);
         command.arg(HELPER).args([&runtime(self.root), &models, &self.ffmpeg.program("ffmpeg")]).arg(video).arg(seconds.to_string());
-        command.arg(if language == Language::Chinese { CHINESE } else { ENGLISH }).arg(&new).arg(what);
+        command.arg(language.id()).arg(&new).arg(what);
         let work = || {
             job.run(&mut command, |line| line.strip_prefix(SHARE)?.trim().parse().ok(), on_share)?;
             let found = serde_json::from_slice(&fs::read(&new).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
@@ -104,7 +102,7 @@ pub fn run_as_helper() -> Option<ExitCode> {
 fn work(args: &[OsString]) -> Result<(), String> {
     let [runtime, models, ffmpeg, video, seconds, language, out, what] = args else { return Err("sai tham số".into()) };
     let seconds: f64 = seconds.to_str().and_then(|s| s.parse().ok()).ok_or("sai tham số")?;
-    let language = if language == CHINESE { Language::Chinese } else { Language::English };
+    let language = Language::ALL.into_iter().find(|known| language == known.id()).ok_or("sai tham số")?;
     let environment = load_runtime(Path::new(runtime))?;
     let mut reader = Reader::new(&environment, Path::new(models))?;
     let film = Film { ffmpeg: Path::new(ffmpeg), path: Path::new(video), seconds, language };
@@ -205,9 +203,11 @@ impl Film<'_> {
             let mut found = Vec::new();
             for place in reader.find(&picture)? {
                 let size = place.height() as f64 / ROW;
+                // Above Japanese characters there may be small ones that tell how to say them.
+                let smallest = if self.language == Language::Japanese { 0.6 } else { 0.5 };
                 // Rather a part of what is written above or below.
                 let middle = (place.top + place.bottom) as f64 / 2.0;
-                if !(0.5..=1.95).contains(&size) || middle < edges.0 || middle > edges.1 {
+                if !(smallest..=1.95).contains(&size) || middle < edges.0 || middle > edges.1 {
                     continue;
                 }
                 let (text, sureness) = reader.read(&picture.part(place.left, place.top, place.right, place.bottom))?;

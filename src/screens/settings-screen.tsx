@@ -42,7 +42,7 @@ export function SettingsScreen({ tab, onTab, settings, words, updates, voice }: 
     <div className="flex h-full flex-col">
       <header className="px-7 pt-7 pb-5 short:pt-4 short:pb-3">
         <h1 className="mb-4 text-2xl short:mb-2">Cài đặt</h1>
-        <SegmentedChoice label="Phần cài đặt" labelHidden options={tabs} value={tab} onChange={onTab} className="w-fit" />
+        <SegmentedChoice label="Phần cài đặt" labelHidden options={tabs} value={tab} onChange={onTab} className="w-fit [&_label]:px-3" />
       </header>
       <div className="min-h-0 flex-1">
         {tab === "appearance" && (

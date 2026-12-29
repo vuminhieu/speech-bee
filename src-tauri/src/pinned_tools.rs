@@ -155,8 +155,8 @@ impl Tools {
     }
 
     /// Installs what is missing. Goes on where an earlier call stopped. Returns false when `cancelled` became true.
-    /// `runtime` is the folder with the libraries of Visual C++. Downloads of `other`, which may be half done, stay.
-    pub async fn install(&self, other: &Tools, root: &Path, runtime: &Path, mut cancelled: watch::Receiver<bool>, on_progress: impl Fn(Progress)) -> Result<bool, String> {
+    /// `runtime` is the folder with the libraries of Visual C++. Downloads of `all` lists, which may be half done, stay.
+    pub async fn install(&self, all: &[&Tools], root: &Path, runtime: &Path, mut cancelled: watch::Receiver<bool>, on_progress: impl Fn(Progress)) -> Result<bool, String> {
         let wrong = self.wrong_files(root);
         let work = root.join(WORK);
         fs::create_dir_all(&work).map_err(|e| format!("Không ghi được vào {}: {e}", root.display()))?;
@@ -181,19 +181,20 @@ impl Tools {
             blocking(move || put_in_place(&file, &downloaded, &root, &runtime)).await.map_err(|e| format!("Không cài được {}: {e}", component.name))?;
             others += content.size;
         }
-        other.keep_only_own(&work);
+        keep_only(all, &work);
         Ok(true)
     }
 
-    /// Everything else in there is a leftover of an older version.
-    fn keep_only_own(&self, work: &Path) {
-        let is_own = |name: &str| self.0.iter().flat_map(|component| &component.files).any(|file| name.starts_with(&file.sha256));
-        for entry in fs::read_dir(work).into_iter().flatten().flatten().filter(|entry| !is_own(&entry.file_name().to_string_lossy())) {
-            let _ = if entry.path().is_dir() { fs::remove_dir_all(entry.path()) } else { fs::remove_file(entry.path()) };
-        }
-        // Only works when nothing is left.
-        let _ = fs::remove_dir(work);
+}
+
+/// Downloads that belong to none of the lists are leftovers of an older version.
+fn keep_only(lists: &[&Tools], work: &Path) {
+    let is_known = |name: &str| lists.iter().flat_map(|list| &list.0).flat_map(|component| &component.files).any(|file| name.starts_with(&file.sha256));
+    for entry in fs::read_dir(work).into_iter().flatten().flatten().filter(|entry| !is_known(&entry.file_name().to_string_lossy())) {
+        let _ = if entry.path().is_dir() { fs::remove_dir_all(entry.path()) } else { fs::remove_file(entry.path()) };
     }
+    // Only works when nothing is left.
+    let _ = fs::remove_dir(work);
 }
 
 fn check_room(needed: u64, free: u64, root: &Path) -> Result<(), String> {

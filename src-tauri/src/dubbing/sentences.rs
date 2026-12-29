@@ -8,8 +8,8 @@ const LONG_PAUSE: f64 = 0.8;
 const LONG: f64 = 9.0;
 const LONGEST: f64 = 14.0;
 /// Nobody says a word for longer. The recogniser gives the last one before a silence all of that time.
-const LONGEST_WORD: f64 = 2.0;
-/// One or two words, or Chinese characters, have no time of their own: they join the line before when it is this close and stays this short.
+pub const LONGEST_WORD: f64 = 2.0;
+/// One or two words, or Chinese or Japanese characters, have no time of their own: they join the line before when it is this close and stays this short.
 const CLOSE: f64 = 0.4;
 const SHORT: f64 = 7.0;
 
@@ -70,7 +70,7 @@ pub fn sentences(words: &[Word]) -> Vec<Line> {
         let on_screen = said.iter().filter_map(|w| w.on_screen.as_deref()).collect::<Vec<_>>().join("，");
         let on_screen = Some(on_screen).filter(|text| !text.is_empty());
         match lines.last_mut() {
-            Some(line) if said.len() <= 2 && said[0].start - line.end < CLOSE && word.end - line.start < SHORT => {
+            Some(line) if said.len() <= 2 && said[0].start - line.end < CLOSE && word.end - line.start < SHORT && !is_reply(&line.en, &text) => {
                 if line.heard.is_some() || heard.is_some() {
                     line.heard = Some(han::join([line.heard.as_ref().unwrap_or(&line.en).as_str(), heard.as_ref().unwrap_or(&text)]));
                 }
@@ -83,6 +83,12 @@ pub fn sentences(words: &[Word]) -> Vec<Line> {
         first = i + 1;
     }
     lines
+}
+
+/// Japanese answers are often one or two characters long, like "え?" and "はい。": after a whole sentence they are what
+/// somebody else says.
+fn is_reply(before: &str, text: &str) -> bool {
+    before.ends_with(['。', '？', '！', '?', '!', '…']) && [before, text].iter().any(|text| text.contains(han::is_kana))
 }
 
 /// Of two texts that may be missing, for lines that become one.

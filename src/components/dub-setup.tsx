@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AudioFilePicker, FilePickButton } from "@/components/audio-file-picker";
-import { DubChineseTools } from "@/components/dub-chinese-tools";
+import { DubLanguageTools } from "@/components/dub-language-tools";
 import { DubQueuePanel } from "@/components/dub-queue";
 import { DubRecent } from "@/components/dub-recent";
 import { ResultCards, SubtitleForm } from "@/components/dub-result";
@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { DubbingState } from "@/hooks/use-dubbing";
 import type { DubbingQueueState } from "@/hooks/use-dubbing-queue";
-import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
+import { type DubbingToolsState, lacksToolsFor, type LanguageTools } from "@/hooks/use-dubbing-tools";
 import { useGoHome } from "@/hooks/use-go-home";
 import type { Voices } from "@/hooks/use-voices";
 import { DUB_PICTURE_HEIGHT } from "@/lib/dub-layout";
@@ -32,7 +32,7 @@ import { hasWork, inOrder, toReview } from "@/lib/dub-queue";
 import { videosIn } from "@/lib/dub-queue-api";
 import { hasSubtitles, hasVoice, workSeconds } from "@/lib/dub-result";
 import { describeSubtitleFile, describeSubtitles, describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
-import { type DubbingLanguage, type DubbingSettings, IN_VIDEO, LANGUAGE_NAMES, lookAtVideo, openDubbing, subtitlesAreVietnamese, type SubtitleSource } from "@/lib/dubbing-api";
+import { type DubbingLanguage, type DubbingSettings, IN_VIDEO, LANGUAGES, languageName, lookAtVideo, openDubbing, subtitlesAreVietnamese, type SubtitleSource } from "@/lib/dubbing-api";
 import type { Film } from "@/lib/film-api";
 import { episodesOfFilm } from "@/lib/films";
 import { baseName, errorMessage, fileName, fileSize } from "@/lib/format";
@@ -44,7 +44,6 @@ import { dubbingVoice } from "@/lib/voice-list";
 
 const OPTIONS: PaneSize = { unit: "rem", usual: 26, min: 22, max: 34 };
 
-const LANGUAGES = (["english", "chinese"] as const).map((id) => ({ id, name: LANGUAGE_NAMES[id] }));
 
 export const VIDEO_EXTENSIONS = ["mp4", "m4v", "mov", "mkv", "webm"];
 
@@ -65,7 +64,7 @@ interface Props {
   onRequestReady: () => void;
   /** Shows the page of a film. */
   onFilm: (id: string) => void;
-  chineseTools: DubbingToolsState;
+  languageTools: LanguageTools;
   screenTools: DubbingToolsState;
   voices: Voices;
   /** Id of the voice the user chose for new dubbings. */
@@ -83,7 +82,7 @@ type Section = "subtitles" | "voice" | "translation" | "file";
 const ROOMY = 800;
 
 /** The first page with all videos, and the one where a new video is prepared. */
-export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, films, request, onRequestReady, onFilm, chineseTools, screenTools, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
+export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, films, request, onRequestReady, onFilm, languageTools, screenTools, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
   /** Several are made one after the other, all with the same options. */
   const [videos, setVideos] = useState<string[]>([]);
   const [naming, setNaming] = useState<Naming>(NO_NAMES);
@@ -312,7 +311,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   const change = (part: Partial<DubbingSettings>) => setChosen((previous) => ({ ...previous, ...part }));
   const readAloud = hasVoice(settings.adds);
   const work = workSeconds(video?.look?.seconds ?? 0, settings.adds, settings.burnSubtitles, language ?? "english", !subtitles && inVideo === true);
-  const lacksModels = language === "chinese" && (!chineseTools.status || chineseTools.needed);
+  const lacksModels = lacksToolsFor(languageTools, language);
   const unanswered = language !== null && !subtitles && inVideo === null;
   const lacksReader = !subtitles && inVideo === true && !lacksModels && (!screenTools.status || screenTools.needed);
   const blocked = listed ? stopReason(videos, naming, taken) : videos.length === 1 ? stopReason(videos, naming, []) : null;
@@ -335,7 +334,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
             <AudioFilePicker
               {...picker}
               folders
-              label="Chọn hoặc kéo video tiếng Anh, tiếng Trung vào cửa sổ"
+              label="Chọn hoặc kéo video tiếng Anh, tiếng Trung, tiếng Nhật vào cửa sổ"
               hint="MP4, MOV, MKV, WebM. Chọn được nhiều tập một lúc, hoặc cả thư mục phim. Có tệp .srt, .vtt thì thả vào cùng."
               band={isNew ? undefined : "Chọn video"}
               className={isNew ? "min-h-48 flex-col justify-center text-center short:min-h-32" : undefined}
@@ -389,7 +388,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
       : blocked
         ? blocked
       : lacksModels
-        ? "Tải mô hình tiếng Trung trước đã."
+        ? `Tải mô hình ${languageName(language)} trước đã.`
         : unanswered
           ? "Cho biết video có sẵn phụ đề không trước đã."
         : lacksReader
@@ -431,7 +430,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
               <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-5 pt-1 pb-5">
                 <div className={cn("grid gap-3 rounded-xl border p-3 transition-colors duration-200", (!language || unanswered) && "border-ring bg-accent/40")}>
                   <SegmentedChoice label={many ? "Tiếng gốc trong các video" : "Tiếng gốc trong video"} options={LANGUAGES} value={language} onChange={chooseLanguage} />
-                  {language === "chinese" && <DubChineseTools tools={chineseTools} />}
+                  <DubLanguageTools language={language} tools={languageTools} />
                   {language && !subtitles && <DubVideoSubtitles many={many} language={language} value={inVideo} onChange={setInVideo} />}
                   {lacksReader && <DubScreenTools tools={screenTools} />}
                 </div>

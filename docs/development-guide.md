@@ -1,6 +1,6 @@
 # Hướng dẫn phát triển Speech Bee
 
-Ứng dụng Windows làm vietsub và lồng tiếng cho video tiếng Anh, tiếng Trung, kèm đọc văn bản, tạo giọng và chép lời. Mọi xử lý chạy trên máy người dùng.
+Ứng dụng Windows làm vietsub và lồng tiếng cho video tiếng Anh, tiếng Trung, tiếng Nhật, kèm đọc văn bản, tạo giọng và chép lời. Mọi xử lý chạy trên máy người dùng.
 
 Cách dùng ứng dụng nằm trong [hướng dẫn sử dụng](user-guide.md). Trang này dành cho người sửa mã.
 
@@ -45,11 +45,12 @@ Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là t
 | `cargo test --manifest-path src-tauri/Cargo.toml -- --include-ignored --skip real_ --skip every_step` | Thêm test cần mô hình và công cụ đã tải, của `download-ai` và `download-dubbing` |
 | `SPEECH_BEE_VIDEO=<tệp> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_video` | Lồng tiếng một video có thật. Chạy `cargo build` trước |
 | `SPEECH_BEE_VIDEO=<tệp tiếng Trung> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture every_step` | Hủy ở từng bước lồng tiếng rồi làm tiếp. Chạy `cargo build` trước |
-| `SPEECH_BEE_VIDEO=<tệp> SPEECH_BEE_SECONDS=<độ dài> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture a_real_video_is_read` | In phụ đề Trung đọc được trong hình; thêm `SPEECH_BEE_LANGUAGE=english` cho tiếng Anh. Lưu lại thành tệp cho `SPEECH_BEE_SHOWN` thì `a_real_video_is_corrected` in lời nghe đã sửa |
+| `SPEECH_BEE_VIDEO=<tệp> SPEECH_BEE_SECONDS=<độ dài> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture a_real_video_is_read` | In phụ đề Trung đọc được trong hình; thêm `SPEECH_BEE_LANGUAGE=english` hoặc `japanese` cho tiếng khác. Lưu lại thành tệp cho `SPEECH_BEE_SHOWN` thì `a_real_video_is_corrected` in lời nghe đã sửa |
 | `SPEECH_BEE_VIDEO=<tệp tiếng Trung> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_reading_ahead` | Đo thời gian đọc sẵn và phần còn lại sau khi duyệt. Chạy `cargo build` trước |
+| `SPEECH_BEE_WAV=<tệp WAV 16 kHz, một kênh> SPEECH_BEE_LANGUAGE=japanese cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_recording_with_times` | In từng câu máy nghe được và giờ của câu; bỏ `SPEECH_BEE_LANGUAGE` thì là tiếng Anh |
 | `SPEECH_BEE_DOCUMENTS=<thư mục> cargo test --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture real_documents` | In ra chữ lấy được từ các tệp Word có thật |
 | `npm run download-ai` | Tải hoặc nâng engine và mô hình theo `ai-components.json` |
-| `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng theo `dubbing-components.json`, khoảng 14 GB. Thêm `-- --chinese` để tải cả `dubbing-chinese-components.json`, khoảng 1 GB |
+| `npm run download-dubbing` | Tải công cụ và mô hình lồng tiếng theo `dubbing-components.json`, khoảng 14 GB. Thêm `-- --chinese` để tải cả `dubbing-chinese-components.json`, khoảng 1 GB, và `--japanese` cho `dubbing-japanese-components.json`, khoảng 0,7 GB |
 | `npm test` | Test script tải và `src/lib/` |
 | `npm run check-updates` | Xem engine, mô hình có bản mới không |
 | `npm run create-signing-key` | Tạo khóa ký bản cập nhật, chỉ chạy một lần |
@@ -95,6 +96,7 @@ flowchart LR
 ai-components.json                Phiên bản engine và mô hình đang dùng
 dubbing-components.json           Công cụ và mô hình lồng tiếng
 dubbing-chinese-components.json   Phần chỉ video tiếng Trung cần
+dubbing-japanese-components.json  Phần chỉ video tiếng Nhật cần
 scripts/                          Tải mô hình, kiểm tra bản mới, tạo khóa ký, đóng gói, phát hành
 samples/texts/                    Văn bản mẫu
 tools/stt-bench/                  Công cụ so tốc độ và độ chính xác khi chép lời
@@ -158,8 +160,9 @@ src-tauri/src/          Phần Rust
 │   ├── run.rs, job.rs  Chạy một hồ sơ và báo tiến độ; hủy từ luồng khác
 │   ├── queue.rs, queue_worker.rs, queue_commands.rs   Hàng đợi
 │   ├── studio.rs       Chạy lần lượt các bước, làm tiếp từ chỗ dừng
-│   ├── transcribe.rs, sentences.rs   Chép lời tiếng Anh, gom thành câu
-│   ├── transcribe_chinese.rs, timing.rs, han.rs   Chép lời tiếng Trung, mốc của từng chữ, đếm và ghép chữ Hán
+│   ├── transcribe.rs, sentences.rs   Chép lời tiếng Anh và tiếng Nhật, gom thành câu
+│   ├── transcribe_japanese.rs, japanese.rs   Ghép mảnh chữ Nhật và mốc giờ; câu chào, tiếng kêu, dọn bản dịch
+│   ├── transcribe_chinese.rs, timing.rs, han.rs   Chép lời tiếng Trung, mốc của từng chữ, đếm và ghép chữ Hán, chữ Nhật
 │   ├── names.rs        Sửa tên riêng máy nghe sai, trước khi dịch
 │   ├── translate.rs, translate_prompt.rs, llama_server.rs   Dịch
 │   ├── read_lines.rs, fit.rs   Đọc và khớp thời gian
@@ -217,11 +220,15 @@ src-tauri/src/          Phần Rust
   - **Duyệt bản dịch:** `approved` trong `project.json` là `false` thì `last_allowed` không cho việc nào qua bước dịch, dù màn hình yêu cầu gì. Thiếu trường này nghĩa là đã duyệt, nên bản cũ không bị hỏi. Đừng thêm "Duyệt" thành một `Step`: bản đã xong sẽ thành chưa xong.
   - **Tiếng gốc** là `language` trong `project.json`; thiếu là tiếng Anh. Lời gốc luôn nằm ở trường `en`, kể cả tiếng Trung: đổi tên trường sẽ làm hỏng hồ sơ cũ. Mô hình tiếng Trung ở danh sách tải riêng để người chỉ làm tiếng Anh không bị chặn.
   - **Chép lời tiếng Trung:** Silero VAD cắt theo khoảng lặng, Qwen3-ASR chép, rồi bộ căn tìm mốc từng chữ. Đừng bỏ bước cắt: qua khoảng lặng dài, bộ căn đặt chữ lệch tới 3,4 giây. Bảng tên được đưa làm gợi ý; với tiếng động ngắn, mô hình có khi chép lại cả bảng hoặc lặp mãi, nên `repeats_hints` và `is_too_much` bắt nghe lại rồi bỏ.
+  - **Chép lời tiếng Nhật** dùng chung vòng lặp với tiếng Anh (`transcribe.rs`), chỉ khác mô hình Haas-ja và cách đổi mảnh chữ thành `Word`. Đừng đổi sang cắt theo khoảng lặng như tiếng Trung: khi nhạc to ngang lời, cách đó làm sai 16 đến 26% số chữ, còn đoạn 30 giây chỉ 5 đến 9%.
+  - Haas-ja ghi giờ trễ, nên `LATE` trừ 0,25 giây. Đã thử kéo đầu câu tới chỗ âm lượng tăng: không tốt hơn. Chữ hiếm tới từng byte (`<0xE9>`), `transcribe_japanese.rs` ghép lại và bỏ phần hỏng.
+  - Tệp mô hình Haas-ja mang sẵn dấu để sherpa-onnx đọc theo kiểu TDT. Nâng sherpa-onnx thì phải chạy lại `recordings_of_any_length_are_read` và `real_recording_with_times`, vì bản sau có thể không nhận dấu này nữa.
+  - **Dịch tiếng Nhật:** câu lệnh cố ý ngắn, bản dài hơn đã thử và kém hơn. Câu chào cố định nằm ở `PHRASES` trong `japanese.rs`, chỉ được thêm vào nhóm có câu đó, và bảng tên của người dùng thắng. `tidy` bỏ "ō" và "-kun"; `is_only_sounds` giữ tiếng gốc cho tiếng ho, tiếng kêu.
   - **Phụ đề Trung in trong hình** (`screen_*.rs`) chỉ để sửa lời nghe được, không thay hẳn: giờ, dấu câu và chỗ ngắt vẫn theo tiếng nói. Dải phụ đề là chỗ có nhiều dòng khác nhau ở cùng độ cao; biển hiệu thì đứng yên một chữ. Mỗi dòng được đọc ở nhiều khung rồi bầu, vì lúc chữ đang hiện dần hay bị đọc sai.
   - Phải khớp cả phim một lượt trong `explain`, đừng khớp từng dòng: hai dòng sát nhau sẽ tranh chữ, và lời người sau lọt vào câu trước. Hai chữ nghe giống nhau được coi là gần khớp, theo `lexicon.txt` của bộ căn.
   - Phụ đề khác hẳn lời nghe thì thay luôn những chữ được nói trong lúc nó hiện: trên cả hai phim đã thử, phụ đề đều đúng hơn. Chỉ khi lời nghe dài hơn gấp đôi, thường là chữ chú thích địa điểm, mới giữ lời nghe và ghi vào `Line.on_screen` cho **Cần xem**.
   - Đọc hình lỗi thì ghi nhật ký với loại `screen` rồi dùng lời nghe. `Line.heard` là lời nghe trước khi sửa, khác với `recognised` của phần sửa tên riêng.
-  - Tiếng Trung không có dấu cách: đếm độ dài bằng `han::units`, đừng dùng `split_whitespace`. Bản dịch còn chữ Hán bị từ chối và hỏi lại.
+  - Tiếng Trung, tiếng Nhật không có dấu cách: đếm độ dài bằng `han::units`, đừng dùng `split_whitespace`. Bản dịch còn chữ Hán hay kana bị từ chối và hỏi lại.
   - **Từ vô nghĩa** (`syllables.rs`): từ có dấu tiếng Việt nhưng không phải âm tiết hợp lệ thì hỏi lại riêng câu đó. Vẫn sai thì giữ bản dịch và ghi từ ấy vào `oddWord`; `lineProblem` trong `dub-lines.ts` chỉ báo khi từ còn trong câu, nên không phải xóa trường này. Báo nhầm thì thêm từ vào `USUAL`.
   - **Rút gọn câu** (`shorter` trong `translate_prompt.rs`): máy chỉ được bỏ bớt chữ, không được viết lại, vì viết lại hay sai nghĩa. `same_meaning.rs` từ chối câu mất phủ định, mất dấu hỏi, mất số, hoặc mất chữ nối như "cho", "với". Câu bị từ chối hai lần thì giữ nguyên và đọc nhanh hơn. Hỏi lại máy "nghĩa có giữ nguyên không" không dùng được: nó trả lời "không" cho gần như mọi câu.
   - **Xưng hô:** đã đo, mô hình dịch chỉ giữ được một chiều dù dặn thế nào, kể cả khi biết ai nói từng câu; hỏi lại từng câu để sửa xưng hô thì hỏng lời dịch. Với tiếng Anh, câu dặn còn làm sai thêm, nên `DubAddressNote` chỉ hiện cho phim tiếng Trung. Vì vậy phần đổi khi duyệt dùng luật thay chữ, không hỏi mô hình.

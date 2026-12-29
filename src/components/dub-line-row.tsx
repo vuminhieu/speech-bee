@@ -7,7 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useSavedText } from "@/hooks/use-saved-text";
 import { describeReading } from "@/lib/dub-emotions";
 import { isShortened, lineProblem, readText, timeOf } from "@/lib/dub-lines";
-import type { DubbingLanguage, DubLine, LineChange } from "@/lib/dubbing-api";
+import { type DubbingLanguage, type DubLine, LANGUAGE_CODES, type LineChange } from "@/lib/dubbing-api";
 import { clock } from "@/lib/format";
 
 interface Props {
@@ -41,7 +41,7 @@ interface Props {
 /** One sentence. Only visible rows are drawn, because a film has more than a thousand. */
 export const DubLineRow = memo(function DubLineRow({ index, line, language, current, reviewing, readAloud, tooLong, preview, voiceName, picked, onPick, onTools, onRemove, onSeek, onChange, onPreview }: Props) {
   const vietnamese = useSavedText(readText(line), (vi) => onChange({ index, vi }));
-  const lang = language === "chinese" ? "zh" : "en";
+  const lang = LANGUAGE_CODES[language];
   const original = useSavedText(line.en, (en) => onChange({ index, en }), true);
   const { text } = vietnamese;
   const problem = lineProblem(line, readAloud);

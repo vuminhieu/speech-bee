@@ -16,8 +16,8 @@ const DRAWING = 0.18;
 /** Working time for each second of video with all steps, measured with a film of 113 minutes. */
 const WORK_PER_SECOND = 0.56;
 
-/** Of the same unit. The recogniser for Chinese is larger and has no use for the graphics card. */
-const LISTENING_TO_CHINESE = 0.55;
+/** Of the same unit. The recogniser for Chinese is larger and has no use for the graphics card. Keep in step with `listening_weight` there. */
+const LISTENING: Record<DubbingLanguage, number> = { english: SHARES.listen, chinese: 0.55, japanese: 0.06 };
 const READING_SUBTITLES = 0.2;
 
 /** Same rule as `Project::needs` in `src-tauri/src/dubbing/project.rs`. */
@@ -28,7 +28,7 @@ export function stepsFor(adds: VideoAdds): DubbingStep[] {
 /** Rough seconds one step takes for a video of this length. */
 export function stepSeconds(videoSeconds: number, step: DubbingStep, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage, inVideo = false): number {
   const draws = hasSubtitles(adds) && burnSubtitles;
-  const share = step === "write" && draws ? DRAWING : step === "listen" && inVideo ? READING_SUBTITLES : step === "listen" && language === "chinese" ? LISTENING_TO_CHINESE : SHARES[step];
+  const share = step === "write" && draws ? DRAWING : step === "listen" && inVideo ? READING_SUBTITLES : step === "listen" ? LISTENING[language] : SHARES[step];
   return videoSeconds * WORK_PER_SECOND * share;
 }
 

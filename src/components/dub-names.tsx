@@ -12,6 +12,13 @@ const TEXTS: Record<DubbingLanguage, { name: string; heard: string; exampleName:
     exampleHeard: "Dial, Dahl",
     hint: "Máy hay nghe một tên thành nhiều kiểu. Ghi các kiểu đó, cách nhau bằng dấu phẩy.",
   },
+  japanese: {
+    name: "Tên trong bản dịch",
+    heard: "Tên tiếng Nhật",
+    exampleName: "Haibara",
+    exampleHeard: "灰原",
+    hint: "Ghi tên người bằng chữ Nhật để máy dịch thống nhất cả phim. Ghi sau khi đã dịch thì chọn dịch lại trong Tùy chọn. Muốn giữ chữ senpai thì ghi senpai và 先輩.",
+  },
   chinese: {
     name: "Tên Việt",
     heard: "Tên tiếng Trung",
@@ -27,7 +34,7 @@ interface Props {
   onChange: (names: VideoName[]) => void;
 }
 
-/** How the names in a video are written, and what the recogniser makes of them or how they are written in Chinese. */
+/** How the names in a video are written, and what the recogniser makes of them or how they are written in Chinese or Japanese. */
 export function DubNames({ language, names, onChange }: Props) {
   const texts = TEXTS[language];
   const change = (index: number, part: Partial<VideoName>) => onChange(names.map((name, i) => (i === index ? { ...name, ...part } : name)));

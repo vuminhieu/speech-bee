@@ -5,8 +5,12 @@ import type { Area, SubtitleLook } from "@/lib/dub-look";
 import type { Redo } from "@/lib/dub-redo";
 
 /** What is spoken in the video. */
-export type DubbingLanguage = "english" | "chinese";
-export const LANGUAGE_NAMES: Record<DubbingLanguage, string> = { english: "Tiếng Anh", chinese: "Tiếng Trung" };
+export type DubbingLanguage = "english" | "chinese" | "japanese";
+export const LANGUAGE_NAMES: Record<DubbingLanguage, string> = { english: "Tiếng Anh", chinese: "Tiếng Trung", japanese: "Tiếng Nhật" };
+/** For the `lang` of original words: Chinese and Japanese write some of the same characters differently. */
+export const LANGUAGE_CODES: Record<DubbingLanguage, string> = { english: "en", chinese: "zh", japanese: "ja" };
+/** In the order they are offered. */
+export const LANGUAGES = (["english", "chinese", "japanese"] as const).map((id) => ({ id, name: LANGUAGE_NAMES[id] }));
 /** Within a sentence. */
 export const languageName = (language: DubbingLanguage) => LANGUAGE_NAMES[language].replace("Tiếng", "tiếng");
 export type DubbingKind = "film" | "talk";
@@ -19,9 +23,9 @@ export type VideoAdds = "both" | "subtitles" | "voice";
 export type DubbingStep = "listen" | "translate" | "read" | "removeVoice" | "mix" | "write";
 
 export interface VideoName {
-  /** How it is really written. For a Chinese video: how it is written in Vietnamese. */
+  /** How it is really written. For a Chinese or Japanese video: how it is written in Vietnamese. */
   name: string;
-  /** What the recogniser makes of it, separated by commas. For a Chinese video: how it is written in Chinese. */
+  /** What the recogniser makes of it, separated by commas. For a Chinese or Japanese video: how it is written there. */
   heard: string;
 }
 
@@ -73,6 +77,8 @@ export interface DubLine {
   edited: boolean;
   /** Keeps the original sound. */
   skip: boolean;
+  /** Nobody speaks there, only a cough or a cry was heard. Left out on purpose. */
+  onlySounds?: boolean;
   /** Id of the voice that reads it. Null for the one of the video. */
   voice: string | null;
   emotion: Emotion;

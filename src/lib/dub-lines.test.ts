@@ -15,6 +15,7 @@ test("only lines that sound wrong are pointed out", () => {
   assert.match(lineProblem(line(5, "a", placed(5, 1.35))) ?? "", /nhanh/);
   assert.match(lineProblem(line(5, "a", placed(6.5, 1))) ?? "", /1,5 giây/);
   assert.match(lineProblem(line(5, "", { skip: true })) ?? "", /Chưa dịch/);
+  assert.equal(lineProblem(line(5, "", { skip: true, onlySounds: true })), null);
   assert.equal(lineProblem(line(5, "a", { skip: true, ...placed(5, 1.35) })), null);
 });
 

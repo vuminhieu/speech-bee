@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useSavedText } from "@/hooks/use-saved-text";
 import type { Voice } from "@/lib/api";
 import { lineProblem, readText, timeOf } from "@/lib/dub-lines";
-import type { DubbingLanguage, DubLine, LineChange } from "@/lib/dubbing-api";
+import { type DubbingLanguage, type DubLine, LANGUAGE_CODES, type LineChange } from "@/lib/dubbing-api";
 import { clock } from "@/lib/format";
 
 interface Props {
@@ -64,7 +64,7 @@ export function DubLineFocus({ index, line, language, readAloud, voices, usualVo
         {!readAloud && more}
       </div>
       {line.en && (
-        <p lang={language === "chinese" ? "zh" : "en"} className="selectable text-muted-foreground mb-1.5 px-2.5 text-sm [overflow-wrap:anywhere]">
+        <p lang={LANGUAGE_CODES[language]} className="selectable text-muted-foreground mb-1.5 px-2.5 text-sm [overflow-wrap:anywhere]">
           {line.en}
         </p>
       )}

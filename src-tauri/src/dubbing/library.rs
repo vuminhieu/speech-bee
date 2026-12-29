@@ -437,6 +437,7 @@ pub fn listening_weight(project: &Project) -> f64 {
         (WordsFrom::Video, _) => 0.2,
         // Its recogniser is larger, and the picture is read too.
         (_, Language::Chinese) => 0.55,
+        (_, Language::Japanese) => 0.06,
         (_, Language::English) => 0.05,
     }
 }

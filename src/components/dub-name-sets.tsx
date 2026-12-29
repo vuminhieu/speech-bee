@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { DubbingLanguage, VideoName } from "@/lib/dubbing-api";
+import { type DubbingLanguage, languageName, type VideoName } from "@/lib/dubbing-api";
 import { errorMessage } from "@/lib/format";
 import { deleteNameSet, listNameSets, type NameSet, saveNameSet } from "@/lib/saved-api";
 
@@ -94,7 +94,7 @@ function NameSets({ language, names, notes, onUse, onClose }: Props & { onClose:
           {error}
         </p>
       )}
-      {shown?.length === 0 && <p className="mb-3 text-sm">Chưa có bộ nào cho video {language === "chinese" ? "tiếng Trung" : "tiếng Anh"}.</p>}
+      {shown?.length === 0 && <p className="mb-3 text-sm">Chưa có bộ nào cho video {languageName(language)}.</p>}
       {shown && shown.length > 0 && (
         <ul className="mb-4 divide-y rounded-lg border">
           {shown.map((set) => (

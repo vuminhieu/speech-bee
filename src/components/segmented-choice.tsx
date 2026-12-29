@@ -28,7 +28,7 @@ export function SegmentedChoice<Id extends string>({ label, labelHidden = false,
             <label
               key={option.id}
               className={cn(
-                "has-focus-visible:ring-ring/50 relative cursor-pointer rounded-[calc(var(--radius)-4px)] px-3 py-1.5 text-center text-sm whitespace-nowrap transition-colors duration-150 has-focus-visible:ring-3",
+                "has-focus-visible:ring-ring/50 relative cursor-pointer rounded-[calc(var(--radius)-4px)] px-1.5 py-1.5 text-center text-sm whitespace-nowrap transition-colors duration-150 has-focus-visible:ring-3",
                 selected ? "text-accent-foreground font-medium" : "text-muted-foreground hover:text-foreground",
               )}
             >

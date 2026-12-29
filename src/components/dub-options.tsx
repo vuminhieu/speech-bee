@@ -2,7 +2,7 @@ import { ArrowsClockwiseIcon, FileTextIcon, FilmSlateIcon, type Icon, TranslateI
 import { cn } from "cn";
 import { Tabs } from "radix-ui";
 import { type ReactNode, useState } from "react";
-import { DubChineseTools } from "@/components/dub-chinese-tools";
+import { DubLanguageTools } from "@/components/dub-language-tools";
 import { LookEditor } from "@/components/dub-look";
 import { DubResult } from "@/components/dub-result";
 import { DubTranslationOptions, DubVoiceOptions, OPTION_GROUPS } from "@/components/dub-settings";
@@ -22,17 +22,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
-import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
+import { type DubbingToolsState, lacksToolsFor, type LanguageTools } from "@/hooks/use-dubbing-tools";
 import type { Voice } from "@/lib/api";
 import { asksForTranslation, canTranslateAgain, describeWork, isSame, isUpToDate, type Redo, redoWork } from "@/lib/dub-redo";
 import { hasSubtitles, hasVoice, RESULTS } from "@/lib/dub-result";
 import { describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
 import { canRemake } from "@/lib/dub-state";
-import { type Dubbing, type DubbingLanguage, type DubbingSettings, IN_VIDEO, LANGUAGE_NAMES, languageName, type SubtitleSource } from "@/lib/dubbing-api";
+import { type Dubbing, type DubbingLanguage, type DubbingSettings, IN_VIDEO, LANGUAGES, languageName, type SubtitleSource } from "@/lib/dubbing-api";
 import { fileName } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
 
-const LANGUAGES = (["english", "chinese"] as const).map((id) => ({ id, name: LANGUAGE_NAMES[id] }));
 
 /** Where the words come from. */
 type Words = "keep" | "listen" | "video" | "source" | "vietnamese";
@@ -56,7 +55,7 @@ interface Props {
   open: boolean;
   project: Dubbing;
   voices: Voice[];
-  chineseTools: DubbingToolsState;
+  languageTools: LanguageTools;
   screenTools: DubbingToolsState;
   /** What the user chose for new videos. */
   stopForReview: boolean;
@@ -66,7 +65,7 @@ interface Props {
 }
 
 /** Everything that was decided when the video was new, and a button that makes it again with other choices. Give it a new key each time it opens. */
-export function DubOptions({ open, project, voices, chineseTools, screenTools, stopForReview, onClose, onRedo }: Props) {
+export function DubOptions({ open, project, voices, languageTools, screenTools, stopForReview, onClose, onRedo }: Props) {
   const { kind, notes, names, voice, originalVoice, adds, burnSubtitles, look, waitsForReview: reviewing } = project;
   const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice, adds, burnSubtitles, look });
   const [language, setLanguage] = useState<DubbingLanguage>(project.language);
@@ -94,7 +93,7 @@ export function DubOptions({ open, project, voices, chineseTools, screenTools, s
   const readAloud = hasVoice(settings.adds);
   const isKnown = (id: string) => voices.some((voice) => voice.id === id);
   const noVoice = readAloud && (!isKnown(settings.voice) || (redo.from !== "words" && project.lines.some((line) => line.voice !== null && !line.skip && !isKnown(line.voice))));
-  const lacksModels = language === "chinese" && redo.from === "words" && (!chineseTools.status || chineseTools.needed);
+  const lacksModels = redo.from === "words" && lacksToolsFor(languageTools, language);
   const lacksReader = words === "video" && !lacksModels && (!screenTools.status || screenTools.needed);
   const changed = !isSame(project, settings);
   const fits = project.lastVideo !== null && project.lastVideoFits && settings.adds === adds;
@@ -104,7 +103,7 @@ export function DubOptions({ open, project, voices, chineseTools, screenTools, s
   const obstacle = !project.videoFound
     ? "Không tìm thấy video gốc. Hãy chỉ lại nơi đang để nó."
     : lacksModels
-      ? "Tải mô hình tiếng Trung ở mục Nguồn lời trước đã."
+      ? `Tải mô hình ${languageName(language)} ở mục Nguồn lời trước đã.`
     : lacksReader
       ? "Tải mô hình đọc phụ đề ở mục Nguồn lời trước đã."
       : isFile && !path
@@ -208,7 +207,7 @@ export function DubOptions({ open, project, voices, chineseTools, screenTools, s
                 setPath(null);
               }}
             />
-            {language === "chinese" && <DubChineseTools tools={chineseTools} />}
+            <DubLanguageTools language={language} tools={languageTools} />
             <div>
               <SegmentedChoice
                 label="Lấy lời từ đâu"

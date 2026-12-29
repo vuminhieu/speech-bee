@@ -86,6 +86,7 @@ impl Project {
         line.edited = !line.vi.is_empty() && (line.edited || next.edited);
         line.en_edited |= next.en_edited;
         line.skip &= next.skip;
+        line.only_sounds &= next.only_sounds;
         (line.recognised, line.spoken, line.placed) = (None, None, None);
         Ok(())
     }
@@ -256,6 +257,17 @@ mod tests {
 
     fn originals<'a>(lines: impl IntoIterator<Item = &'a Line>) -> Vec<&'a str> {
         lines.into_iter().map(|line| line.en.as_str()).collect()
+    }
+
+    #[test]
+    fn a_japanese_line_loses_nothing_when_it_is_cut_and_put_together() {
+        let mut project = project();
+        let text = "コーヒーでも、飲もうか?いいね!";
+        project.lines = vec![Line { vi: "Uống cà phê nhé? Hay đấy!".into(), ..Line::new(0.0, 4.0, text.into()) }];
+        project.edit_line(LineEdit::Split { index: 0, at: 16 }).unwrap();
+        assert_eq!(originals(&project.lines), ["コーヒーでも、飲もうか?", "いいね!"]);
+        project.edit_line(LineEdit::Join { index: 0 }).unwrap();
+        assert_eq!(originals(&project.lines), [text]);
     }
 
     #[test]

@@ -74,6 +74,12 @@ export function DubVoiceOptions({ settings, voices, onChange }: PartProps & { vo
   );
 }
 
+const EXAMPLES: Record<DubbingLanguage, string> = {
+  english: "Peter gọi Reggie là em, xưng anh.",
+  chinese: "Hiểu Vũ gọi Trần Mặc là anh, xưng em.",
+  japanese: "Ran gọi Conan là em, xưng chị.",
+};
+
 /** What the translator is told. `language` is what is spoken in the video, null while that is not chosen yet. */
 export function DubTranslationOptions({ language, settings, onChange }: PartProps & { language: DubbingLanguage | null }) {
   const id = useId();
@@ -93,11 +99,11 @@ export function DubTranslationOptions({ language, settings, onChange }: PartProp
           id={`${id}-notes`}
           className="max-h-40 min-h-16"
           value={settings.notes}
-          placeholder={language === "chinese" ? "Ví dụ: Hiểu Vũ gọi Trần Mặc là anh, xưng em." : "Ví dụ: Peter gọi Reggie là em, xưng anh."}
+          placeholder={`Ví dụ: ${EXAMPLES[language ?? "english"]}`}
           onChange={(e) => onChange({ notes: e.target.value })}
         />
         <p className="text-muted-foreground mt-1.5 text-sm">Ghi ai là ai để xưng hô đúng, và cách dịch thuật ngữ.</p>
-        {/* Measured: for English, where everybody is "you", such a sentence helps nobody and spoils other lines. */}
+        {/* Measured: for English, where everybody is "you", such a sentence helps nobody and spoils other lines. For Japanese it did next to nothing. */}
         {language === "chinese" && <DubAddressNote notes={settings.notes} names={settings.names} onChange={(notes) => onChange({ notes })} />}
       </div>
     </>

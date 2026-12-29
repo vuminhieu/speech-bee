@@ -113,6 +113,7 @@ mod tests {
             ("vi", srt(&["Ông là ai?", "Không ai cả.", "Về nhà đi.", "Tôi sống ở đây.", "Thật ư?", "Đúng vậy."])),
             ("signs", srt(&["Station", "Hotel"])),
             ("en", srt(&english)),
+            ("ja", srt(&["誰だ?", "誰もいない", "帰れ", "ここに住んでる", "本当?", "はい"])),
             ("zh", srt(&["你是谁", "没有人", "回家吧", "我住在这儿", "真的吗", "是的"])),
         ];
         for (name, text) in &texts {
@@ -124,13 +125,13 @@ mod tests {
         for (name, _) in &texts {
             command.args(["-f", "srt", "-i"]).arg(setup.folder.join(name));
         }
-        command.args(["-map", "0", "-map", "1", "-map", "2", "-map", "3", "-map", "4"]);
-        // The Chinese one does not say what it is.
+        command.args(["-map", "0", "-map", "1", "-map", "2", "-map", "3", "-map", "4", "-map", "5"]);
+        // The Japanese and the Chinese one do not say what they are.
         command.args(["-metadata:s:s:0", "language=vie", "-metadata:s:s:1", "language=eng", "-metadata:s:s:2", "language=eng"]).arg(&film);
         assert!(command.status().unwrap().success());
         let found = |language| in_tracks(&setup.tools, &film, language, &setup.folder, &Job::default()).unwrap().unwrap();
         assert_eq!(found(Language::English).iter().map(|line| line.en.as_str()).collect::<Vec<_>>().join(" "), english.join(" "));
-        assert_eq!(found(Language::Chinese)[0].en, "你是谁");
+        assert_eq!((&*found(Language::Chinese)[0].en, &*found(Language::Japanese)[0].en), ("你是谁", "誰だ?"));
         let none = setup.make("none.mkv", "-f lavfi -i color=size=32x32:duration=1");
         assert!(in_tracks(&setup.tools, &none, Language::English, &setup.folder, &Job::default()).unwrap().is_none());
     }

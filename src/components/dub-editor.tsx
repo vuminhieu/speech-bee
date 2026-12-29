@@ -18,7 +18,7 @@ import { FilterChips } from "@/components/filter-chips";
 import { SplitView } from "@/components/split-view";
 import { Button } from "@/components/ui/button";
 import type { DubbingState } from "@/hooks/use-dubbing";
-import type { DubbingToolsState } from "@/hooks/use-dubbing-tools";
+import type { DubbingToolsState, LanguageTools } from "@/hooks/use-dubbing-tools";
 import { useClipPreview } from "@/hooks/use-clip-preview";
 import { useLineRemoval } from "@/hooks/use-line-removal";
 import type { Voice } from "@/lib/api";
@@ -51,7 +51,7 @@ interface Props {
   actions: HTMLElement | null;
   project: Dubbing;
   dubbing: DubbingState;
-  chineseTools: DubbingToolsState;
+  languageTools: LanguageTools;
   screenTools: DubbingToolsState;
   voices: Voice[];
   /** How far the translation was read before the approval. */
@@ -64,7 +64,7 @@ interface Props {
   goTo: { line: number } | null;
 }
 
-export function DubEditor({ actions, project, dubbing, chineseTools, screenTools, voices, ahead, stopForReview, onApprove, goTo }: Props) {
+export function DubEditor({ actions, project, dubbing, languageTools, screenTools, voices, ahead, stopForReview, onApprove, goTo }: Props) {
   const { id, language, voice, adds, burnSubtitles, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
   const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
@@ -475,7 +475,7 @@ export function DubEditor({ actions, project, dubbing, chineseTools, screenTools
         open={open === "settings"}
         project={project}
         voices={voices}
-        chineseTools={chineseTools}
+        languageTools={languageTools}
         screenTools={screenTools}
         stopForReview={stopForReview}
         onClose={(settings) => {

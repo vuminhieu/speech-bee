@@ -16,7 +16,7 @@ fn a_real_video_is_read() {
         Ffmpeg::in_root(&root).program("ffmpeg").into_os_string(),
         video.into_os_string(),
         std::env::var_os("SPEECH_BEE_SECONDS").expect("set SPEECH_BEE_SECONDS"),
-        std::env::var_os("SPEECH_BEE_LANGUAGE").unwrap_or(CHINESE.into()),
+        std::env::var_os("SPEECH_BEE_LANGUAGE").unwrap_or(Language::Chinese.id().into()),
         out.clone().into_os_string(),
         std::env::var_os("SPEECH_BEE_WHAT").unwrap_or(READ.into()),
     ];

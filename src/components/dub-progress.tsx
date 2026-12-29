@@ -6,7 +6,7 @@ import { SPRING_GENTLE, StudioProgress } from "@/components/motion-primitives";
 import { Button } from "@/components/ui/button";
 import type { RunningDubbing } from "@/hooks/use-dubbing";
 import { DUB_COLUMNS } from "@/lib/dub-layout";
-import { type DubbingStep, languageName } from "@/lib/dubbing-api";
+import { type DubbingStep, LANGUAGE_CODES, languageName } from "@/lib/dubbing-api";
 import { stepsFor } from "@/lib/dub-result";
 import { percent } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
@@ -91,7 +91,7 @@ export function DubProgress({ running, picture, waitsForQueue, onCancel }: Props
                     transition={SPRING_GENTLE}
                     className="border-t py-2 first:border-t-0 first:pt-0"
                   >
-                    <span lang={language === "chinese" ? "zh" : "en"} className="text-muted-foreground block text-xs">{en}</span>
+                    <span lang={LANGUAGE_CODES[language]} className="text-muted-foreground block text-xs">{en}</span>
                     <span className="text-sm font-medium">{vi}</span>
                   </m.li>
                 ))}

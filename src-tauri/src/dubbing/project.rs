@@ -28,14 +28,27 @@ pub enum Language {
     #[default]
     English,
     Chinese,
+    Japanese,
 }
 
 impl Language {
+    pub const ALL: [Self; 3] = [Self::English, Self::Chinese, Self::Japanese];
+
+    /// As in the project file.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::English => "english",
+            Self::Chinese => "chinese",
+            Self::Japanese => "japanese",
+        }
+    }
+
     /// In messages.
     pub fn label(self) -> &'static str {
         match self {
             Self::English => "tiếng Anh",
             Self::Chinese => "tiếng Trung",
+            Self::Japanese => "tiếng Nhật",
         }
     }
 
@@ -45,6 +58,7 @@ impl Language {
         match self {
             Self::English => video.with_speech_in(ENGLISH, &[]),
             Self::Chinese => video.with_speech_in(&["chi", "zho", "zh", "cmn"], ENGLISH),
+            Self::Japanese => video.with_speech_in(&["jpn", "ja"], ENGLISH),
         }
     }
 }
@@ -157,9 +171,9 @@ impl Step {
 /// A name in the video.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Name {
-    /// How it is really written. For a Chinese video: how it is written in Vietnamese.
+    /// How it is really written. For a Chinese or Japanese video: how it is written in Vietnamese.
     pub name: String,
-    /// What the recogniser makes of it, separated by commas. For a Chinese video: how it is written in Chinese.
+    /// What the recogniser makes of it, separated by commas. For a Chinese or Japanese video: how it is written there.
     #[serde(default)]
     pub heard: String,
 }
@@ -196,6 +210,9 @@ pub struct Line {
     pub edited: bool,
     /// Leaves the original sound as it is here.
     pub skip: bool,
+    /// Nobody speaks here: the recogniser wrote down a cough or a cry. Left out on purpose, not because it failed.
+    #[serde(default)]
+    pub only_sounds: bool,
     /// Id of the voice that reads it, when it is not the one of the video.
     #[serde(default)]
     pub voice: Option<String>,
@@ -208,7 +225,7 @@ pub struct Line {
 
 impl Line {
     pub fn new(start: f64, end: f64, en: String) -> Self {
-        Self { start, end, en, recognised: None, heard: None, on_screen: None, en_edited: false, vi: String::new(), odd_word: None, spoken: None, edited: false, skip: false, voice: None, emotion: Emotion::Usual, placed: None }
+        Self { start, end, en, recognised: None, heard: None, on_screen: None, en_edited: false, vi: String::new(), odd_word: None, spoken: None, edited: false, skip: false, only_sounds: false, voice: None, emotion: Emotion::Usual, placed: None }
     }
 
     /// Still has to be translated. Lines the user emptied and those that could not be translated do not.
@@ -220,8 +237,8 @@ impl Line {
     pub fn forget_translation(&mut self) {
         // Without the original words there is nothing to translate: the user brought the translation.
         if !self.en.is_empty() && !self.edited && (!self.skip || self.vi.is_empty()) {
-            // Skipped because it could not be translated: worth another try.
-            self.skip = false;
+            // Skipped because it could not be translated: worth another try. A cough stays one.
+            self.skip &= self.only_sounds;
             self.vi.clear();
             self.odd_word = None;
             self.spoken = None;
