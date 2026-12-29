@@ -185,6 +185,12 @@ fn the_sound_track_follows_the_language() {
     };
     assert_eq!((track(&["eng", "chi"], true), track(&["eng", "chi"], false)), ((1, true), (0, false)));
     assert_eq!((track(&["chi", "eng"], true), track(&["chi", "eng"], false)), ((0, true), (1, false)));
+    let japanese = |languages: &[&str]| {
+        let sounds = languages.iter().map(|language| Sound { language: (*language).into(), is_mono: false }).collect();
+        let video = Video { path: "film.mkv".into(), start: 0.0, seconds: 1.0, speech_track: 0, is_mono: false, sounds, container: Container::Mkv, is_hdr: false };
+        crate::dubbing::project::Language::Japanese.choose_track(video).speech_track
+    };
+    assert_eq!((japanese(&["eng", "jpn"]), japanese(&["vie", "ja"]), japanese(&["eng", "und"]), japanese(&["eng"])), (1, 1, 1, 0));
     // Files often do not say it.
     assert_eq!((track(&["eng", "und"], true), track(&["", ""], true), track(&["eng"], true), track(&["fra", "und"], false)), ((1, false), (0, false), (0, false), (0, false)));
 }

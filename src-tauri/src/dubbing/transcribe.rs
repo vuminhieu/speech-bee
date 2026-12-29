@@ -1,6 +1,11 @@
-//! Finds out what is said in English, and when.
+//! Finds out what is said in English or Japanese, and when. Both recognisers are of the same kind and give the times
+//! themselves.
 
-use super::{job::Job, sentences::{self, Word}};
+use super::{
+    job::Job,
+    sentences::{self, Word},
+    transcribe_japanese,
+};
 use crate::{audio, paths::DataRoot};
 use sherpa_onnx::{OfflineRecognizer, OfflineRecognizerConfig, OfflineTransducerModelConfig};
 use std::path::Path;
@@ -9,9 +14,21 @@ use std::path::Path;
 const PIECE: usize = 30;
 const SEARCH: usize = 12;
 
-/// Reads a mono WAV file piece by piece, so that a long film does not have to fit into memory.
-pub fn transcribe(root: &DataRoot, wav: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<Vec<Word>, String> {
-    let recognizer = load(root)?;
+pub struct Model {
+    folder: &'static str,
+    /// In messages.
+    language: &'static str,
+    /// Makes words out of tokens, when each starts, how long it is, and where the piece starts.
+    words: fn(&[String], &[f32], &[f32], f64) -> Vec<Word>,
+}
+
+pub const ENGLISH: Model = Model { folder: "parakeet-en", language: "tiếng Anh", words: sentences::from_tokens };
+pub const JAPANESE: Model = Model { folder: "haas-ja", language: "tiếng Nhật", words: transcribe_japanese::from_tokens };
+
+/// Reads a mono WAV file piece by piece, so that a long film does not have to fit into memory. The pieces are not cut at
+/// pauses as for Chinese: under loud music that loses whole lines.
+pub fn transcribe(root: &DataRoot, wav: &Path, model: &Model, job: &Job, on_share: impl Fn(f64)) -> Result<Vec<Word>, String> {
+    let recognizer = load(root, model)?;
     let unreadable = |e: hound::Error| format!("Không đọc được tiếng của video: {e}");
     let mut reader = hound::WavReader::open(wav).map_err(unreadable)?;
     let (rate, total) = (reader.spec().sample_rate, reader.duration());
@@ -37,7 +54,7 @@ pub fn transcribe(root: &DataRoot, wav: &Path, job: &Job, on_share: impl Fn(f64)
         recognizer.decode(&stream);
         if let Some(found) = stream.get_result() {
             let (starts, lengths) = (found.timestamps.unwrap_or_default(), found.durations.unwrap_or_default());
-            words.extend(sentences::from_tokens(&found.tokens, &starts, &lengths, done as f64 / f64::from(rate)));
+            words.extend((model.words)(&found.tokens, &starts, &lengths, done as f64 / f64::from(rate)));
         }
         piece.drain(..cut);
         done += cut;
@@ -45,11 +62,11 @@ pub fn transcribe(root: &DataRoot, wav: &Path, job: &Job, on_share: impl Fn(f64)
     }
 }
 
-fn load(root: &DataRoot) -> Result<OfflineRecognizer, String> {
-    let dir = root.stt_model("parakeet-en");
+fn load(root: &DataRoot, model: &Model) -> Result<OfflineRecognizer, String> {
+    let dir = root.stt_model(model.folder);
     let files = ["encoder.int8.onnx", "decoder.int8.onnx", "joiner.int8.onnx", "tokens.txt"].map(|name| dir.join(name));
     if !files.iter().all(|file| file.is_file()) {
-        return Err(format!("Chưa có mô hình chép lời tiếng Anh trong {}.", dir.display()));
+        return Err(format!("Chưa có mô hình chép lời {} trong {}.", model.language, dir.display()));
     }
     let [encoder, decoder, joiner, tokens] = files.map(|file| Some(file.to_string_lossy().into_owned()));
     let mut config = OfflineRecognizerConfig::default();
@@ -57,7 +74,7 @@ fn load(root: &DataRoot) -> Result<OfflineRecognizer, String> {
     config.model_config.tokens = tokens;
     config.model_config.model_type = Some("nemo_transducer".into());
     config.model_config.num_threads = 4;
-    OfflineRecognizer::create(&config).ok_or_else(|| "Không nạp được mô hình chép lời tiếng Anh. Tệp mô hình có thể bị hỏng.".into())
+    OfflineRecognizer::create(&config).ok_or_else(|| format!("Không nạp được mô hình chép lời {}. Tệp mô hình có thể bị hỏng.", model.language))
 }
 
 #[cfg(test)]
@@ -69,12 +86,32 @@ mod tests {
     #[ignore = "needs the downloaded dubbing models"]
     fn recordings_of_any_length_are_read() {
         let home = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
-        for samples in [0, 1, 160, 800, 16_000, 480_010] {
+        for (model, samples) in [ENGLISH, JAPANESE].iter().flat_map(|model| [0, 1, 160, 800, 16_000, 480_010].map(|samples| (model, samples))) {
             let wav = std::env::temp_dir().join(format!("speech-bee-{}.wav", uuid::Uuid::new_v4()));
             audio::write_wav(&wav, &vec![0.0; samples], 16_000).unwrap();
-            let words = transcribe(&DataRoot::at(home), &wav, &Job::default(), |_| {});
+            let words = transcribe(&DataRoot::at(home), &wav, model, &Job::default(), |_| {});
             std::fs::remove_file(&wav).unwrap();
-            assert!(words.unwrap().is_empty(), "{samples}");
+            assert!(words.unwrap().is_empty(), "{} {samples}", model.language);
+        }
+    }
+
+    #[test]
+    fn a_missing_model_is_named() {
+        let error = transcribe(&DataRoot::at(Path::new("nowhere")), Path::new("x.wav"), &JAPANESE, &Job::default(), |_| {}).unwrap_err();
+        assert!(error.starts_with("Chưa có mô hình chép lời tiếng Nhật"), "{error}");
+    }
+
+    /// `SPEECH_BEE_WAV` is a mono recording with 16 kHz, `SPEECH_BEE_LANGUAGE` is `japanese` or nothing for English.
+    #[test]
+    #[ignore = "needs the downloaded dubbing models and a recording"]
+    fn real_recording_with_times() {
+        let home = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let model = if std::env::var("SPEECH_BEE_LANGUAGE").is_ok_and(|language| language == "japanese") { JAPANESE } else { ENGLISH };
+        let started = std::time::Instant::now();
+        let words = transcribe(&DataRoot::at(home), Path::new(&std::env::var("SPEECH_BEE_WAV").unwrap()), &model, &Job::default(), |_| {}).unwrap();
+        println!("{:.1} s", started.elapsed().as_secs_f64());
+        for line in sentences::sentences(&words) {
+            println!("LINE\t{:.2}\t{:.2}\t{}", line.start, line.end, line.en);
         }
     }
 }

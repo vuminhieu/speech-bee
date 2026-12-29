@@ -199,7 +199,11 @@ fn a_project_from_before_there_was_a_choice_is_english() {
     let mut saved = serde_json::to_value(&project).unwrap();
     assert_eq!(saved["language"], "english");
     saved.as_object_mut().unwrap().remove("language");
-    assert_eq!(serde_json::from_value::<Project>(saved).unwrap().language, Language::English);
+    assert_eq!(serde_json::from_value::<Project>(saved.clone()).unwrap().language, Language::English);
+    for language in Language::ALL {
+        saved["language"] = language.id().into();
+        assert_eq!(serde_json::from_value::<Project>(saved.clone()).unwrap().language, language);
+    }
 }
 
 #[test]

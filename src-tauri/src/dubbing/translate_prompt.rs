@@ -1,7 +1,8 @@
 //! What the translator is asked, and how its answers are read.
 
 use super::{
-    han::{has_han, units},
+    han::{has_cjk, units},
+    japanese,
     names::spellings,
     project::{Kind, Language, Line, Name, Project},
     syllables::odd_word,
@@ -21,12 +22,30 @@ pub fn background(project: &Project) -> String {
     let (source, names) = match project.language {
         Language::English => ("", written_names(&project.names)),
         Language::Chinese => (CHINESE, translated_names(&project.names)),
+        Language::Japanese => (JAPANESE, translated_names(&project.names)),
     };
     [style, source, project.notes.trim(), &names].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
 const CHINESE: &str = "The source is Chinese, written down by a machine, so some characters may be homophones of the right ones. \
     Write names of people and places in Sino-Vietnamese (Hán Việt), never in pinyin. Translate idioms by their meaning.";
+
+/// Kept short on purpose: a longer one made more mistakes.
+const JAPANESE: &str = "The source is Japanese, written down by a machine, so some words may be homophones of the right ones. \
+    Japanese leaves out who is meant: find it out from the lines around. Write names of people and places in romaji without \
+    macrons, like Tanaka. Translate idioms and set phrases by their meaning.";
+
+/// The background for these lines: with the meaning of Japanese set phrases in them, which the model translates word by
+/// word. What the user wrote about a phrase counts more.
+pub fn background_for(project: &Project, background: &str, range: Range<usize>) -> String {
+    if project.language != Language::Japanese {
+        return background.to_owned();
+    }
+    let known: Vec<&str> = project.names.iter().filter(|name| !name.name.trim().is_empty()).flat_map(spellings).collect();
+    let texts: Vec<&str> = project.lines[range].iter().map(|line| line.en.as_str()).collect();
+    let pairs: Vec<_> = japanese::phrases_in(&texts, &known).map(|(phrase, meaning)| format!("{phrase} translates to {meaning}")).collect();
+    if pairs.is_empty() { background.to_owned() } else { format!("{background}\nReference the following translations: {}.", pairs.join("; ")) }
+}
 
 fn written_names(names: &[Name]) -> String {
     let names: Vec<_> = names.iter().map(|n| n.name.trim()).filter(|name| !name.is_empty()).collect();
@@ -36,7 +55,7 @@ fn written_names(names: &[Name]) -> String {
 /// In the words the authors of the model use for terms.
 fn translated_names(names: &[Name]) -> String {
     let named = names.iter().filter(|name| !name.name.trim().is_empty());
-    let pairs: Vec<_> = named.flat_map(|name| spellings(name).map(|chinese| format!("{chinese} translates to {}", name.name.trim()))).collect();
+    let pairs: Vec<_> = named.flat_map(|name| spellings(name).map(|original| format!("{original} translates to {}", name.name.trim()))).collect();
     if pairs.is_empty() { String::new() } else { format!("Reference the following translations: {}.", pairs.join("; ")) }
 }
 
@@ -68,9 +87,10 @@ pub fn single(background: &str, line: &Line) -> String {
     )
 }
 
-/// For when the answer to `single` was partly left in Chinese.
-pub fn single_without_chinese(background: &str, line: &Line) -> String {
-    format!("Every word has to be translated: the answer must not contain any Chinese characters.\n{}", single(background, line))
+/// For when the answer to `single` was partly left in Chinese or Japanese.
+pub fn single_without_original(background: &str, line: &Line, language: Language) -> String {
+    let original = if language == Language::Japanese { "Japanese" } else { "Chinese" };
+    format!("Every word has to be translated: the answer must not contain any {original} characters.\n{}", single(background, line))
 }
 
 /// For when the answer had a `word` that does not exist.
@@ -103,7 +123,7 @@ pub fn read_shorter(answer: &str, line: &Line, current: &str) -> Option<String> 
     let is_new = split(text).filter(is_abbreviation).any(|word| !known.contains(&word));
     let has_odd_word = odd_word(text, &[&line.en, &line.vi]).is_some();
     let is_shorter = text.split_whitespace().count() < current.split_whitespace().count();
-    (is_shorter && !is_new && !has_odd_word && !has_han(text) && text.contains(char::is_alphanumeric)).then(|| text.to_owned())
+    (is_shorter && !is_new && !has_odd_word && !has_cjk(text) && text.contains(char::is_alphanumeric)).then(|| text.to_owned())
 }
 
 /// The translations for `range`, or `None` when one is missing, came twice or cannot be right.
@@ -129,9 +149,9 @@ pub fn read_single(answer: &str, source: &str) -> Option<String> {
     is_plausible(text, source).then(|| text.to_owned())
 }
 
-/// Models sometimes do not stop: a short line comes back as a paragraph. They also leave single Chinese characters as
+/// Models sometimes do not stop: a short line comes back as a paragraph. They also leave single Chinese and Japanese characters as
 /// they are, which nobody could read aloud.
 fn is_plausible(text: &str, source: &str) -> bool {
     let words = text.split_whitespace().count();
-    !text.is_empty() && !has_han(text) && (words <= 40 || words <= 4 * units(source))
+    !text.is_empty() && !has_cjk(text) && (words <= 40 || words <= 4 * units(source))
 }

@@ -212,8 +212,16 @@ fn only_corrected_lines_are_translated_again() {
 }
 
 fn chinese(lines: &[&str]) -> Project {
+    in_language(Language::Chinese, lines)
+}
+
+fn japanese(lines: &[&str]) -> Project {
+    in_language(Language::Japanese, lines)
+}
+
+fn in_language(language: Language, lines: &[&str]) -> Project {
     let mut project = Project::new(PathBuf::from("film.mp4"), Kind::Film, "voice".into());
-    project.language = Language::Chinese;
+    project.language = language;
     project.lines = lines.iter().enumerate().map(|(i, text)| Line::new(i as f64, i as f64 + 0.9, (*text).into())).collect();
     project
 }
@@ -225,6 +233,66 @@ fn what_is_asked_about_an_english_film_stays_as_it_was() {
     project.names = vec![super::super::project::Name { name: "Dyle".into(), heard: "Dial".into() }];
     let want = "Dialogue of a film for Vietnamese voice-over. Use natural spoken Vietnamese and consistent forms of address.\nPeter gọi Reggie là em\nNames, always written exactly like this: Dyle.";
     assert_eq!(translate_prompt::background(&project), want);
+}
+
+#[test]
+fn what_is_asked_about_a_chinese_film_stays_as_it_was() {
+    let project = chinese(&["先生，お疲れ様"]);
+    let want = "Dialogue of a film for Vietnamese voice-over. Use natural spoken Vietnamese and consistent forms of address.\nThe source is Chinese, written down by a machine, so some characters may be homophones of the right ones. Write names of people and places in Sino-Vietnamese (Hán Việt), never in pinyin. Translate idioms by their meaning.";
+    let background = translate_prompt::background(&project);
+    assert_eq!((background.as_str(), translate_prompt::background_for(&project, &background, 0..1)), (want, want.to_owned()));
+}
+
+#[test]
+fn a_long_translation_of_japanese_without_chinese_characters_is_kept() {
+    let source = "そんなことをいわれてもこまるんですけどねえわたしにはどうしようもないですから";
+    assert!(translate_prompt::read_single(&"từ ".repeat(45), source).is_some());
+    assert!(translate_prompt::read_single(&"từ ".repeat(200), source).is_none());
+}
+
+#[test]
+fn japanese_characters_do_not_stay_in_a_translation() {
+    let translator = fake(|call, _| Ok(match call { 1 => "1| Tôi xinです", 2 => "Tôi xinです", _ => "Tôi xin" }.into()));
+    let mut project = japanese(&["お願いです"]);
+    run(&mut project, &translator, &Job::default()).unwrap();
+    assert_eq!((project.lines[0].vi.as_str(), translator.asked.borrow().len()), ("Tôi xin", 3));
+    assert!(translator.asked.borrow()[2].contains("must not contain any Japanese"));
+}
+
+#[test]
+fn japanese_names_and_set_phrases_are_explained_where_they_are_said() {
+    let texts: Vec<_> = (0..12).map(|i| match i { 0 => "先輩、お疲れ様です。", 11 => "お邪魔します。", _ => "灰原!" }).collect();
+    let mut project = japanese(&texts);
+    let name = |name: &str, heard: &str| super::super::project::Name { name: name.into(), heard: heard.into() };
+    project.names = vec![name("Haibara", "灰原"), name("senpai", "先輩")];
+    let translator = fake(|_, prompt| Ok(translate_all(prompt).replace(|c: char| !c.is_ascii() || "<>".contains(c), "") .lines().map(|line| format!("{line}x")).collect::<Vec<_>>().join("\n")));
+    run(&mut project, &translator, &Job::default()).unwrap();
+    let asked = translator.asked.borrow();
+    assert!(asked[0].contains("灰原 translates to Haibara; 先輩 translates to senpai.") && asked[0].contains("お疲れ様 translates to Vất vả rồi.") && !asked[0].contains("khóa trên"), "{}", asked[0]);
+    assert!(asked[1].contains("お邪魔します translates to Xin phép vào nhà.") && !asked[1].contains("Vất vả"), "{}", asked[1]);
+    assert!(asked[0].contains("romaji") && !asked[0].contains("Hán Việt"));
+    assert_eq!(project.lines[1].en, "灰原!");
+}
+
+#[test]
+fn what_japanese_leaves_in_vietnamese_is_tidied_before_words_are_checked() {
+    let translator = fake(|_, _| Ok("1| Này Shō-kun!".into()));
+    let mut project = japanese(&["翔君!"]);
+    run(&mut project, &translator, &Job::default()).unwrap();
+    assert_eq!((project.lines[0].vi.as_str(), project.lines[0].odd_word.as_deref(), translator.asked.borrow().len()), ("Này Sho!", None, 1));
+}
+
+#[test]
+fn a_cough_keeps_the_original_sound() {
+    let mut project = japanese(&["ゴホッ!", "え?"]);
+    project.lines[0].skip = true;
+    project.lines[1].skip = true;
+    project.lines.iter_mut().for_each(Line::forget_translation);
+    assert_eq!(project.lines.iter().map(|line| line.skip).collect::<Vec<_>>(), [true, false]);
+    // The user wants it after all.
+    project.lines[0].skip = false;
+    project.lines.iter_mut().for_each(Line::forget_translation);
+    assert!(project.lines[0].needs_translation());
 }
 
 #[test]

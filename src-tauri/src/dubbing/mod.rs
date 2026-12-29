@@ -1,4 +1,4 @@
-//! Makes a Vietnamese version of an English or Chinese video.
+//! Makes a Vietnamese version of an English, Chinese or Japanese video.
 
 pub mod commands;
 pub mod edit;
@@ -7,6 +7,7 @@ pub mod film;
 pub mod film_commands;
 mod fit;
 mod han;
+mod japanese;
 pub mod job;
 pub mod library;
 pub mod line_edit;
@@ -46,6 +47,7 @@ mod syllables;
 mod timing;
 pub mod transcribe;
 mod transcribe_chinese;
+mod transcribe_japanese;
 pub mod translate;
 mod translate_prompt;
 mod video_names;

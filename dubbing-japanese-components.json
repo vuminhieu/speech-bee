@@ -1,0 +1,48 @@
+[
+  {
+    "id": "haas-ja",
+    "name": "Mô hình chép lời tiếng Nhật Haas-ja 1.5",
+    "source": "huggingface",
+    "repo": "mikasa0231/Haas-ja-v1.5-sherpa-onnx-int8-fast",
+    "version": "6f056441f35d650261e86f0a9d19b65fd7419bf8",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "path": "encoder.tuned.onnx",
+        "to": "models/stt/haas-ja/encoder.int8.onnx",
+        "sha256": "2bc90f2bff3a1dee29dee98a7874b1bcaafa823959d4c20ae2a60fe331369f6f",
+        "size": 653411861
+      },
+      {
+        "path": "decoder.onnx",
+        "to": "models/stt/haas-ja/decoder.int8.onnx",
+        "sha256": "b0a2ea6c122a44ba4ebaf8eda5f166c7de3598dc81668df8f232c198fa85d717",
+        "size": 15793936
+      },
+      {
+        "path": "joiner.onnx",
+        "to": "models/stt/haas-ja/joiner.int8.onnx",
+        "sha256": "2ca1343a85c5d4873fc20ce92f3a6bdfcf881ff2474916a2109f3267b532183b",
+        "size": 12158641
+      },
+      {
+        "path": "tokens.txt",
+        "to": "models/stt/haas-ja/tokens.txt",
+        "sha256": "ec78b13c5d9f156cf0d5fdbd6b5aec5785680f319c92630c11d5d11b14b83a84",
+        "size": 28704
+      },
+      {
+        "path": "LICENSE",
+        "to": "models/stt/haas-ja/LICENSE",
+        "sha256": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+        "size": 11358
+      },
+      {
+        "path": "NOTICE",
+        "to": "models/stt/haas-ja/NOTICE",
+        "sha256": "f055b92e54565be0bb17b57d7d3f2f22511048b1e05e789e0dc84d3f4c6b266f",
+        "size": 1672
+      }
+    ]
+  }
+]

@@ -1,7 +1,11 @@
 //! Tells the subtitles in a picture from everything else that is written there, and joins what was read in one picture
 //! after the other. Knows nothing about pictures and models.
 
-use super::{cover_times::Area, han::is_han, project::Language};
+use super::{
+    cover_times::Area,
+    han::{is_cjk, is_han, is_kana},
+    project::Language,
+};
 use std::collections::{HashMap, HashSet};
 
 /// Different texts a row must have shown to be one of subtitles. A sign or the name of a station stays the same.
@@ -82,17 +86,27 @@ pub fn is_written(text: &str, language: Language) -> bool {
     match language {
         Language::Chinese => han > 0 && han >= letters,
         Language::English => letters > 0 && han == 0,
+        Language::Japanese => {
+            let japanese = text.chars().filter(|&c| is_cjk(c)).count();
+            japanese > 0 && japanese >= text.chars().filter(|&c| c.is_alphabetic() && !is_cjk(c)).count()
+        }
     }
 }
 
-/// Whether many of these texts have words that English cannot do without.
+/// Whether many of these texts have what the language cannot do without: common words in English, kana in Japanese. Signs
+/// and Chinese subtitles have no kana.
 fn is_spoken(texts: &[&String], language: Language) -> bool {
     const COMMON: [&str; 32] = [
         "you", "your", "is", "are", "was", "and", "of", "what", "that", "this", "it", "it's", "for", "with", "have", "not", "don't", "my", "we", "he", "she", "they",
         "i'm", "i", "be", "the", "me", "will", "just", "know", "there", "can",
     ];
     let has_one = |text: &&&String| text.to_lowercase().split(|c: char| !c.is_alphabetic() && c != '\'').any(|word| COMMON.contains(&word));
-    language != Language::English || texts.iter().filter(has_one).count() * 3 >= texts.len()
+    let fit = match language {
+        Language::Chinese => return true,
+        Language::English => texts.iter().filter(has_one).count(),
+        Language::Japanese => texts.iter().filter(|text| text.contains(is_kana)).count(),
+    };
+    fit * 3 >= texts.len()
 }
 
 /// A text in one of the pictures that were looked at first, in shares of the width and height.
@@ -234,7 +248,7 @@ pub fn say(pictures: Vec<Vec<Place>>, every: f64, language: Language) -> Vec<Rea
         places.retain(|(.., text, _)| !fixed.contains(text));
         places.sort_by_key(|&(row, left, ..)| (row, left));
         let texts: Vec<_> = places.iter().map(|(.., text, _)| text.trim()).collect();
-        Read { seconds: i as f64 * every, sureness: places.iter().map(|place| place.3).fold(1.0, f32::min), text: texts.join(if language == Language::Chinese { "" } else { " " }) }
+        Read { seconds: i as f64 * every, sureness: places.iter().map(|place| place.3).fold(1.0, f32::min), text: texts.join(if language == Language::English { " " } else { "" }) }
     };
     pictures.into_iter().enumerate().map(one).collect()
 }
@@ -405,6 +419,16 @@ mod tests {
         let band = find_band([vietnamese.clone(), english].concat(), Language::English).unwrap();
         assert!((band.top - 0.9).abs() < 1e-9 && band.bottom == 1.0, "{band:?}");
         assert_eq!(find_band(vietnamese, Language::English), None);
+        let is_japanese = |text| is_written(text, Language::Japanese);
+        assert!(is_japanese("行くぞ!") && is_japanese("コーヒー") && is_japanese("北京") && is_japanese("DVDを見る") && !is_japanese("How much?全") && !is_japanese("1998"));
+        // Japanese and Chinese subtitles have characters in common.
+        let japanese = row(0.8, &["今日はどこへ", "東京", "ちょっと待って", "お帰り", "大丈夫", "行ってきます"]);
+        let chinese = row(0.9, &["你去哪里", "东京", "等一下", "回来了", "没关系", "我走了"]);
+        let both = [japanese.clone(), chinese.clone()].concat();
+        let band = find_band(both.clone(), Language::Japanese).unwrap();
+        assert!(band.seen.0 < 0.81 && band.seen.1 < 0.9, "{band:?}");
+        assert_eq!(find_band(chinese, Language::Japanese), None);
+        assert_eq!(find_band(japanese, Language::English), None);
     }
 
     #[test]
@@ -415,6 +439,7 @@ mod tests {
         assert_eq!((read[0].text.as_str(), read[7].text.as_str(), read[12].seconds), ("Line 0", "", 12.0));
         let short = vec![vec![place(300, "I am"), place(100, "Yes,")]; 3];
         assert_eq!(say(short, 1.0, Language::English)[2].text, "Yes, I am");
+        assert_eq!(say(vec![vec![place(300, "コナン"), place(100, "行くぞ")]], 1.0, Language::Japanese)[0].text, "行くぞコナン");
     }
 
     #[test]

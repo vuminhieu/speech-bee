@@ -22,7 +22,10 @@ pub static TOOLS: LazyLock<Tools> = LazyLock::new(|| Tools::new(include_str!("..
 /// What Chinese videos need on top. Kept apart, so that nobody has to download it for English ones.
 pub static CHINESE_TOOLS: LazyLock<Tools> = LazyLock::new(|| Tools::new(include_str!("../../../dubbing-chinese-components.json")));
 
-/// The part of these that reads subtitles in the picture, which English videos can have too.
+/// What Japanese videos need on top.
+pub static JAPANESE_TOOLS: LazyLock<Tools> = LazyLock::new(|| Tools::new(include_str!("../../../dubbing-japanese-components.json")));
+
+/// The part of the Chinese ones that reads subtitles in the picture, which other videos can have too.
 pub static SCREEN_TOOLS: LazyLock<Tools> = LazyLock::new(|| CHINESE_TOOLS.only("screen-text"));
 
 /// What the user can install at once.
@@ -32,6 +35,7 @@ pub enum ToolSet {
     /// What every dubbing needs.
     English,
     Chinese,
+    Japanese,
     ScreenText,
 }
 
@@ -40,6 +44,7 @@ impl ToolSet {
         match self {
             Self::English => &TOOLS,
             Self::Chinese => &CHINESE_TOOLS,
+            Self::Japanese => &JAPANESE_TOOLS,
             Self::ScreenText => &SCREEN_TOOLS,
         }
     }
@@ -47,8 +52,13 @@ impl ToolSet {
 
 /// Fails when the models for this language are not all there, or those for subtitles `in_video`.
 pub fn check_models(root: &DataRoot, language: Language, in_video: bool) -> Result<(), String> {
-    if language == Language::Chinese && !CHINESE_TOOLS.status(root.path()).missing.is_empty() {
-        return Err("Chưa tải mô hình cho video tiếng Trung. Hãy tải trong màn VietSub và Thuyết Minh rồi thử lại.".into());
+    let tools = match language {
+        Language::English => None,
+        Language::Chinese => Some(&CHINESE_TOOLS),
+        Language::Japanese => Some(&JAPANESE_TOOLS),
+    };
+    if tools.is_some_and(|tools| !tools.status(root.path()).missing.is_empty()) {
+        return Err(format!("Chưa tải mô hình cho video {}. Hãy tải trong màn VietSub và Thuyết Minh rồi thử lại.", language.label()));
     }
     if in_video { check_reader(root) } else { Ok(()) }
 }
@@ -110,8 +120,9 @@ pub async fn install_dubbing_tools(app: AppHandle, root: State<'_, DataRoot>, in
             let _ = on_progress.send(progress);
         }
     };
-    let other = if set == ToolSet::Chinese { &TOOLS } else { &CHINESE_TOOLS };
-    set.tools().install(other, root.path(), runtime, installer.cancelled.subscribe(), report).await
+    // With its own: what this one does not know would be deleted.
+    let all: [&Tools; 3] = [&TOOLS, &CHINESE_TOOLS, &JAPANESE_TOOLS];
+    set.tools().install(&all, root.path(), runtime, installer.cancelled.subscribe(), report).await
 }
 
 #[tauri::command]
@@ -124,10 +135,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn missing_models_are_noticed_for_chinese_only() {
+    fn missing_models_are_noticed_for_their_language_only() {
         let root = DataRoot::at(std::path::Path::new("nowhere"));
         assert!(check_models(&root, Language::English, false).is_ok());
         assert!(check_models(&root, Language::Chinese, false).unwrap_err().contains("tiếng Trung"));
+        assert!(check_models(&root, Language::Japanese, false).unwrap_err().contains("tiếng Nhật"));
         assert!(check_models(&root, Language::English, true).unwrap_err().contains("phụ đề"));
         assert_eq!(SCREEN_TOOLS.status(root.path()).missing.len(), 2);
     }

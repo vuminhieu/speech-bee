@@ -259,6 +259,17 @@ mod tests {
     }
 
     #[test]
+    fn a_japanese_line_loses_nothing_when_it_is_cut_and_put_together() {
+        let mut project = project();
+        let text = "コーヒーでも、飲もうか?いいね!";
+        project.lines = vec![Line { vi: "Uống cà phê nhé? Hay đấy!".into(), ..Line::new(0.0, 4.0, text.into()) }];
+        project.edit_line(LineEdit::Split { index: 0, at: 16 }).unwrap();
+        assert_eq!(originals(&project.lines), ["コーヒーでも、飲もうか?", "いいね!"]);
+        project.edit_line(LineEdit::Join { index: 0 }).unwrap();
+        assert_eq!(originals(&project.lines), [text]);
+    }
+
+    #[test]
     fn deleted_lines_are_kept_in_the_order_of_their_times() {
         let mut project = project();
         // Named twice, a line is still only one.

@@ -121,3 +121,15 @@ fn chinese_sentences_end_at_their_own_marks() {
 fn an_unfinished_chinese_sentence_ends_too() {
     assert_eq!(texts(&said_in_chinese("我真的不知道……你先走吧。")), ["我真的不知道……", "你先走吧。"]);
 }
+
+#[test]
+fn a_short_japanese_answer_is_a_line_of_its_own() {
+    let text = "今日はどこへ行くの?え?ちょっと東京へ。はい。";
+    assert_eq!(texts(&said_in_chinese(text)), ["今日はどこへ行くの?", "え?", "ちょっと東京へ。", "はい。"]);
+    // In the middle of a sentence it still belongs to what is before it.
+    let mut words = said_in_chinese("それは");
+    words.extend(said_in_chinese("ね。").into_iter().map(|word| Word { start: word.start + 0.9, end: word.end + 0.9, ..word }));
+    assert_eq!(texts(&words), ["それはね。"]);
+    // As before in Chinese.
+    assert_eq!(texts(&said_in_chinese("你去哪里？啊？")), ["你去哪里？啊？"]);
+}

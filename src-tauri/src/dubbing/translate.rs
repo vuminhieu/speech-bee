@@ -1,7 +1,8 @@
 //! Translates the lines of a project, in groups so that each line is understood in its context.
 
 use super::{
-    han::has_han,
+    han::has_cjk,
+    japanese,
     job::Job,
     names,
     project::{Language, Line, Project},
@@ -28,7 +29,7 @@ pub async fn translate(
     mut save: impl FnMut(&Project) -> Result<(), String>,
     on_share: impl Fn(f64),
 ) -> Result<(), String> {
-    // For Chinese the names are in the question instead.
+    // For the other languages the names are in the question instead.
     if project.language == Language::English {
         names::correct_lines(&mut project.lines, &project.names);
     }
@@ -38,6 +39,7 @@ pub async fn translate(
     while let Some(range) = next_group(project) {
         job.check()?;
         on_share(1.0 - missing(project) as f64 / all as f64);
+        let background = prompt::background_for(project, &background, range.clone());
         let question = prompt::group(&background, &project.lines, range.clone());
         let answer = job.unless_cancelled(translator.ask(&question, GROUP_TOKENS)).await;
         let sources: Vec<_> = project.lines[range.clone()].iter().map(|line| line.en.as_str()).collect();
@@ -53,17 +55,28 @@ pub async fn translate(
                 one_by_one(project, range.clone(), &background, translator, job).await?;
             }
         }
-        replace_odd_words(project, range, &background, translator, job).await?;
+        tidy(project, range.clone());
+        replace_odd_words(project, range.clone(), &background, translator, job).await?;
+        tidy(project, range);
         save(project)?;
     }
     Ok(())
 }
 
+/// Before words are checked, because "Shō" is none, and again for what was asked anew.
+fn tidy(project: &mut Project, range: Range<usize>) {
+    if project.language == Language::Japanese {
+        let names: Vec<&str> = project.names.iter().map(|name| name.name.as_str()).collect();
+        project.lines[range].iter_mut().filter(|line| !line.edited).for_each(|line| line.vi = japanese::tidy(&line.vi, &names));
+    }
+}
+
 async fn one_by_one(project: &mut Project, range: Range<usize>, background: &str, translator: &impl Translator, job: &Job) -> Result<(), String> {
+    let language = project.language;
     for line in &mut project.lines[range] {
         let mut answer = job.unless_cancelled(translator.ask(&prompt::single(background, line), LINE_TOKENS)).await?;
-        if has_han(&answer) {
-            answer = job.unless_cancelled(translator.ask(&prompt::single_without_chinese(background, line), LINE_TOKENS)).await?;
+        if has_cjk(&answer) {
+            answer = job.unless_cancelled(translator.ask(&prompt::single_without_original(background, line, language), LINE_TOKENS)).await?;
         }
         match prompt::read_single(&answer, &line.en) {
             Some(vi) => line.vi = vi,

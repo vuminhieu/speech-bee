@@ -2,13 +2,13 @@
 //! that of the translation.
 
 use super::{
-    han::has_han,
+    han::{has_cjk, has_han, is_kana},
     project::{Language, Line},
     screen_rows::Shown,
     sentences::{sentences, Word},
     subtitles::Cue,
 };
-use encoding_rs::{Encoding, GB18030, WINDOWS_1258};
+use encoding_rs::{Encoding, GB18030, SHIFT_JIS, WINDOWS_1258};
 use serde::Deserialize;
 use std::{
     fs,
@@ -47,7 +47,7 @@ impl SubtitleFile {
     pub fn read(&self, path: &Path, language: Language, video_seconds: f64) -> Result<Vec<Line>, String> {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         let bytes = fs::read(path).map_err(|e| format!("Không mở được tệp phụ đề {name}: {e}"))?;
-        let mut cues = parse(&decode(&bytes, !self.vietnamese && language == Language::Chinese));
+        let mut cues = parse(&decode(&bytes, Some(language).filter(|_| !self.vietnamese)));
         let Some(last) = cues.last() else { return Err(format!("Không đọc được câu nào trong tệp phụ đề {name}. Hãy dùng tệp SRT hoặc VTT.")) };
         if last.start > video_seconds {
             return Err(format!("Tệp phụ đề {name} dài hơn video, nên có lẽ là của video khác."));
@@ -63,6 +63,7 @@ pub fn marks(language: Language) -> &'static [&'static str] {
     match language {
         Language::English => &["en", "eng"],
         Language::Chinese => &["zh", "chi", "zho", "chs", "cht", "zh-Hans", "zh-Hant", "zh-CN", "zh-TW"],
+        Language::Japanese => &["ja", "jpn", "jp"],
     }
 }
 
@@ -75,9 +76,12 @@ pub fn read_srt(text: &str, language: Language) -> Vec<Line> {
 pub fn is_in(text: &str, language: Language) -> bool {
     let cues = parse(text);
     let chinese = cues.iter().filter(|cue| has_han(&cue.text)).count() * 2 > cues.len();
+    // Japanese also has Chinese characters, and single lines without anything else, but Chinese has no kana.
+    let has_kana = cues.iter().filter(|cue| cue.text.contains(is_kana)).count() * 5 > cues.len();
     match language {
-        Language::Chinese => chinese,
-        Language::English => !chinese && !is_vietnamese(&cues) && cues.iter().any(|cue| cue.text.contains(|c: char| c.is_ascii_alphabetic())),
+        Language::Chinese => chinese && !has_kana,
+        Language::Japanese => has_kana && cues.iter().filter(|cue| has_cjk(&cue.text)).count() * 2 > cues.len(),
+        Language::English => !chinese && !has_kana && !is_vietnamese(&cues) && cues.iter().any(|cue| cue.text.contains(|c: char| c.is_ascii_alphabetic())),
     }
 }
 
@@ -86,7 +90,7 @@ pub fn from_screen(shown: Vec<Shown>, language: Language) -> Vec<Line> {
     original_lines(&only_said(shown.into_iter().map(|line| (line.from, line.until, vec![line.text])).collect()), language)
 }
 
-/// Chinese subtitles mostly have no marks. Then nobody can tell where a sentence ends or another person speaks, and each
+/// Chinese and Japanese subtitles mostly have no marks. Then nobody can tell where a sentence ends or another person speaks, and each
 /// entry stays a line of its own.
 fn original_lines(cues: &[Cue], language: Language) -> Vec<Line> {
     let ended = cues.iter().filter(|cue| cue.text.trim_end_matches(['"', '”', '」', ')', '）']).ends_with(['.', '?', '!', '…', '。', '？', '！', ',', '，'])).count();
@@ -97,11 +101,19 @@ fn original_lines(cues: &[Cue], language: Language) -> Vec<Line> {
     }
 }
 
-fn decode(bytes: &[u8], chinese: bool) -> String {
+/// `language` is unknown for files that may be Vietnamese.
+fn decode(bytes: &[u8], language: Option<Language>) -> String {
     match (Encoding::for_bom(bytes), std::str::from_utf8(bytes)) {
         (Some((encoding, _)), _) => encoding.decode(bytes).0.into_owned(),
         (None, Ok(text)) => text.to_owned(),
-        (None, Err(_)) => if chinese { GB18030 } else { WINDOWS_1258 }.decode(bytes).0.into_owned(),
+        (None, Err(_)) => {
+            let usual = match language {
+                Some(Language::Chinese) => GB18030,
+                Some(Language::Japanese) => SHIFT_JIS,
+                Some(Language::English) | None => WINDOWS_1258,
+            };
+            usual.decode(bytes).0.into_owned()
+        }
     }
 }
 
@@ -226,8 +238,15 @@ fn is_vietnamese(cues: &[Cue]) -> bool {
 pub fn is_vietnamese_file(path: &Path) -> Result<bool, String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
     let bytes = fs::read(path).map_err(|e| format!("Không mở được tệp phụ đề {name}: {e}"))?;
-    let cues = parse(&decode(&bytes, false));
-    if cues.is_empty() { Err(format!("Không đọc được câu nào trong tệp phụ đề {name}. Hãy dùng tệp SRT hoặc VTT.")) } else { Ok(is_vietnamese(&cues)) }
+    let cues = parse(&decode(&bytes, None));
+    if cues.is_empty() { Err(format!("Không đọc được câu nào trong tệp phụ đề {name}. Hãy dùng tệp SRT hoặc VTT.")) } else { Ok(is_vietnamese(&cues) && !is_old_cjk(&bytes)) }
+}
+
+/// Whether the bytes are Chinese or Japanese in an encoding from before UTF-8. Read as Vietnamese, they are full of
+/// accents. In real Vietnamese most letters have none.
+fn is_old_cjk(bytes: &[u8]) -> bool {
+    let is_old = Encoding::for_bom(bytes).is_none() && std::str::from_utf8(bytes).is_err();
+    is_old && bytes.iter().filter(|byte| !byte.is_ascii()).count() > bytes.iter().filter(|byte| byte.is_ascii_alphabetic()).count()
 }
 
 /// Sentences often run over several entries. Each word gets its share of the time, so that they can be put together like
@@ -236,7 +255,7 @@ fn words(cues: &[Cue], language: Language) -> Vec<Word> {
     let split = |text: &str| -> Vec<String> {
         match language {
             Language::English => text.split_whitespace().map(str::to_owned).collect(),
-            Language::Chinese => text.chars().filter(|c| !c.is_whitespace()).map(String::from).collect(),
+            Language::Chinese | Language::Japanese => text.chars().filter(|c| !c.is_whitespace()).map(String::from).collect(),
         }
     };
     let mut words = Vec::new();
@@ -276,7 +295,7 @@ mod tests {
     #[test]
     fn entries_are_found_however_the_file_was_written() {
         let srt = "\u{feff}1\r\n00:00:01,500 --> 00:00:03,000\r\n<i>Chào</i> {\\an8}anh.\r\nĐi đâu đấy?\r\n\r\n2\r\n00:01:00,000 --> 00:01:02,000\r\nVề &amp; ngủ\r\n3\r\n00:01:03,000 --> 00:01:04,000\r\n2026\r\n";
-        let cues = parse(&decode(srt.as_bytes(), false));
+        let cues = parse(&decode(srt.as_bytes(), None));
         let texts: Vec<_> = cues.iter().map(|cue| (cue.start, cue.text.as_str())).collect();
         assert_eq!(texts, [(1.5, "Chào anh. Đi đâu đấy?"), (60.0, "Về & ngủ"), (63.0, "2026")]);
         let vtt = "WEBVTT\n\nNOTE x\n\n00:05.000 --> 00:06.250 align:start\nHello\n";
@@ -321,7 +340,40 @@ mod tests {
     #[test]
     fn old_encodings_are_read() {
         let (bytes, ..) = GB18030.encode("1\n00:00:01,000 --> 00:00:02,000\n你好\n");
-        assert_eq!(parse(&decode(&bytes, true))[0].text, "你好");
+        assert_eq!(parse(&decode(&bytes, Some(Language::Chinese)))[0].text, "你好");
+        let japanese = "1\n00:00:01,000 --> 00:00:02,000\n行くぞ、コナン!\n";
+        let (bytes, ..) = SHIFT_JIS.encode(japanese);
+        let utf16: Vec<u8> = "\u{feff}".encode_utf16().chain(japanese.encode_utf16()).flat_map(u16::to_le_bytes).collect();
+        for bytes in [&bytes[..], &utf16, japanese.as_bytes()] {
+            assert_eq!(parse(&decode(bytes, Some(Language::Japanese)))[0].text, "行くぞ、コナン!");
+        }
+    }
+
+    #[test]
+    fn old_files_in_other_languages_are_not_taken_for_vietnamese() {
+        let path = std::env::temp_dir().join(format!("speech-bee-{}.srt", uuid::Uuid::new_v4()));
+        for (encoding, said) in [(SHIFT_JIS, ["今日はどこへ行くの?", "ちょっと東京まで。", "気をつけてね。"]), (GB18030, ["你去哪里？", "我不知道他在哪。", "没有人，回家吧。"])] {
+            fs::write(&path, encoding.encode(&srt(&said)).0).unwrap();
+            assert_eq!(is_vietnamese_file(&path), Ok(false), "{said:?}");
+        }
+        // Accents of their own, as the old encoding has them.
+        fs::write(&path, WINDOWS_1258.encode(&srt(&["Đươ\u{300}ng vê\u{300} nha\u{300} xa qua\u{301}, đi thôi.", "Tôi không biêt."])).0).unwrap();
+        assert_eq!(is_vietnamese_file(&path), Ok(true));
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn japanese_and_chinese_are_told_apart() {
+        let japanese = srt(&["北京", "今日はどこへ行くの", "東京駅", "ちょっと待って", "はい"]);
+        let chinese = srt(&["北京", "你去哪里？", "我不知道", "卡拉OK", "没有人"]);
+        let english = srt(&["Who are you?", "Go home.", "Yes."]);
+        for (text, language) in [(&japanese, Language::Japanese), (&chinese, Language::Chinese), (&english, Language::English)] {
+            assert_eq!(Language::ALL.into_iter().filter(|&language| is_in(text, language)).collect::<Vec<_>>(), [language]);
+        }
+        // Without marks nobody can tell where a sentence ends.
+        assert_eq!(read_srt(&japanese, Language::Japanese).len(), 5);
+        let marked = read_srt(&srt(&["今日はどこへ", "行くの?え?", "東京へ。"]), Language::Japanese);
+        assert_eq!(marked.iter().map(|line| line.en.as_str()).collect::<Vec<_>>(), ["今日はどこへ行くの?", "え?", "東京へ。"]);
     }
 
     #[test]

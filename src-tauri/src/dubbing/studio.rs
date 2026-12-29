@@ -4,6 +4,7 @@ use super::{
     check_video::{check, Finished, Sound},
     cover_times::{Area, ScreenText},
     exports::{mark, Export, WRITTEN_SUBTITLES},
+    japanese,
     job::Job,
     llama_server::LlamaServer,
     look::Look,
@@ -16,7 +17,7 @@ use super::{
     sentences::{sentences, Word},
     sound::{self, Sources},
     subtitles,
-    transcribe::transcribe,
+    transcribe::{transcribe, ENGLISH, JAPANESE},
     transcribe_chinese::transcribe_chinese,
     tools::{check_models, check_reader},
     translate::translate,
@@ -434,7 +435,8 @@ impl Studio {
         /// The rest is for reading the picture.
         const HEARING_CHINESE: f64 = 0.6;
         let words = match project.language {
-            Language::English => transcribe(&self.root, &wav, job, |share| on_share(EXTRACTING + (1.0 - EXTRACTING) * share)),
+            Language::English => transcribe(&self.root, &wav, &ENGLISH, job, |share| on_share(EXTRACTING + (1.0 - EXTRACTING) * share)),
+            Language::Japanese => transcribe(&self.root, &wav, &JAPANESE, job, |share| on_share(EXTRACTING + (1.0 - EXTRACTING) * share)),
             Language::Chinese => transcribe_chinese(&self.root, &wav, &project.names, job, |share| on_share(EXTRACTING + HEARING_CHINESE * share)),
         };
         let _ = fs::remove_file(&wav);
@@ -444,6 +446,10 @@ impl Studio {
             words = self.corrected_by_picture(words, &video, &folder, job, |share| on_share(HEARD + (1.0 - HEARD) * share))?;
         }
         project.lines = sentences(&words);
+        if project.language == Language::Japanese {
+            // Its recogniser writes down coughs and cries too.
+            project.lines.iter_mut().for_each(|line| line.skip = japanese::is_only_sounds(&line.en));
+        }
         if project.approved {
             // Nobody will be asked.
             project.lines.iter_mut().for_each(|line| line.on_screen = None);
