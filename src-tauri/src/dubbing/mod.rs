@@ -50,6 +50,7 @@ mod transcribe_chinese;
 mod transcribe_japanese;
 pub mod translate;
 mod translate_prompt;
+mod video_encoder;
 mod video_names;
 mod video_subtitles;
 mod write_video;

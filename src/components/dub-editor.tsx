@@ -53,6 +53,7 @@ interface Props {
   dubbing: DubbingState;
   languageTools: LanguageTools;
   screenTools: DubbingToolsState;
+  translatesSlowly: boolean;
   voices: Voice[];
   /** How far the translation was read before the approval. */
   ahead: ReadAhead | null;
@@ -64,7 +65,7 @@ interface Props {
   goTo: { line: number } | null;
 }
 
-export function DubEditor({ actions, project, dubbing, languageTools, screenTools, voices, ahead, stopForReview, onApprove, goTo }: Props) {
+export function DubEditor({ actions, project, dubbing, languageTools, screenTools, translatesSlowly, voices, ahead, stopForReview, onApprove, goTo }: Props) {
   const { id, language, voice, adds, burnSubtitles, waitsForReview: reviewing } = project;
   const readAloud = hasVoice(adds);
   const videoSeconds = project.source?.seconds ?? Number.POSITIVE_INFINITY;
@@ -477,6 +478,7 @@ export function DubEditor({ actions, project, dubbing, languageTools, screenTool
         voices={voices}
         languageTools={languageTools}
         screenTools={screenTools}
+        translatesSlowly={translatesSlowly}
         stopForReview={stopForReview}
         onClose={(settings) => {
           setOpen(null);

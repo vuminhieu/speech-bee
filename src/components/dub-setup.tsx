@@ -30,7 +30,7 @@ import { lookToKeep } from "@/lib/dub-look";
 import { isSubtitleFile, skippedText, videosBeside } from "@/lib/dub-drop";
 import { hasWork, inOrder, toReview } from "@/lib/dub-queue";
 import { videosIn } from "@/lib/dub-queue-api";
-import { hasSubtitles, hasVoice, workSeconds } from "@/lib/dub-result";
+import { hasSubtitles, hasVoice, translateFactor, workSeconds } from "@/lib/dub-result";
 import { describeSubtitleFile, describeSubtitles, describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
 import { type DubbingLanguage, type DubbingSettings, IN_VIDEO, LANGUAGES, languageName, lookAtVideo, openDubbing, subtitlesAreVietnamese, type SubtitleSource } from "@/lib/dubbing-api";
 import type { Film } from "@/lib/film-api";
@@ -66,6 +66,7 @@ interface Props {
   onFilm: (id: string) => void;
   languageTools: LanguageTools;
   screenTools: DubbingToolsState;
+  translatesSlowly: boolean;
   voices: Voices;
   /** Id of the voice the user chose for new dubbings. */
   usualVoice: string | null;
@@ -82,7 +83,7 @@ type Section = "subtitles" | "voice" | "translation" | "file";
 const ROOMY = 800;
 
 /** The first page with all videos, and the one where a new video is prepared. */
-export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, films, request, onRequestReady, onFilm, languageTools, screenTools, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
+export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, films, request, onRequestReady, onFilm, languageTools, screenTools, translatesSlowly, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
   /** Several are made one after the other, all with the same options. */
   const [videos, setVideos] = useState<string[]>([]);
   const [naming, setNaming] = useState<Naming>(NO_NAMES);
@@ -310,7 +311,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   };
   const change = (part: Partial<DubbingSettings>) => setChosen((previous) => ({ ...previous, ...part }));
   const readAloud = hasVoice(settings.adds);
-  const work = workSeconds(video?.look?.seconds ?? 0, settings.adds, settings.burnSubtitles, language ?? "english", !subtitles && inVideo === true);
+  const work = workSeconds(video?.look?.seconds ?? 0, settings.adds, settings.burnSubtitles, language ?? "english", !subtitles && inVideo === true, translateFactor(translatesSlowly));
   const lacksModels = lacksToolsFor(languageTools, language);
   const unanswered = language !== null && !subtitles && inVideo === null;
   const lacksReader = !subtitles && inVideo === true && !lacksModels && (!screenTools.status || screenTools.needed);

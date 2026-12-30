@@ -52,6 +52,43 @@ impl Setup {
     }
 }
 
+/// Encoders to verify when burning subtitles: always `X264` explicitly, plus automatic selection
+/// (which picks `Nvenc` when available and tests fallback to `X264` otherwise).
+fn burn_choices(setup: &Setup, video: &Video) -> Vec<Option<Encoder>> {
+    match check_drawing(&setup.tools, video, &setup.folder, &Job::default()) {
+        Ok(Encoder::Nvenc) => vec![Some(Encoder::X264), None],
+        _ => vec![None],
+    }
+}
+
+#[test]
+fn encode_keeps_exact_nvenc_arguments_and_supports_x264() {
+    let sdr = Video {
+        path: PathBuf::from("a.mp4"),
+        start: 0.0,
+        seconds: 3.0,
+        speech_track: 0,
+        is_mono: false,
+        sounds: Vec::new(),
+        container: Container::Mp4,
+        is_hdr: false,
+    };
+    let as_text = |args: Vec<OsString>| args.into_iter().map(|arg| arg.into_string().unwrap()).collect::<Vec<_>>().join(" ");
+    assert_eq!(
+        as_text(encode(&sdr, Encoder::Nvenc, Vec::new())),
+        "-pix_fmt yuv420p -c:v h264_nvenc -preset p7 -cq 18 -b:v 0 -fps_mode passthrough -enc_time_base:v demux"
+    );
+    assert_eq!(
+        as_text(encode(&sdr, Encoder::X264, Vec::new())),
+        "-pix_fmt yuv420p -c:v libx264 -preset medium -crf 18 -fps_mode passthrough -enc_time_base:v demux"
+    );
+    let hdr = Video { is_hdr: true, ..sdr };
+    let hdr_args = as_text(encode(&hdr, Encoder::X264, vec!["subtitles=s.srt".into()]));
+    assert!(hdr_args.contains(&format!("-filter:v:0 {TO_USUAL_COLOURS},subtitles=s.srt")), "{hdr_args}");
+    assert!(hdr_args.contains("-c:v libx264 -preset medium -crf 18"), "{hdr_args}");
+    assert!(hdr_args.ends_with("-colorspace bt709 -color_primaries bt709 -color_trc bt709"), "{hdr_args}");
+}
+
 #[test]
 #[ignore = "needs the downloaded ffmpeg"]
 fn the_picture_is_the_original_bit_for_bit() {
@@ -197,7 +234,7 @@ fn the_only_sound_is_the_vietnamese_one_and_the_rest_is_still_there() {
 }
 
 #[test]
-#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+#[ignore = "needs the downloaded ffmpeg"]
 fn subtitles_can_be_drawn_into_the_picture() {
     let setup = Setup::new();
     let film = setup.make("a.mp4", &format!("-f lavfi -i color=black:size=640x360:rate=25:duration=3 {SOUND} {ENCODE}"));
@@ -206,24 +243,26 @@ fn subtitles_can_be_drawn_into_the_picture() {
     let (sound, subtitles) = (setup.folder.join("mix.wav"), setup.folder.join("s.srt"));
     std::fs::copy(setup.folder.join("phụ đề.srt"), &subtitles).unwrap();
     let out = setup.folder.join("burned.mp4");
-    write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
-    // The same frames at the same times, but with letters while the subtitle is shown.
-    let times = |file: &Path| {
-        let mut times: Vec<_> = setup.frames(file).iter().map(|f| f.split(',').next().unwrap().to_owned()).collect();
-        // Stored in another order than shown.
-        times.sort();
-        times
-    };
-    assert_eq!(times(&out), times(&film));
-    let brightest = |at: &str| {
-        let text = setup.ask("ffmpeg", &format!("-ss {at} -i"), &out, "-frames:v 1 -vf signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=- -f null -");
-        text.lines().find_map(|l| l.strip_prefix("lavfi.signalstats.YMAX=")).unwrap().parse::<f64>().unwrap()
-    };
-    assert!(brightest("1.0") > 150.0 && brightest("2.5") < 40.0, "{} and {}", brightest("1.0"), brightest("2.5"));
+    for encoder in burn_choices(&setup, &video) {
+        write_video_with(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look: Look::default(), covered: None, folder: &setup.folder }, encoder, &out, &Job::default(), |_| {}).unwrap();
+        // The same frames at the same times, but with letters while the subtitle is shown.
+        let times = |file: &Path| {
+            let mut times: Vec<_> = setup.frames(file).iter().map(|f| f.split(',').next().unwrap().to_owned()).collect();
+            // Stored in another order than shown.
+            times.sort();
+            times
+        };
+        assert_eq!(times(&out), times(&film), "{encoder:?}");
+        let brightest = |at: &str| {
+            let text = setup.ask("ffmpeg", &format!("-ss {at} -i"), &out, "-frames:v 1 -vf signalstats,metadata=print:key=lavfi.signalstats.YMAX:file=- -f null -");
+            text.lines().find_map(|l| l.strip_prefix("lavfi.signalstats.YMAX=")).unwrap().parse::<f64>().unwrap()
+        };
+        assert!(brightest("1.0") > 150.0 && brightest("2.5") < 40.0, "{encoder:?}: {} and {}", brightest("1.0"), brightest("2.5"));
+    }
 }
 
 #[test]
-#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+#[ignore = "needs the downloaded ffmpeg"]
 fn drawing_subtitles_keeps_times_finer_than_the_frame_rate() {
     let setup = Setup::new();
     // Some frames follow each other faster than the frame rate says, as in videos from X.
@@ -232,16 +271,18 @@ fn drawing_subtitles_keeps_times_finer_than_the_frame_rate() {
     std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào\n\n").unwrap();
     let out = setup.folder.join("burned.mp4");
     let video = setup.tools.probe(&film).unwrap();
-    write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
-    let times = |file: &Path| {
-        let mut times: Vec<f64> = setup.frames(file).iter().map(|f| f.split(',').next().unwrap().parse().unwrap()).collect();
-        times.sort_by(f64::total_cmp);
-        times
-    };
-    let (got, want) = (times(&out), times(&film));
-    assert_eq!(got.len(), want.len());
-    let moved = got.iter().zip(&want).find(|(got, want)| (*got - *want).abs() > 0.000_02);
-    assert!(moved.is_none(), "time of a frame and what it should be: {moved:?}");
+    for encoder in burn_choices(&setup, &video) {
+        write_video_with(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look: Look::default(), covered: None, folder: &setup.folder }, encoder, &out, &Job::default(), |_| {}).unwrap();
+        let times = |file: &Path| {
+            let mut times: Vec<f64> = setup.frames(file).iter().map(|f| f.split(',').next().unwrap().parse().unwrap()).collect();
+            times.sort_by(f64::total_cmp);
+            times
+        };
+        let (got, want) = (times(&out), times(&film));
+        assert_eq!(got.len(), want.len(), "{encoder:?}");
+        let moved = got.iter().zip(&want).find(|(got, want)| (*got - *want).abs() > 0.000_02);
+        assert!(moved.is_none(), "{encoder:?}: time of a frame and what it should be: {moved:?}");
+    }
 }
 
 #[test]
@@ -411,7 +452,7 @@ fn sound_that_cannot_be_copied_is_encoded_again() {
 }
 
 #[test]
-#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+#[ignore = "needs the downloaded ffmpeg"]
 fn drawing_subtitles_keeps_the_original_sound_in_time() {
     let setup = Setup::new();
     let subtitles = hello(&setup);
@@ -419,19 +460,21 @@ fn drawing_subtitles_keeps_the_original_sound_in_time() {
         let film = setup.make("a.mp4", &format!("-y {before} -f lavfi -i color=black:size=640x360:rate=25:duration=3 {before} {SOUND} {ENCODE}"));
         let video = setup.tools.probe(&film).unwrap();
         let out = setup.folder.join("burned.mp4");
-        write_video(&setup.tools, &Parts { video: &video, sound: None, subtitles: Some(&subtitles), burn: true, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
-        let hash = |file: &Path| setup.ask("ffmpeg", "-i", file, "-map 0:a -c copy -f streamhash -hash md5 -");
-        assert_eq!(hash(&out), hash(&film));
-        assert!(!setup.tracks(&out).contains("subtitle"), "would be shown on top of the drawn ones");
-        // How far the sound is from the picture.
-        let first = |file: &Path, track: &str| -> f64 {
-            let times = setup.ask("ffprobe", &format!("-select_streams {track} -show_entries packet=pts_time -of csv=p=0"), file, "");
-            times.lines().filter_map(|time| time.trim_end_matches(',').parse::<f64>().ok()).fold(f64::MAX, f64::min)
-        };
-        let apart = |file: &Path| first(file, "a:0") - first(file, "v:0");
-        // Less than a frame: in a film that starts late the run-up of the sound is counted too.
-        assert!((apart(&out) - apart(&film)).abs() < 0.03, "{} and {}", apart(&out), apart(&film));
-        std::fs::remove_file(&out).unwrap();
+        for encoder in burn_choices(&setup, &video) {
+            write_video_with(&setup.tools, &Parts { video: &video, sound: None, subtitles: Some(&subtitles), burn: true, look: Look::default(), covered: None, folder: &setup.folder }, encoder, &out, &Job::default(), |_| {}).unwrap();
+            let hash = |file: &Path| setup.ask("ffmpeg", "-i", file, "-map 0:a -c copy -f streamhash -hash md5 -");
+            assert_eq!(hash(&out), hash(&film), "{encoder:?}");
+            assert!(!setup.tracks(&out).contains("subtitle"), "{encoder:?}: would be shown on top of the drawn ones");
+            // How far the sound is from the picture.
+            let first = |file: &Path, track: &str| -> f64 {
+                let times = setup.ask("ffprobe", &format!("-select_streams {track} -show_entries packet=pts_time -of csv=p=0"), file, "");
+                times.lines().filter_map(|time| time.trim_end_matches(',').parse::<f64>().ok()).fold(f64::MAX, f64::min)
+            };
+            let apart = |file: &Path| first(file, "a:0") - first(file, "v:0");
+            // Less than a frame: in a film that starts late the run-up of the sound is counted too.
+            assert!((apart(&out) - apart(&film)).abs() < 0.03, "{encoder:?}: {} and {}", apart(&out), apart(&film));
+            std::fs::remove_file(&out).unwrap();
+        }
     }
 }
 
@@ -444,7 +487,7 @@ fn hdr(setup: &Setup, name: &str, transfer: &str) -> PathBuf {
 }
 
 #[test]
-#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+#[ignore = "needs the downloaded ffmpeg and Vulkan"]
 fn drawing_into_an_hdr_picture_gives_the_usual_colours() {
     let setup = Setup::new();
     let sound = setup.make("mix.wav", "-y -f lavfi -i sine=duration=3 -ac 2 -ar 44100");
@@ -456,28 +499,30 @@ fn drawing_into_an_hdr_picture_gives_the_usual_colours() {
         let video = setup.tools.probe(&film).unwrap();
         assert!(video.is_hdr, "{name}");
         check_drawing(&setup.tools, &video, &setup.folder, &Job::default()).unwrap();
-        let write = |burn: bool| {
+        let write = |burn: bool, encoder: Option<Encoder>| {
             let out = setup.folder.join(format!("out-{burn}-{name}"));
-            write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
+            write_video_with(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn, look: Look::default(), covered: None, folder: &setup.folder }, encoder, &out, &Job::default(), |_| {}).unwrap();
             out
         };
         // On a layer of their own they leave the HDR picture alone.
-        setup.assert_same_picture(&film, &write(false));
-        let out = write(true);
-        let kind = setup.ask("ffprobe", "-select_streams v:0 -show_entries stream=pix_fmt,color_space,color_transfer,color_primaries -of default=nw=1:nk=1", &out, "");
-        assert_eq!(kind.split_whitespace().collect::<Vec<_>>(), ["yuv420p", "bt709", "bt709", "bt709"], "{name}");
-        assert_eq!(setup.frames(&out).len(), 75);
-        // Red and grey as they were before they became HDR.
-        for (area, want) in [("8:8:100:60", [0xC0, 0x20, 0x20]), ("8:8:500:60", [0xC0, 0xC0, 0xC0])] {
-            let colour = setup.colour(&out, area);
-            assert!(colour.iter().zip(want).all(|(&got, want)| (i32::from(got) - want).abs() <= near), "{name}: {colour:?} instead of {want:?}");
+        setup.assert_same_picture(&film, &write(false, None));
+        for encoder in burn_choices(&setup, &video) {
+            let out = write(true, encoder);
+            let kind = setup.ask("ffprobe", "-select_streams v:0 -show_entries stream=pix_fmt,color_space,color_transfer,color_primaries -of default=nw=1:nk=1", &out, "");
+            assert_eq!(kind.split_whitespace().collect::<Vec<_>>(), ["yuv420p", "bt709", "bt709", "bt709"], "{name} {encoder:?}");
+            assert_eq!(setup.frames(&out).len(), 75, "{name} {encoder:?}");
+            // Red and grey as they were before they became HDR.
+            for (area, want) in [("8:8:100:60", [0xC0, 0x20, 0x20]), ("8:8:500:60", [0xC0, 0xC0, 0xC0])] {
+                let colour = setup.colour(&out, area);
+                assert!(colour.iter().zip(want).all(|(&got, want)| (i32::from(got) - want).abs() <= near), "{name} {encoder:?}: {colour:?} instead of {want:?}");
+            }
         }
     }
 }
 
 #[test]
-#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
-fn a_picture_that_cannot_be_drawn_on_is_noticed_early() {
+#[ignore = "needs the downloaded ffmpeg"]
+fn drawing_falls_back_to_x264_when_nvenc_cannot_encode_the_picture() {
     let setup = Setup::new();
     let look = |name: &str, size: &str| {
         let film = setup.make(name, &format!("-f lavfi -i testsrc2=size={size}:rate=25:duration=1 {SOUND} {ENCODE}"));
@@ -485,14 +530,13 @@ fn a_picture_that_cannot_be_drawn_on_is_noticed_early() {
         check_drawing(&setup.tools, &video, &setup.folder, &Job::default())
     };
     look("a.mp4", "640x360").unwrap();
-    // Smaller than what the encoder of the card takes: stands in for a computer without one.
-    let error = look("b.mp4", "64x64").unwrap_err();
-    assert!(error.contains("card NVIDIA") && error.contains("Lớp rời"), "{error}");
+    // Smaller than what hardware NVENC takes, so even on an NVIDIA card this falls back to libx264.
+    assert_eq!(look("b.mp4", "64x64").unwrap(), Encoder::X264);
     assert_eq!(setup.files(), ["a.mp4", "b.mp4"]);
 }
 
 #[test]
-#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+#[ignore = "needs the downloaded ffmpeg"]
 fn something_is_covered_only_at_its_times() {
     use crate::dubbing::look::Cover;
     let setup = Setup::new();
@@ -510,20 +554,22 @@ fn something_is_covered_only_at_its_times() {
     };
     for (film, first) in [(&film, 0.2), (&late, 1.2)] {
         let video = setup.tools.probe(film).unwrap();
-        for solid in [true, false] {
-            let look = Look { cover: Some(Cover { x: 0.1, y: 0.7, width: 0.8, height: 0.28, solid, timed: true }), ..Look::default() };
-            let out = setup.folder.join("out").with_extension(film.extension().unwrap());
-            let parts = Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look, covered: Some(&[(1.5, 2.0), (2.5, 2.8)]), folder: &setup.folder };
-            write_video(&setup.tools, &parts, &out, &Job::default(), |_| {}).unwrap();
-            let seen = [first, 1.4, 1.6, 1.9, 2.1, 2.4, 2.6, 2.7, 2.9].map(|at| is_white(&out, at));
-            assert_eq!(seen, [true, true, false, false, true, true, false, false, true], "{film:?} {solid}");
+        for encoder in burn_choices(&setup, &video) {
+            for solid in [true, false] {
+                let look = Look { cover: Some(Cover { x: 0.1, y: 0.7, width: 0.8, height: 0.28, solid, timed: true }), ..Look::default() };
+                let out = setup.folder.join("out").with_extension(film.extension().unwrap());
+                let parts = Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look, covered: Some(&[(1.5, 2.0), (2.5, 2.8)]), folder: &setup.folder };
+                write_video_with(&setup.tools, &parts, encoder, &out, &Job::default(), |_| {}).unwrap();
+                let seen = [first, 1.4, 1.6, 1.9, 2.1, 2.4, 2.6, 2.7, 2.9].map(|at| is_white(&out, at));
+                assert_eq!(seen, [true, true, false, false, true, true, false, false, true], "{film:?} {encoder:?} {solid}");
+            }
         }
     }
     assert!(!setup.files().iter().any(|name| name.ends_with(".txt")));
 }
 
 #[test]
-#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+#[ignore = "needs the downloaded ffmpeg"]
 fn subtitles_look_as_chosen_and_hide_what_is_below() {
     use crate::dubbing::look::{Behind, Colour, Cover};
     let setup = Setup::new();
@@ -533,21 +579,23 @@ fn subtitles_look_as_chosen_and_hide_what_is_below() {
     let subtitles = setup.folder.join("s.srt");
     std::fs::write(&subtitles, "1\n00:00:00,500 --> 00:00:01,500\nXin chào\n\n").unwrap();
     let video = setup.tools.probe(&film).unwrap();
-    let write = |name: &str, look: Look| {
-        let out = setup.folder.join(name);
-        write_video(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look, covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
-        assert_eq!(setup.frames(&out).len(), 75, "{name}");
-        out
-    };
     let near = |got: &[u8], want: [i32; 3]| got.iter().zip(want).all(|(&got, want)| (i32::from(got) - want).abs() < 30);
     let cover = |solid| Some(Cover { x: 0.1, y: 0.78, width: 0.8, height: 0.18, solid, timed: false });
     // At 2.5 s no subtitle is shown, so only the cover is seen.
     let bar = "20:8:300:310";
-    assert!(near(&setup.colour(&write("plain.mp4", Look::default()), bar), [255, 255, 255]));
-    let black = write("black.mp4", Look { cover: cover(true), ..Look::default() });
-    assert!(near(&setup.colour(&black, bar), [0, 0, 0]) && near(&setup.colour(&black, "20:20:300:100"), [0x20, 0x40, 0xA0]));
-    let blurred = setup.colour(&write("blurred.mp4", Look { cover: cover(false), ..Look::default() }), bar);
-    assert!(blurred[0] > 0x40 && blurred[0] < 235, "{blurred:?}");
+    for encoder in burn_choices(&setup, &video) {
+        let write = |name: &str, look: Look| {
+            let out = setup.folder.join(name);
+            write_video_with(&setup.tools, &Parts { video: &video, sound: Some(&sound), subtitles: Some(&subtitles), burn: true, look, covered: None, folder: &setup.folder }, encoder, &out, &Job::default(), |_| {}).unwrap();
+            assert_eq!(setup.frames(&out).len(), 75, "{name} {encoder:?}");
+            out
+        };
+        assert!(near(&setup.colour(&write("plain.mp4", Look::default()), bar), [255, 255, 255]), "{encoder:?}");
+        let black = write("black.mp4", Look { cover: cover(true), ..Look::default() });
+        assert!(near(&setup.colour(&black, bar), [0, 0, 0]) && near(&setup.colour(&black, "20:20:300:100"), [0x20, 0x40, 0xA0]), "{encoder:?}");
+        let blurred = setup.colour(&write("blurred.mp4", Look { cover: cover(false), ..Look::default() }), bar);
+        assert!(blurred[0] > 0x40 && blurred[0] < 235, "{encoder:?}: {blurred:?}");
+    }
 
     let look = Look { size: 40, bottom: 60, colour: Colour::Yellow, behind: Behind::Box, cover: None };
     let sample = setup.folder.join("sample.jpg");

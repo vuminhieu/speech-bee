@@ -261,6 +261,8 @@ export interface DubbingTools {
   doneBytes: number;
   /** Why dubbing may not work well on this computer. */
   shortcoming: string | null;
+  /** True when the best GPU has less than 11 GiB VRAM, so translation takes longer. */
+  translatesSlowly: boolean;
 }
 
 export type ToolsProgress = Pick<DubbingTools, "totalBytes" | "doneBytes">;

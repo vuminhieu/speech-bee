@@ -8,7 +8,7 @@ use super::{
     mix::RATE,
     stft::{Stft, BINS, EDGE, FRAMES, PIECE},
 };
-use crate::paths::DataRoot;
+use crate::{app_log, paths::DataRoot};
 use ort::{
     environment::Environment,
     ep::{directml::PerformancePreference, DirectML},
@@ -17,14 +17,20 @@ use ort::{
 };
 use realfft::num_complex::Complex32;
 use std::{
+    ffi::OsString,
     fs,
+    io::{self, Write},
     path::{Path, PathBuf},
     process::{Command, ExitCode},
 };
 
 /// First argument that makes the app's program do this instead of opening a window.
 const HELPER: &str = "remove-voice";
+/// Optional fifth argument that skips DirectML and runs on CPU.
+const PROCESSOR: &str = "processor";
 const SHARE: &str = "share ";
+const FAILED_MODEL: &str = "failed model";
+const FAILED_IO: &str = "failed io";
 /// The model leaves out the highest value of each frame, and was trained without the lowest ones.
 const MODEL_BINS: usize = BINS - 1;
 const EMPTY_BINS: usize = 3;
@@ -32,6 +38,74 @@ const EMPTY_BINS: usize = 3;
 const COMPENSATION: f32 = 1.022;
 /// Samples a piece adds to the result.
 const STEP: usize = PIECE - 2 * EDGE;
+
+/// Why a helper run failed, used to decide whether retrying on CPU can help.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Failure {
+    /// Loading the runtime/model or running inference failed.
+    Model,
+    /// Reading the input, checking its WAV format, or writing the output failed.
+    Io,
+    /// The helper exited without reporting an error category (for example, a native crash).
+    Crashed,
+    /// The user cancelled the job.
+    Cancelled,
+}
+
+#[derive(Debug, PartialEq)]
+enum Message {
+    Share(f64),
+    Failed(Failure),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct HelperError {
+    kind: Failure,
+    message: String,
+}
+
+fn helper_args(runtime: &Path, model: &Path, input: &Path, output: &Path, use_card: bool) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec![HELPER.into(), runtime.into(), model.into(), input.into(), output.into()];
+    if !use_card {
+        args.push(PROCESSOR.into());
+    }
+    args
+}
+
+fn parse_message(line: &str) -> Option<Message> {
+    if let Some(share) = line.strip_prefix(SHARE) {
+        return share.trim().parse().ok().map(Message::Share);
+    }
+    match line.trim() {
+        FAILED_MODEL => Some(Message::Failed(Failure::Model)),
+        FAILED_IO => Some(Message::Failed(Failure::Io)),
+        _ => None,
+    }
+}
+
+/// Only retries once on CPU when the failure may come from the graphics card.
+fn should_retry(use_card: bool, failure: Failure) -> bool {
+    use_card && matches!(failure, Failure::Model | Failure::Crashed)
+}
+
+fn run_with_fallback(
+    mut run_once: impl FnMut(bool) -> Result<(), (Failure, String)>,
+    mut on_fallback: impl FnMut(&str),
+) -> Result<(), (Failure, String)> {
+    match run_once(true) {
+        Ok(()) => Ok(()),
+        Err((kind, error)) if should_retry(true, kind) => {
+            on_fallback(&error);
+            run_once(false)
+        }
+        Err(other) => Err(other),
+    }
+}
+
+fn note_fallback(error: &str) {
+    let reason = if error.is_empty() { "helper exited without error" } else { error };
+    app_log::note("remove-voice", &format!("retrying on CPU ({reason})"));
+}
 
 /// Runs the helper process. `program` is the app's own program file; both files are 16-bit stereo WAV at 44.1 kHz.
 pub fn remove_voice(program: &Path, root: &DataRoot, input: &Path, output: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
@@ -41,11 +115,28 @@ pub fn remove_voice(program: &Path, root: &DataRoot, input: &Path, output: &Path
         return Err(format!("Chưa có mô hình tách lời tại {}.", model.display()));
     }
     let part = output.with_extension("part");
-    let mut command = Command::new(program);
-    command.arg(HELPER).args([&runtime, &model, input, &part]);
-    let removed = job
-        .run(&mut command, |line| line.strip_prefix(SHARE)?.trim().parse().ok(), on_share)
-        .map_err(|e| if job.is_cancelled() { e } else { format!("Không tách được lời gốc: {e}") })
+    let run_once = |use_card: bool| {
+        let mut command = Command::new(program);
+        command.args(helper_args(&runtime, &model, input, &part, use_card));
+        let mut failure = None;
+        let ran = job.read(&mut command, parse_message, |message| match message {
+            Message::Share(share) => on_share(share.clamp(0.0, 1.0)),
+            Message::Failed(kind) => failure = Some(kind),
+        });
+        match ran {
+            Ok(()) => {
+                on_share(1.0);
+                Ok(())
+            }
+            Err(error) => {
+                let _ = fs::remove_file(&part);
+                let kind = if job.is_cancelled() { Failure::Cancelled } else { failure.unwrap_or(Failure::Crashed) };
+                Err((kind, error))
+            }
+        }
+    };
+    let removed = run_with_fallback(run_once, note_fallback)
+        .map_err(|(kind, e)| if kind == Failure::Cancelled { e } else { format!("Không tách được lời gốc: {e}") })
         .and_then(|()| fs::rename(&part, output).map_err(|e| format!("Không ghi được {}: {e}", output.display())));
     if removed.is_err() {
         let _ = fs::remove_file(&part);
@@ -72,31 +163,45 @@ pub fn run_as_helper() -> Option<ExitCode> {
         return None;
     }
     let files: Vec<_> = args.collect();
-    let [runtime, model, input, output] = files.as_slice() else { return Some(ExitCode::FAILURE) };
-    let worked = load(Path::new(runtime), Path::new(model)).and_then(|mut session| {
-        let on_share = |share| println!("{SHARE}{share}");
-        filter(Path::new(input), Path::new(output), |left, right| infer(&mut session, left, right).map_err(|e| e.to_string()), on_share)
-    });
+    let (runtime, model, input, output, use_card) = match files.as_slice() {
+        [runtime, model, input, output] => (runtime, model, input, output, true),
+        [runtime, model, input, output, mode] if mode == PROCESSOR => (runtime, model, input, output, false),
+        _ => return Some(ExitCode::FAILURE),
+    };
+    let worked = load(Path::new(runtime), Path::new(model), use_card)
+        .map_err(|message| HelperError { kind: Failure::Model, message })
+        .and_then(|mut session| {
+            let on_share = |share| println!("{SHARE}{share}");
+            filter(Path::new(input), Path::new(output), |left, right| infer(&mut session, left, right).map_err(|e| e.to_string()), on_share)
+        });
     Some(match worked {
         Ok(()) => ExitCode::SUCCESS,
-        Err(e) => {
-            eprintln!("{e}");
+        Err(HelperError { kind, message }) => {
+            let tag = match kind {
+                Failure::Io => FAILED_IO,
+                _ => FAILED_MODEL,
+            };
+            println!("{tag}");
+            let _ = io::stdout().flush();
+            eprintln!("{message}");
             ExitCode::FAILURE
         }
     })
 }
 
-fn load(runtime: &Path, model: &Path) -> Result<Session, String> {
+fn load(runtime: &Path, model: &Path, use_card: bool) -> Result<Session, String> {
     let failed = |e: &dyn std::fmt::Display| format!("không nạp được mô hình ({e})");
     let environment = load_runtime(runtime)?;
-    // Processors often have a small graphics unit too. Without any graphics card the processor does the work.
-    let card = DirectML::default().with_performance_preference(PerformancePreference::HighPerformance).build();
-    Session::builder(&environment)
+    let mut builder = Session::builder(&environment)
         .and_then(|b| Ok(b.with_intra_threads(6)?))
         .and_then(|b| Ok(b.with_memory_pattern(false)?))
-        .and_then(|b| Ok(b.with_execution_providers([card])?))
-        .and_then(|mut b| b.commit_from_file(model))
-        .map_err(|e| failed(&e))
+        .map_err(|e| failed(&e))?;
+    if use_card {
+        // Processors often have a small graphics unit too. Without any graphics card the processor does the work.
+        let card = DirectML::default().with_performance_preference(PerformancePreference::HighPerformance).build();
+        builder = builder.with_execution_providers([card]).map_err(|e| failed(&e))?;
+    }
+    builder.commit_from_file(model).map_err(|e| failed(&e))
 }
 
 /// Replaces the spectrum of both channels by the one without voices.
@@ -135,14 +240,14 @@ fn filter(
     output: &Path,
     mut change: impl FnMut(&mut [Complex32], &mut [Complex32]) -> Result<(), String>,
     on_share: impl Fn(f64),
-) -> Result<(), String> {
-    let failed = |e: hound::Error| e.to_string();
-    let mut reader = hound::WavReader::open(input).map_err(failed)?;
+) -> Result<(), HelperError> {
+    let io_error = |e: hound::Error| HelperError { kind: Failure::Io, message: e.to_string() };
+    let mut reader = hound::WavReader::open(input).map_err(io_error)?;
     let spec = reader.spec();
     if (spec.channels, spec.sample_rate as usize, spec.bits_per_sample) != (2, RATE, 16) {
-        return Err("âm thanh đầu vào có định dạng lạ".into());
+        return Err(HelperError { kind: Failure::Io, message: "âm thanh đầu vào có định dạng lạ".into() });
     }
-    let mut writer = hound::WavWriter::create(output, spec).map_err(failed)?;
+    let mut writer = hound::WavWriter::create(output, spec).map_err(io_error)?;
     let total = reader.duration() as usize;
     let mut samples = reader.samples::<i16>();
     let stft = Stft::new();
@@ -152,16 +257,16 @@ fn filter(
         while channels[1].len() < PIECE {
             for channel in &mut channels {
                 // Silence after the end.
-                channel.push(f32::from(samples.next().transpose().map_err(failed)?.unwrap_or(0)) / 32_768.0);
+                channel.push(f32::from(samples.next().transpose().map_err(io_error)?.unwrap_or(0)) / 32_768.0);
             }
         }
         let [mut left, mut right] = channels.each_ref().map(|channel| stft.analyse(channel));
-        change(&mut left, &mut right)?;
+        change(&mut left, &mut right).map_err(|message| HelperError { kind: Failure::Model, message })?;
         let (left, right) = (stft.synthesize(&mut left), stft.synthesize(&mut right));
         let count = STEP.min(total - written);
         for (left, right) in left.iter().zip(&right).skip(EDGE).take(count) {
             for sample in [left, right] {
-                writer.write_sample((sample * 32_768.0).round() as i16).map_err(failed)?;
+                writer.write_sample((sample * 32_768.0).round() as i16).map_err(io_error)?;
             }
         }
         for channel in &mut channels {
@@ -170,7 +275,7 @@ fn filter(
         written += count;
         on_share(written as f64 / total as f64);
     }
-    writer.finalize().map_err(failed)
+    writer.finalize().map_err(io_error)
 }
 
 #[cfg(test)]

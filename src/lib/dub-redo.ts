@@ -29,7 +29,7 @@ export interface RedoStep {
   lines: number | null;
 }
 
-export function redoWork(project: Before, settings: Settings, redo: Redo, stopForReview: boolean): { steps: RedoStep[]; seconds: number } {
+export function redoWork(project: Before, settings: Settings, redo: Redo, stopForReview: boolean, translateFactor = 1): { steps: RedoStep[]; seconds: number } {
   const { finished, lines, trimmed } = project;
   const fromWords = redo.from === "words";
   const translated = lines.filter(isTranslatedAgain);
@@ -64,7 +64,7 @@ export function redoWork(project: Before, settings: Settings, redo: Redo, stopFo
   for (const step of wanted) {
     const part = share(step);
     if (part === null) continue;
-    seconds += part * stepSeconds(project.source?.seconds ?? 0, step, settings.adds, settings.burnSubtitles, language, fromWords && redo.subtitles?.inVideo);
+    seconds += part * stepSeconds(project.source?.seconds ?? 0, step, settings.adds, settings.burnSubtitles, language, fromWords && redo.subtitles?.inVideo, translateFactor);
     const count = step === "translate" ? translated.length : read.length;
     steps.push({ step, lines: part < 1 && (step === "translate" || step === "read") ? count : null });
   }

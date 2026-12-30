@@ -25,16 +25,19 @@ export function stepsFor(adds: VideoAdds): DubbingStep[] {
   return hasVoice(adds) ? ["listen", "translate", "read", "removeVoice", "mix", "write"] : ["listen", "translate", "write"];
 }
 
+/** Translation step multiplier for cards with less than 11 GiB VRAM. */
+export const translateFactor = (translatesSlowly?: boolean) => (translatesSlowly ? 2 : 1);
+
 /** Rough seconds one step takes for a video of this length. */
-export function stepSeconds(videoSeconds: number, step: DubbingStep, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage, inVideo = false): number {
+export function stepSeconds(videoSeconds: number, step: DubbingStep, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage, inVideo = false, factor = 1): number {
   const draws = hasSubtitles(adds) && burnSubtitles;
   const share = step === "write" && draws ? DRAWING : step === "listen" && inVideo ? READING_SUBTITLES : step === "listen" ? LISTENING[language] : SHARES[step];
-  return videoSeconds * WORK_PER_SECOND * share;
+  return videoSeconds * WORK_PER_SECOND * share * (step === "translate" ? factor : 1);
 }
 
 /** Rough seconds of work for a video of this length. */
-export function workSeconds(videoSeconds: number, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage = "english", inVideo = false): { all: number; untilReview: number } {
-  const time = (step: DubbingStep) => stepSeconds(videoSeconds, step, adds, burnSubtitles, language, inVideo);
+export function workSeconds(videoSeconds: number, adds: VideoAdds, burnSubtitles: boolean, language: DubbingLanguage = "english", inVideo = false, factor = 1): { all: number; untilReview: number } {
+  const time = (step: DubbingStep) => stepSeconds(videoSeconds, step, adds, burnSubtitles, language, inVideo, factor);
   return { all: stepsFor(adds).reduce((sum, step) => sum + time(step), 0), untilReview: time("listen") + time("translate") };
 }
 

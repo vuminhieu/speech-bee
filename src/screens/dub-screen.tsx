@@ -67,6 +67,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   const japaneseTools = useDubbingTools("japanese");
   const languageTools: LanguageTools = { chinese: chineseTools, japanese: japaneseTools };
   const screenTools = useDubbingTools("screenText");
+  const translatesSlowly = tools.status?.translatesSlowly ?? false;
   // The Chinese ones include those that read the picture.
   useEffect(() => void chineseTools.reload(), [screenTools.needed]);
   useEffect(() => void screenTools.reload(), [chineseTools.needed]);
@@ -144,6 +145,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
         onFilm={setFilmId}
         languageTools={languageTools}
         screenTools={screenTools}
+        translatesSlowly={translatesSlowly}
         voices={voices}
         usualVoice={usualVoice}
         usualChoices={usualChoices}
@@ -230,7 +232,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
       {current && !unfinished && (
         // Stays there while it works, so that the place in the table and all choices are kept.
         <div className="animate-scene-enter min-h-0 flex-1" hidden={!resting}>
-          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} languageTools={languageTools} screenTools={screenTools} voices={voices.voices} ahead={ahead} stopForReview={stopForReview} goTo={goTo} onApprove={isQueued ? () => void approval.approve({ id: current.id, title: current.title, film: current.film?.id ?? null }) : undefined} />
+          <DubEditor key={current.id} actions={actions} project={current} dubbing={dubbing} languageTools={languageTools} screenTools={screenTools} translatesSlowly={translatesSlowly} voices={voices.voices} ahead={ahead} stopForReview={stopForReview} goTo={goTo} onApprove={isQueued ? () => void approval.approve({ id: current.id, title: current.title, film: current.film?.id ?? null }) : undefined} />
           <DubShareNames count={approval.asked} onAnswer={approval.answer} onClose={approval.close} />
         </div>
       )}
