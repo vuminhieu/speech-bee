@@ -2,6 +2,15 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.16.0
+
+- Làm vietsub và lồng tiếng được trên máy có card AMD. Phần này còn thử nghiệm: chưa được chạy thử trọn vẹn trên máy có card AMD rời.
+- Card đồ họa chỉ cần từ 6 GB bộ nhớ, trước đây là 12 GB. RAM vẫn cần 32 GB. Card dưới 11 GB dịch chậm khoảng 2 lần, và thời gian dự kiến đã tính thêm phần này.
+- Không có bộ nén của card NVIDIA thì máy in phụ đề vào hình bằng CPU.
+- Card đồ họa bị lỗi khi đang dịch hoặc tách lời thì máy tự làm tiếp bằng CPU, chậm hơn nhưng không phải làm lại từ đầu. Dịch bằng CPU cần 14 GB RAM trống.
+- Phụ đề Nhật và Trung không có dấu chấm nhưng có dấu hỏi không còn bị gộp nhiều câu thành một.
+- Máy có card NVIDIA 12 GB vẫn chạy như trước.
+
 ## 0.15.0
 
 - Làm vietsub và lồng tiếng cho video tiếng Nhật: chọn Tiếng Nhật ở bước đầu. Lần đầu ứng dụng mời tải thêm khoảng 650 MB. Chỉ làm video tiếng Anh, tiếng Trung thì không phải tải.
