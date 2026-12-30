@@ -90,10 +90,15 @@ pub fn from_screen(shown: Vec<Shown>, language: Language) -> Vec<Line> {
     original_lines(&only_said(shown.into_iter().map(|line| (line.from, line.until, vec![line.text])).collect()), language)
 }
 
-/// Chinese and Japanese subtitles mostly have no marks. Then nobody can tell where a sentence ends or another person speaks, and each
-/// entry stays a line of its own.
+/// Chinese and Japanese subtitles often omit periods while still using `?`, `!`, or `…`, so only declarative stops or
+/// commas count as evidence that the track is punctuated. Without them, nobody can tell where a sentence ends or another
+/// person speaks, and each entry stays a line of its own.
 fn original_lines(cues: &[Cue], language: Language) -> Vec<Line> {
-    let ended = cues.iter().filter(|cue| cue.text.trim_end_matches(['"', '”', '」', ')', '）']).ends_with(['.', '?', '!', '…', '。', '？', '！', ',', '，'])).count();
+    let stops: &[char] = match language {
+        Language::English => &['.', '?', '!', '…', '。', '？', '！', ',', '，'],
+        Language::Chinese | Language::Japanese => &['。', '.', '，', ','],
+    };
+    let ended = cues.iter().filter(|cue| cue.text.trim_end_matches(['"', '”', '」', ')', '）']).ends_with(stops)).count();
     if ended * 5 < cues.len() {
         cues.iter().map(|cue| Line::new(cue.start, cue.end, cue.text.clone())).collect()
     } else {
@@ -415,5 +420,53 @@ mod tests {
         let read = |name: &str| SubtitleFile { vietnamese: true, ..Default::default() }.read(&folder.join(name), Language::Chinese, 60.0).unwrap_err();
         assert!(read("Tập 1.srt").contains("dài hơn video") && read("Tập 1.vi.srt").contains("Không đọc được câu nào"));
         fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn japanese_without_periods_keeps_each_entry_separate_despite_question_marks() {
+        let entries = ["誰だ?", "誰もいない", "帰れ", "ここに住んでる", "本当?", "はい"];
+        let text: String = entries
+            .iter()
+            .enumerate()
+            .map(|(i, line)| format!("{}\n00:00:{:02},000 --> 00:00:{:02},500\n{line}\n\n", i + 1, i + 1, i + 1))
+            .collect();
+        let lines = read_srt(&text, Language::Japanese);
+        let got: Vec<_> = lines.iter().map(|line| (line.start, line.end, line.en.as_str())).collect();
+        let want: Vec<_> = entries.iter().enumerate().map(|(i, &text)| ((i + 1) as f64, (i + 1) as f64 + 0.5, text)).collect();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn chinese_without_periods_keeps_each_entry_separate_despite_questions_and_exclamations() {
+        let entries = ["你是谁？", "没有人", "快跑！", "我住在这儿", "真的吗？", "是的"];
+        let text: String = entries
+            .iter()
+            .enumerate()
+            .map(|(i, line)| format!("{}\n00:00:{:02},000 --> 00:00:{:02},500\n{line}\n\n", i + 1, i + 1, i + 1))
+            .collect();
+        let lines = read_srt(&text, Language::Chinese);
+        let got: Vec<_> = lines.iter().map(|line| (line.start, line.end, line.en.as_str())).collect();
+        let want: Vec<_> = entries.iter().enumerate().map(|(i, &text)| ((i + 1) as f64, (i + 1) as f64 + 0.5, text)).collect();
+        assert_eq!(got, want);
+    }
+
+    #[test]
+    fn japanese_and_chinese_with_periods_still_merge_split_sentences() {
+        let cue = |start: f64, end: f64, text: &str| Cue { start, end, text: text.into() };
+        let ja = original_lines(&[cue(1.0, 2.0, "今日はどこへ"), cue(2.1, 3.0, "行くつもりですか。"), cue(4.0, 5.0, "東京へ行きます。")], Language::Japanese);
+        assert_eq!(ja.iter().map(|l| (l.start, l.end, l.en.as_str())).collect::<Vec<_>>(), [(1.0, 3.0, "今日はどこへ行くつもりですか。"), (4.0, 5.0, "東京へ行きます。")]);
+
+        let zh = original_lines(&[cue(1.0, 2.0, "我以为"), cue(2.1, 3.0, "你不会来了。"), cue(4.0, 5.0, "我来了。")], Language::Chinese);
+        assert_eq!(zh.iter().map(|l| (l.start, l.end, l.en.as_str())).collect::<Vec<_>>(), [(1.0, 3.0, "我以为你不会来了。"), (4.0, 5.0, "我来了。")]);
+    }
+
+    #[test]
+    fn english_punctuation_detection_is_unchanged() {
+        let cue = |start: f64, end: f64, text: &str| Cue { start, end, text: text.into() };
+        let punctuated = original_lines(&[cue(1.0, 2.0, "Do you really"), cue(2.1, 3.0, "want to go?"), cue(4.0, 5.0, "Run now!")], Language::English);
+        assert_eq!(punctuated.iter().map(|l| (l.start, l.end, l.en.as_str())).collect::<Vec<_>>(), [(1.0, 3.0, "Do you really want to go?"), (4.0, 5.0, "Run now!")]);
+
+        let plain = original_lines(&[cue(1.0, 2.0, "Hello there"), cue(2.1, 3.0, "How are you")], Language::English);
+        assert_eq!(plain.iter().map(|l| (l.start, l.end, l.en.as_str())).collect::<Vec<_>>(), [(1.0, 2.0, "Hello there"), (2.1, 3.0, "How are you")]);
     }
 }
