@@ -3,7 +3,7 @@
 use super::Store;
 use crate::dubbing::{
     look::Look,
-    project::{Adds, Kind, OriginalVoice},
+    project::{Adds, AskedWords, Kind, Language, OriginalVoice},
 };
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 
@@ -33,8 +33,7 @@ pub enum Motion {
     Reduced,
 }
 
-/// What the last new dubbing was started with. The language is not among it: with the wrong one the whole work is for
-/// nothing, so it is chosen for each video.
+/// Options carried over from the last new dubbing. Source language and words source are stored separately in `DubbingStart`.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DubbingChoices {
@@ -44,6 +43,14 @@ pub struct DubbingChoices {
     pub burn_subtitles: bool,
     #[serde(default)]
     pub look: Look,
+}
+
+/// Source language and words source of the last dubbing that actually started.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DubbingStart {
+    pub language: Language,
+    pub words: AskedWords,
 }
 
 /// `None` is what was never chosen.
@@ -57,6 +64,7 @@ pub struct Settings {
     pub text_size: Option<TextSize>,
     pub motion: Option<Motion>,
     pub dubbing_choices: Option<DubbingChoices>,
+    pub dubbing_start: Option<DubbingStart>,
 }
 
 impl Store {
@@ -69,6 +77,7 @@ impl Store {
             text_size: self.setting("textSize"),
             motion: self.setting("motion"),
             dubbing_choices: self.setting("dubbingChoices"),
+            dubbing_start: self.setting("dubbingStart"),
         }
     }
 
@@ -93,6 +102,9 @@ impl Store {
         }
         if let Some(choices) = new.dubbing_choices {
             values.push(("dubbingChoices", json(serde_json::to_string(&choices))?));
+        }
+        if let Some(start) = new.dubbing_start {
+            values.push(("dubbingStart", json(serde_json::to_string(&start))?));
         }
         self.with(|db| {
             let change = db.transaction()?;

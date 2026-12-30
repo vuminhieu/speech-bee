@@ -109,9 +109,9 @@ Các thư mục sau chỉ có trên máy, không đưa lên Git: `engines/`, `mo
 src/                    Giao diện React
 ├── styles/theme.css    Màu, font, bo góc: đổi giao diện ở đây
 ├── screens/            Sáu màn hình: dub, speak, transcribe, voices, storage, settings
-├── components/         Thành phần của các màn. Phần lồng tiếng bắt đầu bằng `dub-`
+├── components/         Thành phần của các màn. Phần lồng tiếng bắt đầu bằng `dub-` (`dub-subtitle-overlay.tsx`, `dub-words-source.tsx`, `close-dialog.tsx`, …)
 ├── components/ui/      Component shadcn/ui, sửa trực tiếp được
-├── hooks/              Trạng thái dùng chung: lồng tiếng, hàng đợi, phim, giọng, bản đọc, kéo thả tệp, cài đặt
+├── hooks/              Trạng thái dùng chung: lồng tiếng, hàng đợi, phim, giọng, bản đọc, kéo thả tệp, cài đặt, chặn đóng cửa sổ (`use-close-guard.ts`)
 ├── components/split-view.tsx  Hai khung với vạch kéo được, dùng ở mọi màn trừ phần Giao diện và Cập nhật
 ├── lib/pane-width.ts   Giới hạn và cách đổi bề rộng khung; có test
 ├── lib/playback.ts     Mỗi lúc chỉ phát một âm thanh
@@ -119,6 +119,9 @@ src/                    Giao diện React
 ├── lib/dub-state.ts    Chữ và nút theo trạng thái bản lồng tiếng; có test
 ├── lib/dub-result.ts   Ba loại video, bước cần làm và thời gian dự kiến; có test
 ├── lib/dub-summary.ts  Tóm tắt các lựa chọn, hiện ở mục đang đóng; có test
+├── lib/dub-start.ts    Điền sẵn tiếng gốc/nguồn lời, kiểm tra nhãn track và ánh xạ nguồn lời; có test
+├── lib/dub-cues.ts     Tìm lượt phụ đề theo mốc thời gian cho khung xem trước; có test
+├── lib/unsaved-text.ts Theo dõi ô câu chưa lưu, lưu trước khi đóng hoặc cập nhật app; có test
 ├── lib/storage-items.ts  Lọc, sắp, chọn trên màn Dung lượng; có test
 ├── lib/settings.ts     Lựa chọn lúc mở app, chuyển lựa chọn của bản cũ; có test
 ├── lib/word-list.ts    Tìm trong bảng cách đọc; có test
@@ -136,6 +139,7 @@ src/                    Giao diện React
 └── lib/api.ts          Lời gọi sang Rust, có kiểu; phần lồng tiếng ở dubbing-api.ts, hàng đợi ở dub-queue-api.ts, phim ở film-api.ts, dữ liệu đã lưu ở saved-api.ts, dung lượng ở storage-api.ts, cài đặt ở settings-api.ts
 src-tauri/src/          Phần Rust
 ├── commands.rs         Các lệnh giao diện gọi được
+├── closing.rs          Chặn đóng cửa sổ để giao diện kịp lưu câu đang sửa, có hạn 3 giây phòng treo
 ├── tts.rs              Mở, gọi và tắt engine VieNeu
 ├── text_chunks.rs      Cắt văn bản dài thành từng phần
 ├── speech.rs           Đọc từng phần, ghép thành một WAV, báo tiến độ, hủy
@@ -151,10 +155,11 @@ src-tauri/src/          Phần Rust
 ├── ffmpeg.rs           Xem video, lấy tiếng, đổi tốc độ
 ├── dubbing/            VietSub và Thuyết Minh: lồng tiếng, phụ đề video
 │   ├── commands.rs     Các lệnh của màn VietSub và Thuyết Minh
+│   ├── sound_language.rs  Đọc nhãn ngôn ngữ luồng tiếng của video (`sound_languages`)
 │   ├── library.rs      Danh sách bản lồng tiếng; mỗi lúc chỉ một việc chạy
 │   ├── project.rs, edit.rs   Hồ sơ trên đĩa; sửa gì thì phải làm lại bước nào
 │   ├── film.rs, film_commands.rs   Phim nhiều tập: tên, số tập, nơi lưu, dựng lại khi mất kho
-│   ├── video_names.rs, remake.rs   Tên và chỗ của tệp ghi ra, lần đầu và những lần sau
+│   ├── video_names.rs, remake.rs, export_place.rs   Tên, chỗ lưu và kiểm tra an toàn khi xuất hoặc ghi đè video
 │   ├── exports.rs      Video nào do app ghi và được phép vào Thùng rác
 │   ├── tools.rs, computer.rs   Tải phần lồng tiếng từ trong app; xem máy có đủ mạnh không
 │   ├── run.rs, job.rs  Chạy một hồ sơ và báo tiến độ; hủy từ luồng khác
@@ -211,12 +216,15 @@ src-tauri/src/          Phần Rust
   - Bề rộng khung và thanh bên nằm trong `localStorage`; cỡ chữ nằm trong SQLite cùng các cài đặt khác.
 - **Giọng nhân bản** lưu ở `engines/vieneu/voices/`. Engine không có lệnh đổi tên, nên app sửa trường `name` trong tệp JSON và chép nguyên văn phần còn lại; engine đọc lại tệp mỗi lần liệt kê.
 - **Lựa chọn về giọng** (yêu thích, ẩn, tên mới của giọng có sẵn) nằm ở bảng `voices` trong SQLite, theo `id` của engine. `with_voice_choices` ghép chúng vào danh sách; kho hỏng thì vẫn đủ giọng với tên gốc. Luật giọng nào hiện ở đâu nằm trong `src/lib/voice-list.ts`.
+- **Chặn đóng cửa sổ và tự lưu câu đang sửa** (`src-tauri/src/closing.rs`, `src/lib/unsaved-text.ts`, `src/hooks/use-close-guard.ts`, `src/components/close-dialog.tsx`):
+  - `closing::on_window_event` chặn `CloseRequested` ở Rust và phát sự kiện `close-asked` sang giao diện; giao diện gọi `close_guard_ready` khi sẵn sàng, `close_heard` để báo đã nhận và `close_app` khi lưu xong hoặc người dùng chọn vẫn đóng. Rust đặt hạn 3 giây phòng giao diện bị treo (tự đóng và ghi log).
+  - Các ô sửa câu (`useSavedText`) đăng ký vào `unsaved-text.ts` khi có chữ khác bản đã lưu; `useDubbing` đăng ký `saveAll()` qua `onBeforeClose`. Khi đóng hoặc trước khi khởi động lại cập nhật (`confirmBeforeUpdate` trong `use-updates.ts`), ứng dụng chờ lưu tối đa 5 giây; lưu lỗi thì hiện `CloseDialog` với nút **Thử lại** / **Ở lại** và **Vẫn đóng** / **Vẫn cập nhật**.
 - **Lồng tiếng** chạy sáu bước: chép lời, dịch, đọc, tách lời, trộn tiếng, ghi video. Tiếng đã trộn (`dubbed.wav`) là tiếng nghe thử trong app và cũng là tiếng được ghi vào video. Bước đã xong được ghi trong `project.json`, nên tắt app rồi vẫn làm tiếp.
   - **Loại video** là `adds` trong `project.json`: `both`, `subtitles`, `voice`; thiếu trường này là `both`. `Project::needs` cho biết bước nào cần. Bước không cần vẫn giữ dấu đã xong, nên đổi qua lại không phải đọc lại; đổi loại chỉ bỏ bước ghi video.
-  - Vietsub dùng `cues_for_original`: bản dịch đầy đủ `vi`, theo giờ lời gốc. Hai loại kia dùng `spoken` và `placed`. `linesFor` trong `dub-lines.ts` tính y như vậy cho phần xem trước; sửa một bên thì sửa cả bên kia.
+  - **Xem trước phụ đề trong trình phát:** Rust tính sẵn danh sách lượt `Dubbing.cues` bằng `cues_for_preview` trong `src-tauri/src/dubbing/subtitles.rs` (dùng chung `cues_for_original` cho Vietsub và `split` cho câu đã đọc). Giao diện tìm lượt theo mốc thời gian bằng `cueAt` (`src/lib/dub-cues.ts`) gắn với `requestVideoFrameCallback` trong `dub-player.tsx`, tính kích thước/vị trí chữ và vùng che bằng `previewTextMetrics`/`previewCoverMetrics` (`src/lib/dub-look.ts`), và vẽ bằng `DubSubtitleOverlay` (CSS container queries co đúng khung hình video, bỏ viền đen letterbox). Trạng thái tạm ẩn vùng che (`coverHidden`) chỉ nằm cục bộ trong `DubPlayer`, không gửi về Rust.
   - MP4 và MOV không tắt được phụ đề: không luồng nào là mặc định thì ffmpeg tự bật luồng đầu. Vì vậy khi không được hiện phụ đề, `write_video` bỏ hẳn các luồng đó, chỉ MKV giữ lại.
   - `run_dubbing` với `write: true` (lần đầu và "Làm tiếp") chạy tới khi có tệp cạnh video gốc, chọn tên còn trống; nơi người dùng đã chọn mà chưa ghi được thì vẫn giữ. Sau khi sửa lời, "Cập nhật giọng" dùng `write: false` nên chỉ làm tiếng; người dùng tự xuất lại.
-  - **Tạo lại video** (`remake_dubbing`, `remake.rs`) làm trọn từ đọc tới ghi mà không hỏi nơi lưu. Tệp mới nằm cạnh bản mới nhất còn trên máy. Chỉ ghi đè tệp app đã ghi, chưa ai đổi, cùng loại, và không là video gốc của bản nào; kiểm lại ngay trước bước ghi vì bước đọc có thể rất lâu. Dừng giữa chừng thì `output` trỏ về bản cũ.
+  - **Xuất video** (`export_plan`, `export_dubbing`, `export_place.rs`) gộp đường xuất tệp mới và ghi đè bản cũ. Tệp mới dùng `MoveFileExW` không thay thế nên không bao giờ đè tệp có sẵn; **Đổi chỗ lưu…** giới hạn đường dẫn tối đa 240 ký tự, còn `play_dubbed_video` ("Xem video") chỉ mở MP4, MOV, MKV. Ghi đè chỉ mở khi đúng bản xuất gần nhất của app, cùng kiểu (`Export.adds`), chưa ai sửa, không chỉ đọc, không đang mở và không là video gốc của bản nào (kể cả gốc đã dời); ứng dụng kiểm lại trước khi ghi và lần cuối ngay trước khi đổi tên. Dừng trước mốc đổi tên thì cấu hình trả về như cũ và chỉ báo "bản cũ còn nguyên" khi Rust vừa so dấu khớp trên đĩa; dừng sau mốc thì báo rõ video mới đã được lưu. Mọi lần ghi video (lần tạo đầu, hàng đợi, phim, Xuất video, Làm tiếp và chạy từ Tùy chọn) ghi tệp tạm theo mẫu ngắn `speech-bee-<8hex>.part` vào `stale_parts` để lần mở app sau dọn ở luồng nền (chỉ xóa đúng mẫu đó; tệp tạm nội bộ trong thư mục project dùng `<tên>.part` cố định). Khi app tắt giữa lúc xuất từ hộp thoại Xuất video, `pending_export` trả cấu hình cũ và hiện thông báo **Làm tiếp** (luôn ở chế độ tệp mới, không lưu quyền ghi đè; không khẳng định bản cũ còn nguyên).
   - **Duyệt bản dịch:** `approved` trong `project.json` là `false` thì `last_allowed` không cho việc nào qua bước dịch, dù màn hình yêu cầu gì. Thiếu trường này nghĩa là đã duyệt, nên bản cũ không bị hỏi. Đừng thêm "Duyệt" thành một `Step`: bản đã xong sẽ thành chưa xong.
   - **Tiếng gốc** là `language` trong `project.json`; thiếu là tiếng Anh. Lời gốc luôn nằm ở trường `en`, kể cả tiếng Trung: đổi tên trường sẽ làm hỏng hồ sơ cũ. Mô hình tiếng Trung ở danh sách tải riêng để người chỉ làm tiếng Anh không bị chặn.
   - **Chép lời tiếng Trung:** Silero VAD cắt theo khoảng lặng, Qwen3-ASR chép, rồi bộ căn tìm mốc từng chữ. Đừng bỏ bước cắt: qua khoảng lặng dài, bộ căn đặt chữ lệch tới 3,4 giây. Bảng tên được đưa làm gợi ý; với tiếng động ngắn, mô hình có khi chép lại cả bảng hoặc lặp mãi, nên `repeats_hints` và `is_too_much` bắt nghe lại rồi bỏ.
@@ -233,7 +241,7 @@ src-tauri/src/          Phần Rust
   - **Rút gọn câu** (`shorter` trong `translate_prompt.rs`): máy chỉ được bỏ bớt chữ, không được viết lại, vì viết lại hay sai nghĩa. `same_meaning.rs` từ chối câu mất phủ định, mất dấu hỏi, mất số, hoặc mất chữ nối như "cho", "với". Câu bị từ chối hai lần thì giữ nguyên và đọc nhanh hơn. Hỏi lại máy "nghĩa có giữ nguyên không" không dùng được: nó trả lời "không" cho gần như mọi câu.
   - **Xưng hô:** đã đo, mô hình dịch chỉ giữ được một chiều dù dặn thế nào, kể cả khi biết ai nói từng câu; hỏi lại từng câu để sửa xưng hô thì hỏng lời dịch. Với tiếng Anh, câu dặn còn làm sai thêm, nên `DubAddressNote` chỉ hiện cho phim tiếng Trung. Vì vậy phần đổi khi duyệt dùng luật thay chữ, không hỏi mô hình.
   - Đổi tiếng gốc xóa mọi câu và các tệp âm thanh, vì mỗi tiếng có thể là một luồng khác.
-  - **Tùy chọn** của video đã làm (`dub-options.tsx`) gọi `redo_dubbing` (`redo.rs`): áp dụng lựa chọn mới rồi quên từ bước ghi, bước dịch hoặc từ đầu; `remake_dubbing` hay `run_dubbing` làm phần còn lại. Mọi thứ có thể khiến video không làm được (tệp phụ đề hỏng, thiếu chỗ, không ghi đè được) được thử trên bản sao trước khi bỏ lời cũ. `dub-redo.ts` tính các bước và thời gian để hiện ra, nên đổi luật ở `edit.rs` thì sửa cả ở đó.
+  - **Tùy chọn** của video đã làm (`dub-options.tsx`) gọi `redo_dubbing` (`redo.rs`): áp dụng lựa chọn mới rồi quên từ bước ghi, bước dịch hoặc từ đầu; `export_dubbing` (luôn lưu tệp mới) hay `run_dubbing` làm phần còn lại. Mọi thứ có thể khiến video không làm được (tệp phụ đề hỏng, thiếu chỗ) được thử trên bản sao trước khi bỏ lời cũ. `dub-redo.ts` tính các bước và thời gian để hiện ra, nên đổi luật ở `edit.rs` thì sửa cả ở đó.
   - Sửa câu gốc khi chờ duyệt chỉ xóa bản dịch của câu đó, trừ câu người dùng tự viết hoặc giữ tiếng gốc. Dịch lại theo lô, vì nạp mô hình mất khoảng 10 giây và nó không ở chung card với bộ đọc được. Trong lúc đó bước dịch vẫn tính là xong; `translate_missing` mở lại nó khi chạy.
   - Hình chỉ được chép (`-c:v copy`), trừ khi in phụ đề vào hình. Vietsub chép cả tiếng gốc. Các test trong `write_video_tests.rs` so mã băm và mốc thời gian từng khung; đừng nới chúng.
   - **Tự kiểm video** (`check_video.rs`, phép so ở `compare.rs`) chạy cuối bước ghi. Kết quả nằm trong `problems` của `Export`; `None` là chưa kiểm. Kiểm lỗi hay bị hủy thì video vẫn tính là đã ghi.
@@ -259,7 +267,10 @@ src-tauri/src/          Phần Rust
   - **Kiểu phụ đề** (`look.rs`, `src/lib/dub-look.ts`): cỡ và độ cao tính theo 1/288 chiều cao hình, như ffmpeg làm với SRT. Kiểu mặc định phải cho đúng bộ lọc cũ. `draw_sample` dùng chung bộ lọc với bước ghi video, nên hình xem trước luôn đúng. `LookPreview` là hình, `LookChoices` là các lựa chọn; màn chuẩn bị (`dub-setup.tsx`) và cửa sổ Tùy chọn dùng chung.
   - **Logo TikTok** (`screen_logos.rs`) đổi chỗ vài giây một lần nên `fixed` không bắt được. Nó được đọc thành hai khối riêng, cách khối phụ đề, nên bỏ theo từng khối trong một hình: `@tên` luôn bỏ; “TikTok” bỏ khi nằm lệch một bên hoặc cùng hình có `@tên`, còn đứng một mình ở giữa thì có thể là lời nói. Đo trên một video; logo của nền tảng khác chưa làm. `screen-text.json` cũ chỉ được đọc lại khi trong đó có thể có logo.
   - **Che khi có chữ** (`cover_times.rs`, `dub-cover.tsx`): `screen-text.json` trong thư mục dự án giữ chỗ và giờ có chữ. Bước nghe tạo tệp này khi đọc hình; chưa có thì bước ghi video tự đọc. Giờ che dài thêm 0,5 giây mỗi đầu, đưa cho ffmpeg qua tệp của bộ lọc `sendcmd` vì ghi thẳng vào lệnh thì quá dài cho Windows. Không rõ giờ thì che suốt và ghi `alwaysCovered`. Chữ đứng yên chỉ được bỏ qua khi giống hệt nhau, không xét theo chỗ: các câu hát dài bằng nhau từng bị nhầm thành logo.
-  - **Phụ đề có sẵn trong video** (`video_subtitles.rs`, `Project.words_from`): thử lớp phụ đề trong tệp trước, rồi mới đọc hình, đều ở bước `Listen`. Không thấy thì nghe như thường và ghi `notInVideo`, vì hàng đợi chạy đêm không có ai chọn lại. Phụ đề Trung thường không có dấu câu, nên mỗi dòng phụ đề là một câu (`original_lines`), kể cả từ tệp `.srt`.
+  - **Nguồn lời và điền sẵn khi tạo mới** (`dubbing/sound_language.rs`, `dubbing/project.rs`, `saved/settings.rs`, `src/lib/dub-start.ts`, `src/components/dub-words-source.tsx`):
+    - Lệnh `sound_languages` đọc nhãn ngôn ngữ của các luồng tiếng trong danh sách video (`SoundLanguage`, dùng chung với `ffmpeg.rs`, giới hạn thời gian 15 giây). `subtitles_beside` nhận danh sách đường dẫn video (`Vec<PathBuf>`) và trả về `Vec<Option<PathBuf>>` để tìm tệp phụ đề cạnh video cho cả lô nhiều tập; tệp phụ đề tự chọn giới hạn tối đa 20 MB (`subtitle_file.rs`).
+    - Lựa chọn tiếng gốc và nguồn lời của lần bắt đầu gần nhất lưu dưới khóa `dubbingStart` trong SQLite settings (`saved/settings.rs`). Mỗi `project.json` lưu `asked_words` (`AskedWords`: `listen`, `video`, `sourceFile`, `vietnameseFile`); `Summary.asked_words` lấy từ `Project::effective_asked_words()` để điền sẵn theo tập gần nhất của phim.
+    - **Phụ đề có sẵn trong video** (`video_subtitles.rs`, `Project.words_from`): thử lớp phụ đề trong tệp trước, rồi mới đọc hình, đều ở bước `Listen`. Không thấy thì nghe như thường và ghi `notInVideo`, vì hàng đợi chạy đêm không có ai chọn lại. Phụ đề Trung thường không có dấu câu, nên mỗi dòng phụ đề là một câu (`original_lines`), kể cả từ tệp `.srt`.
   - Dải đọc luôn chừa thêm một dòng ở trên và dưới: phụ đề hai dòng có khi quá hiếm để lọt vào khung lấy mẫu, mà sót dòng là mất lời.
   - Tiếng Việt đọc ra mất dấu nên trông giống tiếng Anh. `is_spoken` phân biệt bằng những từ tiếng Anh nào cũng cần.
   - **Tệp phụ đề có sẵn** (`subtitle_file.rs`): tệp tiếng Việt cho những câu có `en` rỗng. Câu như vậy không bao giờ được dịch lại.

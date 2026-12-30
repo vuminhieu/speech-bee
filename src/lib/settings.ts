@@ -1,5 +1,6 @@
 import type { DubbingSettings } from "@/lib/dubbing-api";
 import { USUAL_LOOK } from "./dub-look.ts";
+import type { LastStart } from "./dub-start.ts";
 
 /** Choices from the settings screen. */
 export type ThemeChoice = "light" | "dark" | "system";
@@ -23,6 +24,7 @@ export interface Settings {
   textSize: TextSize | null;
   motion: MotionChoice | null;
   dubbingChoices: DubbingChoices | null;
+  dubbingStart: LastStart | null;
 }
 
 /** What earlier versions kept in `localStorage`, as it is written there. */
@@ -35,6 +37,7 @@ export interface StartSettings {
   textSize: TextSize;
   motion: MotionChoice;
   dubbingChoices: DubbingChoices;
+  dubbingStart: LastStart | null;
   /** Choices of an earlier version that still have to be saved in the new place. */
   toMove: Settings | null;
 }
@@ -50,6 +53,7 @@ export function startSettings(saved: Settings | undefined, old: OldSettings): St
     textSize: saved?.textSize ?? "normal",
     motion: saved?.motion ?? "system",
     dubbingChoices: saved?.dubbingChoices ?? USUAL_CHOICES,
-    toMove: theme !== null || autoUpdateCheck !== null ? { theme, autoUpdateCheck, dubbingVoice: null, textSize: null, motion: null, dubbingChoices: null } : null,
+    dubbingStart: saved?.dubbingStart ?? null,
+    toMove: theme !== null || autoUpdateCheck !== null ? { theme, autoUpdateCheck, dubbingVoice: null, textSize: null, motion: null, dubbingChoices: null, dubbingStart: null } : null,
   };
 }

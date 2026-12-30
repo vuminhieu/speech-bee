@@ -7,6 +7,7 @@ use super::{
     look::Cover,
     project::Line,
     subtitles::Cue,
+    write_video::long_path,
 };
 use crate::ffmpeg::{Ffmpeg, Video};
 use std::{
@@ -43,7 +44,7 @@ pub struct Sound<'a> {
 /// Where something seems wrong, or nothing. Fails when it could not look, which says nothing about the video.
 pub fn check(ffmpeg: &Ffmpeg, video: &Finished, job: &Job, on_share: impl Fn(f64)) -> Result<Vec<Problem>, String> {
     // Not to be mistaken for a check that failed: nobody can play it.
-    if video.path.is_file() && ffmpeg.probe(video.path).is_err() {
+    if long_path(video.path).is_file() && ffmpeg.probe(video.path).is_err() {
         job.check()?;
         return Ok(vec![Problem { fault: Fault::Unreadable, from: 0.0, until: video.original.seconds }]);
     }
@@ -95,7 +96,7 @@ fn shorter(ffmpeg: &Ffmpeg, video: &Finished, job: &Job) -> Result<Vec<Problem>,
 /// When the last frame is shown, as the file says, to within a quarter of a second.
 fn last_picture(ffmpeg: &Ffmpeg, path: &Path, job: &Job) -> Result<f64, String> {
     let mut command = Command::new(ffmpeg.program("ffprobe"));
-    command.args(["-v", "error", "-select_streams", "V:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0"]).arg(path);
+    command.args(["-v", "error", "-select_streams", "V:0", "-show_entries", "packet=pts_time", "-of", "csv=p=0"]).arg(long_path(path));
     // A film has more than a hundred thousand frames, and not each one has to be told.
     let told = Cell::new(f64::MIN);
     let later = move |line: &str| {
@@ -232,7 +233,7 @@ fn pictures(ffmpeg: &Ffmpeg, path: &Path, moments: &[f64], folder: &Path, job: &
     command.args(["-nostdin", "-hide_banner", "-v", "error", "-y"]);
     for moment in moments {
         // Many threads would need gigabytes for large pictures.
-        command.args(["-threads", "2", "-ss", &format!("{moment:.3}"), "-i"]).arg(path);
+        command.args(["-threads", "2", "-ss", &format!("{moment:.3}"), "-i"]).arg(long_path(path));
     }
     let file = |i: usize| folder.join(format!("{i}.gray"));
     for i in 0..moments.len() {

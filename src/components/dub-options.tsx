@@ -1,4 +1,4 @@
-import { ArrowsClockwiseIcon, FileTextIcon, FilmSlateIcon, type Icon, TranslateIcon } from "@phosphor-icons/react";
+import { FilePlusIcon, FileTextIcon, FilmSlateIcon, type Icon, TranslateIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { Tabs } from "radix-ui";
 import { type ReactNode, useState } from "react";
@@ -8,6 +8,7 @@ import { DubResult } from "@/components/dub-result";
 import { DubTranslationOptions, DubVoiceOptions, OPTION_GROUPS } from "@/components/dub-settings";
 import { SubtitleFileButton } from "@/components/dub-subtitle-file";
 import { DubScreenTools } from "@/components/dub-video-subtitles";
+import { DubWordsSource, type WordsSourceOption } from "@/components/dub-words-source";
 import { SegmentedChoice } from "@/components/segmented-choice";
 import {
   AlertDialog,
@@ -24,29 +25,24 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog";
 import { type DubbingToolsState, lacksToolsFor, type LanguageTools } from "@/hooks/use-dubbing-tools";
 import type { Voice } from "@/lib/api";
+import { optionsFooterState } from "@/lib/dub-export";
 import { asksForTranslation, canTranslateAgain, describeWork, isSame, isUpToDate, type Redo, redoWork } from "@/lib/dub-redo";
 import { hasSubtitles, hasVoice, RESULTS, translateFactor } from "@/lib/dub-result";
 import { describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
-import { canRemake } from "@/lib/dub-state";
+import { hasVideo } from "@/lib/dub-state";
 import { type Dubbing, type DubbingLanguage, type DubbingSettings, IN_VIDEO, LANGUAGES, languageName, type SubtitleSource } from "@/lib/dubbing-api";
-import { fileName } from "@/lib/format";
 import { roughDuration } from "@/lib/speech-estimate";
 
 
 /** Where the words come from. */
 type Words = "keep" | "listen" | "video" | "source" | "vietnamese";
-const WORDS: { id: Words; name: string; about: string }[] = [
-  { id: "keep", name: "Giữ nguyên", about: "Dùng lời đang có trong bản này." },
-  { id: "listen", name: "Nghe lại", about: "Máy nghe và dịch lại từ đầu, dùng tên riêng ghi ở mục Bản dịch." },
-  { id: "video", name: "Trong video", about: "Lấy lời từ phụ đề in trong hình hoặc đi kèm video. Máy không nghe, chỉ dịch. Không tìm thấy phụ đề thì máy tự nghe." },
-  { id: "source", name: "Tệp tiếng gốc", about: "Lấy lời từ tệp phụ đề tiếng gốc. Máy không phải nghe, chỉ dịch." },
-  { id: "vietnamese", name: "Tệp tiếng Việt", about: "Lấy lời từ tệp phụ đề tiếng Việt. Máy không nghe và không dịch." },
+const WORDS: WordsSourceOption<Words>[] = [
+  { id: "keep", name: "Giữ nguyên", hint: "Lời đang có", about: "Dùng lời đang có trong bản này." },
+  { id: "listen", name: "Nghe lại", hint: "Máy nghe rồi dịch", about: "Máy nghe và dịch lại từ đầu, dùng tên riêng ghi ở mục Bản dịch." },
+  { id: "video", name: "Phụ đề trong video", hint: "Tự tìm sẵn trong video", about: "Lấy phụ đề in trong hình hoặc đi kèm video; không tìm thấy thì máy tự nghe." },
+  { id: "source", name: "Tệp tiếng gốc", hint: "Dùng .srt / .vtt", about: "Lấy lời từ tệp phụ đề tiếng gốc. Máy không phải nghe, chỉ dịch." },
+  { id: "vietnamese", name: "Tệp tiếng Việt", hint: "Không cần dịch", about: "Lấy lời từ tệp phụ đề tiếng Việt. Máy không nghe và không dịch." },
 ];
-
-const PLACES = [
-  { id: "new", name: "Tệp mới" },
-  { id: "replace", name: "Ghi đè" },
-] as const;
 
 const GROUPS = { ...OPTION_GROUPS, words: { name: "Nguồn lời", icon: FileTextIcon } } satisfies Record<string, { name: string; icon: Icon }>;
 type Group = keyof typeof GROUPS;
@@ -62,7 +58,7 @@ interface Props {
   stopForReview: boolean;
   /** Closed without making anything. */
   onClose: (settings: DubbingSettings) => void;
-  onRedo: (settings: DubbingSettings, redo: Redo, stopForReview: boolean, replace: boolean) => void;
+  onRedo: (settings: DubbingSettings, redo: Redo, stopForReview: boolean) => void;
 }
 
 /** Everything that was decided when the video was new, and a button that makes it again with other choices. Give it a new key each time it opens. */
@@ -75,7 +71,6 @@ export function DubOptions({ open, project, voices, languageTools, screenTools, 
   /** Null as long as it follows from what was changed. */
   const [chosenTranslate, setTranslate] = useState<boolean | null>(null);
   const [stop, setStop] = useState(stopForReview || reviewing);
-  const [replace, setReplace] = useState(false);
   const [asking, setAsking] = useState(false);
 
   const change = (part: Partial<DubbingSettings>) => setSettings((previous) => ({ ...previous, ...part }));
@@ -88,7 +83,7 @@ export function DubOptions({ open, project, voices, languageTools, screenTools, 
   const translate = translatable && (chosenTranslate ?? isTold);
   const redo: Redo = words !== "keep" ? { from: "words", language, subtitles } : translate ? { from: "translation" } : { from: "video" };
 
-  const isRemake = canRemake({ ...project, waitsForReview: false });
+  const hadVideo = hasVideo(project);
   const stops = stop && redo.from !== "video";
   const work = redoWork(project, settings, redo, stop, translateFactor(translatesSlowly));
   const readAloud = hasVoice(settings.adds);
@@ -97,7 +92,7 @@ export function DubOptions({ open, project, voices, languageTools, screenTools, 
   const lacksModels = redo.from === "words" && lacksToolsFor(languageTools, language);
   const lacksReader = words === "video" && !lacksModels && (!screenTools.status || screenTools.needed);
   const changed = !isSame(project, settings);
-  const fits = project.lastVideo !== null && project.lastVideoFits && settings.adds === adds;
+  const upToDate = isUpToDate(project, settings, redo);
   /** Nothing is made while an old translation still has to be approved. */
   const onlySaves = reviewing && redo.from === "video";
 
@@ -132,18 +127,15 @@ export function DubOptions({ open, project, voices, languageTools, screenTools, 
     translation: describeTranslation(settings),
     words: WORDS.find(({ id }) => id === words)?.name ?? "",
   };
-  const start = () => onRedo(settings, redo, stop, fits && replace);
+  const start = () => onRedo(settings, redo, stop);
   const shownGroups = (Object.keys(GROUPS) as Group[]).filter((group) => group !== "voice" || readAloud);
-  const { icon: MainIcon, name: mainName } = stops
-    ? { icon: TranslateIcon, name: words === "vietnamese" ? "Lấy lời để duyệt" : "Dịch lại để duyệt" }
-    : isRemake
-      ? { icon: ArrowsClockwiseIcon, name: "Tạo lại video" }
-      : { icon: FilmSlateIcon, name: "Tạo video" };
+  const footer = optionsFooterState({ changed, onlySaves, redoFrom: redo.from, stops, hadVideo, upToDate });
+  const MainIcon = stops ? TranslateIcon : hadVideo || redo.from !== "video" ? FilePlusIcon : FilmSlateIcon;
 
   return (
     <Dialog open={open} onOpenChange={(isOpen) => !isOpen && onClose(settings)}>
       <DialogContent title="Tùy chọn" className="h-[46rem] max-w-5xl" bodyClassName="flex flex-1 flex-col overflow-hidden p-0">
-        <DialogDescription className="sr-only">Phụ đề, giọng đọc, bản dịch và nguồn lời của video, rồi tạo lại video</DialogDescription>
+        <DialogDescription className="sr-only">Phụ đề, giọng đọc, bản dịch và nguồn lời của video</DialogDescription>
         <Tabs.Root orientation="vertical" defaultValue="subtitles" className="flex min-h-0 flex-1">
           <Tabs.List aria-label="Nhóm tùy chọn" className="grid w-60 shrink-0 content-start gap-1 border-r p-3">
             {shownGroups.map((group) => {
@@ -209,22 +201,19 @@ export function DubOptions({ open, project, voices, languageTools, screenTools, 
               }}
             />
             <DubLanguageTools language={language} tools={languageTools} />
-            <div>
-              <SegmentedChoice
-                label="Lấy lời từ đâu"
-                options={WORDS.filter(({ id }) => id !== "keep" || language === project.language)}
-                value={words}
-                onChange={(words) => {
-                  setWords(words);
-                  setPath(null);
-                }}
-              />
-              <p className="text-muted-foreground mt-1.5 text-sm">{WORDS.find(({ id }) => id === words)?.about}</p>
-              {lacksReader && <div className="mt-3"><DubScreenTools tools={screenTools} /></div>}
+            <DubWordsSource
+              options={WORDS.filter(({ id }) => id !== "keep" || language === project.language)}
+              value={words}
+              onChange={(next) => {
+                setWords(next);
+                setPath(null);
+              }}
+            >
+              {lacksReader && <DubScreenTools tools={screenTools} />}
               {isFile && subtitles && (
                 <SubtitleFileButton key={`${words}-${language}`} video={project.video} language={language} value={subtitles} onChange={({ path }) => setPath(path)} />
               )}
-            </div>
+            </DubWordsSource>
             {words !== "keep" && (
               <p className="bg-accent/50 rounded-lg px-3 py-2.5 text-sm">
                 {language !== project.language && `Lời ${languageName(project.language)} không dùng được cho ${languageName(language)}. `}
@@ -233,43 +222,47 @@ export function DubOptions({ open, project, voices, languageTools, screenTools, 
             )}
           </Panel>
         </Tabs.Root>
-        <div className="grid gap-3 border-t px-5 py-3.5">
+        <div className="grid gap-2.5 border-t px-5 py-3.5">
           {redo.from !== "video" && (
             <Choice checked={stop} onChange={setStop} name="Dừng để duyệt bản dịch">
-              {stop ? "Xem và sửa lời trước, rồi mới tạo video." : "Máy làm một mạch tới khi có video."}
+              {stop ? "Xem và sửa lời trước, rồi mới tạo video." : "Máy làm một mạch tới khi có tệp video mới."}
             </Choice>
           )}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-            <p id="dub-redo-work" className="min-w-0 flex-1 basis-72 text-sm" role="status">
-              {obstacle ?? (onlySaves ? "Bản dịch đang chờ bạn duyệt. Tùy chọn mới được dùng khi tạo video." : `${describeWork(work.steps, stops, words === "video")}. ${time}`)}
-              {/* Read out with the button too. */}
-              {isRemake && !stops && !onlySaves && fits && replace && project.lastVideo && (
-                <span className="text-muted-foreground block [overflow-wrap:anywhere]">Thay {fileName(project.lastVideo)}. Không lấy lại được bản trước.</span>
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1 basis-72">
+              <p id="dub-redo-work" className="text-sm" role="status">
+                {obstacle ?? (onlySaves ? "Bản dịch đang chờ bạn duyệt. Tùy chọn mới được dùng khi tạo video." : `${describeWork(work.steps, stops, words === "video")}. ${time}`)}
+              </p>
+              {footer.outputNote && (
+                <p id="dub-options-output-note" className="text-muted-foreground mt-0.5 text-xs">
+                  {footer.outputNote}
+                </p>
               )}
-            </p>
-            {isRemake && !stops && !onlySaves && project.lastVideo && (
-              <div title={fits ? undefined : "Bản cũ là loại video khác, nên chỉ lưu được thành tệp mới."}>
-                {fits ? (
-                  <SegmentedChoice label="Lưu video" labelHidden options={[...PLACES]} value={replace ? "replace" : "new"} onChange={(place) => setReplace(place === "replace")} />
-                ) : (
-                  <span className="text-muted-foreground text-sm">Lưu thành tệp mới</span>
-                )}
-              </div>
-            )}
-            <Button size="lg" variant={onlySaves ? "default" : "outline"} onClick={() => onClose(settings)}>
-              {changed ? "Chỉ lưu" : "Đóng"}
-            </Button>
-            {!onlySaves && (
-              <Button
-                size="lg"
-                className="px-4"
-                aria-describedby="dub-redo-work"
-                disabled={obstacle !== null}
-                onClick={() => (redo.from === "words" && project.lines.length > 0 ? setAsking(true) : start())}
-              >
-                <MainIcon weight="bold" /> {mainName}
-              </Button>
-            )}
+            </div>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {footer.secondaryLabel && (
+                <Button size="lg" variant="outline" onClick={() => onClose(settings)}>
+                  {footer.secondaryLabel}
+                </Button>
+              )}
+              {footer.primaryLabel && (
+                <Button
+                  size="lg"
+                  className="px-4"
+                  aria-describedby={footer.outputNote ? "dub-options-output-note dub-redo-work" : "dub-redo-work"}
+                  disabled={!footer.primarySavesOnly && obstacle !== null}
+                  onClick={() =>
+                    footer.primarySavesOnly
+                      ? onClose(settings)
+                      : redo.from === "words" && project.lines.length > 0
+                        ? setAsking(true)
+                        : start()
+                  }
+                >
+                  {!footer.primarySavesOnly && <MainIcon weight="bold" />} {footer.primaryLabel}
+                </Button>
+              )}
+            </div>
           </div>
         </div>
         <AlertDialog open={asking} onOpenChange={setAsking}>
@@ -277,7 +270,7 @@ export function DubOptions({ open, project, voices, languageTools, screenTools, 
             <AlertDialogHeader>
               <AlertDialogTitle>Thay hết lời đang có?</AlertDialogTitle>
               <AlertDialogDescription>
-                Lời đã chép và mọi câu bạn đã sửa trong bản này sẽ mất, không lấy lại được. {isRemake && "Video đã lưu vẫn còn cho tới khi có video mới."}
+                Lời đã chép và mọi câu bạn đã sửa trong bản này sẽ mất, không lấy lại được. {hadVideo && "Bản video đã lưu trước đó vẫn được giữ nguyên."}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>

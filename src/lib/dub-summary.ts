@@ -1,6 +1,6 @@
 /** What was chosen for a video, in a few words. */
 import { describeLook } from "./dub-look.ts";
-import type { DubbingKind, DubbingSettings, OriginalVoice, SubtitleSource } from "./dubbing-api.ts";
+import type { AskedWords, DubbingKind, DubbingLanguage, DubbingSettings, OriginalVoice } from "./dubbing-api.ts";
 import { fileName } from "./format.ts";
 
 export const KINDS: { id: DubbingKind; name: string }[] = [
@@ -34,10 +34,27 @@ export function describeTranslation({ kind, names, notes }: Pick<DubbingSettings
   return [kindName, count > 0 ? `${count} tên riêng` : "chưa có tên riêng", notes.trim() && "có ghi chú"].filter(Boolean).join(", ");
 }
 
-/** `many` videos each use the file beside them. */
-export function describeSubtitleFile(file: SubtitleSource | null, many: boolean, inVideo = false): string {
-  if (!file && inVideo) return "Không có, dùng phụ đề trong video";
-  if (!file) return "Không có, máy tự nghe";
-  const language = file.vietnamese ? "Tiếng Việt" : "Tiếng gốc";
-  return `${language}, ${many ? "tệp cùng tên với video" : file.path ? fileName(file.path) : "chưa chọn tệp"}`;
+const LANGUAGE_LABELS: Record<DubbingLanguage, string> = {
+  english: "Tiếng Anh",
+  chinese: "Tiếng Trung",
+  japanese: "Tiếng Nhật",
+};
+
+/** Short description of the chosen words source, matching the unified selector wording. */
+export function describeWords(words: AskedWords, filePath: string | null, many: boolean): string {
+  switch (words) {
+    case "listen":
+      return "Nghe từ video";
+    case "video":
+      return "Phụ đề trong video";
+    case "sourceFile":
+      return many ? "Tệp tiếng gốc (cùng tên video)" : filePath ? `Tệp tiếng gốc (${fileName(filePath)})` : "Tệp tiếng gốc";
+    case "vietnameseFile":
+      return many ? "Tệp tiếng Việt (cùng tên video)" : filePath ? `Tệp tiếng Việt (${fileName(filePath)})` : "Tệp tiếng Việt";
+  }
+}
+
+/** Compact summary shown next to the start button so source language and words source are always visible. */
+export function describeStartChoice(language: DubbingLanguage, words: AskedWords | null, filePath: string | null, many: boolean): string {
+  return words ? `${LANGUAGE_LABELS[language]} · ${describeWords(words, filePath, many)}` : LANGUAGE_LABELS[language];
 }

@@ -27,9 +27,13 @@ export function groupOf(item: Pick<DubbingSummary, "problem" | "exported" | "wai
   return item.waitsForReview ? "waiting" : "open";
 }
 
-/** A video was written before, so the user can have it made again. Whether anything changed since is `exported`. */
-export const canRemake = (project: Pick<Dubbing, "waitsForReview" | "lastVideo" | "exports">) =>
-  !project.waitsForReview && (project.lastVideo !== null || project.exports.length > 0);
+/** A video was written before for this project, even if the file was later deleted. */
+export const hasVideo = (project: Pick<Dubbing, "lastVideo" | "exports">) =>
+  project.lastVideo !== null || project.exports.length > 0;
+
+/** There are approved changes that have not been exported into the latest video yet. */
+export const hasUnexported = (project: Pick<Dubbing, "waitsForReview" | "exported" | "lastVideo" | "exports">, typed = false) =>
+  !project.waitsForReview && hasVideo(project) && (!project.exported || typed);
 
 /** The translation can be read while the user looks at it. */
 export const canReadAhead = (project: Pick<Dubbing, "adds" | "waitsForReview" | "videoFound">) =>

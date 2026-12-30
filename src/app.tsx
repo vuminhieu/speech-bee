@@ -1,6 +1,7 @@
 import { ArrowsClockwiseIcon, FilmSlateIcon, GearSixIcon, HardDrivesIcon, MicrophoneStageIcon, SpeakerHighIcon, SubtitlesIcon } from "@phosphor-icons/react";
 import { domMax, LazyMotion, MotionConfig } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
+import { CloseDialog } from "@/components/close-dialog";
 import { type NavItem, Sidebar } from "@/components/sidebar";
 import { UpdateNotice } from "@/components/update-notice";
 import { Toaster } from "@/components/ui/sonner";
@@ -170,6 +171,8 @@ export function App() {
                 usualVoice={settings.dubbingVoice}
                 usualChoices={settings.dubbingChoices}
                 onChoices={settings.keepDubbingChoices}
+                lastStart={settings.dubbingStart}
+                onStart={settings.keepDubbingStart}
                 onPercent={setDubPercent}
                 onRunning={setDubRunning}
                 onInstallPercent={setInstallPercent}
@@ -206,6 +209,7 @@ export function App() {
             </div>
           </main>
           <Toaster theme={settings.shownTheme} position="top-center" />
+          <CloseDialog />
         </div>
       </LazyMotion>
     </MotionConfig>

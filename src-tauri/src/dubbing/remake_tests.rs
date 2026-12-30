@@ -1,9 +1,13 @@
 use super::*;
 use crate::{
-    dubbing::{exports::Export, project::Kind},
+    dubbing::{
+        export_place::{check_free_to_replace_for, check_replace, RefusalCode},
+        exports::Export,
+        project::Kind,
+    },
     ffmpeg::Container,
 };
-use std::fs;
+use std::{fs, time::Duration};
 
 struct Temp(PathBuf);
 
@@ -90,7 +94,7 @@ fn without_the_last_video_there_is_still_a_place() {
     assert_eq!(new_place(&project, &video), temp.0.join("out/của tôi.mp4"));
     fs::remove_dir(temp.0.join("out")).unwrap();
     assert_eq!(new_place(&project, &video), temp.0.join("film (tiếng Việt).mp4"));
-    assert!(same_place(&temp.projects(), &project, &video).is_err());
+    assert_eq!(check_replace(&temp.projects(), &project, &video, None).unwrap_err().code, RefusalCode::Gone);
 }
 
 #[test]
@@ -105,26 +109,27 @@ fn a_name_that_was_never_written_is_not_the_last_video() {
 fn only_an_unchanged_video_of_the_app_is_replaced() {
     let temp = Temp::new();
     let (mut project, video) = temp.exported(&["film (tiếng Việt).mp4"]);
-    let place = |project: &Project| same_place(&temp.projects(), project, &video);
+    let place = |project: &Project| check_replace(&temp.projects(), project, &video, None);
     let last = temp.0.join("film (tiếng Việt).mp4");
     assert_eq!(place(&project), Ok(last.clone()));
     fs::write(&last, "cut by the user").unwrap();
-    assert!(place(&project).unwrap_err().contains("bị thay đổi"));
+    assert_eq!(place(&project).unwrap_err().code, RefusalCode::ChangedOutside);
     project.exports.clear();
-    assert!(place(&project).unwrap_err().contains("không chắc"));
+    assert_eq!(place(&project).unwrap_err().code, RefusalCode::NotOurs);
 }
 
 #[test]
 fn one_kind_of_video_does_not_replace_another() {
     let temp = Temp::new();
     let (mut project, video) = temp.exported(&["film (tiếng Việt 2).mp4"]);
-    assert!(is_same_kind(&project));
+    assert!(check_replace(&temp.projects(), &project, &video, None).is_ok());
     project.adds = Adds::Subtitles;
-    assert!(!is_same_kind(&project) && same_place(&temp.projects(), &project, &video).unwrap_err().contains("loại video khác"));
-    // A name the user made up says nothing about the kind.
+    assert_eq!(check_replace(&temp.projects(), &project, &video, None).unwrap_err().code, RefusalCode::OtherKind);
+    // Recorded export kind refuses another kind even for a custom filename.
     let (mut project, video) = temp.exported(&["của tôi.mp4"]);
+    project.exports[0].adds = Some(Adds::Both);
     project.adds = Adds::Subtitles;
-    assert!(is_same_kind(&project) && same_place(&temp.projects(), &project, &video).is_ok());
+    assert_eq!(check_replace(&temp.projects(), &project, &video, None).unwrap_err().code, RefusalCode::OtherKind);
 }
 
 #[test]
@@ -132,7 +137,7 @@ fn a_video_that_another_dubbing_was_made_from_is_not_replaced() {
     let temp = Temp::new();
     let (project, video) = temp.exported(&["film (tiếng Việt).mp4"]);
     Project::new(temp.0.join("film (tiếng Việt).mp4"), Kind::Film, "a".into()).save(&temp.projects()).unwrap();
-    assert!(same_place(&temp.projects(), &project, &video).unwrap_err().contains("video gốc"));
+    assert_eq!(check_replace(&temp.projects(), &project, &video, None).unwrap_err().code, RefusalCode::OriginalVideo);
 }
 
 #[cfg(windows)]
@@ -140,12 +145,13 @@ fn a_video_that_another_dubbing_was_made_from_is_not_replaced() {
 fn a_video_open_in_a_player_is_refused_at_once() {
     use std::os::windows::fs::OpenOptionsExt;
     let temp = Temp::new();
-    let (project, video) = temp.exported(&["film (tiếng Việt).mp4"]);
+    let (_, _) = temp.exported(&["film (tiếng Việt).mp4"]);
+    let path = temp.0.join("film (tiếng Việt).mp4");
     // Lets others read and write, but not replace.
-    let open = fs::OpenOptions::new().read(true).share_mode(3).open(temp.0.join("film (tiếng Việt).mp4")).unwrap();
-    assert!(same_place(&temp.projects(), &project, &video).unwrap_err().contains("đang mở"));
+    let open = fs::OpenOptions::new().read(true).share_mode(3).open(&path).unwrap();
+    assert_eq!(check_free_to_replace_for(&path, Duration::from_millis(80)).unwrap_err().code, RefusalCode::InUse);
     drop(open);
-    assert!(same_place(&temp.projects(), &project, &video).is_ok());
+    assert!(check_free_to_replace_for(&path, Duration::from_millis(80)).is_ok());
 }
 
 /// Like the window does it.
@@ -198,7 +204,7 @@ fn after_a_new_name_the_next_video_has_it() {
     rename(&mut project, "Hố đen");
     assert_eq!(new_place(&project, &video), temp.0.join("out/Hố đen (tiếng Việt).mp4"), "in the folder of the last one");
     project.save(&temp.projects()).unwrap();
-    assert_eq!(same_place(&temp.projects(), &project, &video), Ok(temp.0.join("out/film (tiếng Việt 2).mp4")), "to be replaced it keeps its name");
+    assert_eq!(check_replace(&temp.projects(), &project, &video, None), Ok(temp.0.join("out/film (tiếng Việt 2).mp4")), "to be replaced it keeps its name");
     // Written over under the old name: a new file still gets the new one.
     write(&temp, &mut project, "out/film (tiếng Việt 2).mp4");
     assert_eq!(new_place(&project, &video), temp.0.join("out/Hố đen (tiếng Việt).mp4"));
@@ -262,13 +268,15 @@ fn a_place_nothing_was_written_to_is_left_with_the_old_name() {
 }
 
 #[test]
-fn the_save_window_suggests_the_name() {
+fn default_new_place_follows_renamed_project_and_video_kind() {
     let temp = Temp::new();
     let (mut project, video) = temp.exported(&[]);
     rename(&mut project, "Hố đen");
-    assert_eq!(suggested_place(&project, &video, Adds::Subtitles), temp.0.join("Hố đen (vietsub).mp4"));
+    project.adds = Adds::Subtitles;
+    assert_eq!(new_place(&project, &video), temp.0.join("Hố đen (vietsub).mp4"));
     let (mut project, video) = temp.exported(&["out/film (tiếng Việt).mp4"]);
-    assert_eq!(suggested_place(&project, &video, Adds::Voice), temp.0.join("out/film (lồng tiếng).mp4"));
+    project.adds = Adds::Voice;
+    assert_eq!(new_place(&project, &video), temp.0.join("out/film (lồng tiếng).mp4"));
     rename(&mut project, "Hố đen");
-    assert_eq!(suggested_place(&project, &video, Adds::Voice), temp.0.join("out/Hố đen (lồng tiếng).mp4"));
+    assert_eq!(new_place(&project, &video), temp.0.join("out/Hố đen (lồng tiếng).mp4"));
 }

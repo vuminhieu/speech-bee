@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { cuts, exactTime, keysOf, movedTo, parseTime, placesOf, rangeShown } from "./dub-line-edit.ts";
+import { cuts, exactTime, isTextFieldTarget, keysOf, movedTo, parseTime, placesOf, rangeShown } from "./dub-line-edit.ts";
 
 test("a line can be cut after each word", () => {
   assert.deepEqual(cuts("Chào  anh. Đi 😀 đâu"), [
@@ -64,4 +64,17 @@ test("the line that is worked on stays the same when others go or come back", ()
   // It was deleted itself: the next one takes its place, or the last one.
   assert.equal(movedTo(2, all, some), 1);
   assert.equal(movedTo(4, all, all.slice(0, 2)), 1);
+});
+
+test("isTextFieldTarget only matches text typing fields and ignores select/button controls", () => {
+  assert.equal(isTextFieldTarget({ tagName: "TEXTAREA" }), true);
+  assert.equal(isTextFieldTarget({ tagName: "textarea" }), true);
+  assert.equal(isTextFieldTarget({ tagName: "INPUT", type: "text" }), true);
+  assert.equal(isTextFieldTarget({ tagName: "INPUT" }), true);
+  assert.equal(isTextFieldTarget({ tagName: "SELECT" }), false);
+  assert.equal(isTextFieldTarget({ tagName: "select" }), false);
+  assert.equal(isTextFieldTarget({ tagName: "BUTTON" }), false);
+  assert.equal(isTextFieldTarget({ tagName: "INPUT", type: "checkbox" }), false);
+  assert.equal(isTextFieldTarget({ tagName: "INPUT", type: "radio" }), false);
+  assert.equal(isTextFieldTarget(null), false);
 });

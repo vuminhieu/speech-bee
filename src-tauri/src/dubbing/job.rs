@@ -4,10 +4,12 @@ use crate::sidecar::AppChild;
 use std::{
     future::Future,
     io::{BufRead, BufReader, Read},
+    path::PathBuf,
     process::{Command, Stdio},
     sync::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, RecvTimeoutError},
+        Mutex,
     },
     thread,
     time::Duration,
@@ -17,15 +19,39 @@ use std::{
 const CHECK_EVERY: Duration = Duration::from_millis(100);
 
 #[derive(Default)]
-pub struct Job(AtomicBool);
+pub struct Job {
+    cancelled: AtomicBool,
+    /// Set immediately after the final file rename milestone succeeds.
+    placed: Mutex<Option<PathBuf>>,
+    /// Non-fatal warning raised after the video was placed (for example, sidecar `.srt` could not be written).
+    warning: Mutex<Option<String>>,
+}
 
 impl Job {
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::Relaxed);
+        self.cancelled.store(true, Ordering::Relaxed);
     }
 
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::Relaxed)
+        self.cancelled.load(Ordering::Relaxed)
+    }
+
+    /// Records the final path once the video has been placed on disk.
+    pub fn mark_placed(&self, path: PathBuf) {
+        *self.placed.lock().unwrap_or_else(|e| e.into_inner()) = Some(path);
+    }
+
+    /// Returns the placed video path if the rename milestone was already reached.
+    pub fn placed(&self) -> Option<PathBuf> {
+        self.placed.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn note_warning(&self, message: impl Into<String>) {
+        *self.warning.lock().unwrap_or_else(|e| e.into_inner()) = Some(message.into());
+    }
+
+    pub fn warning(&self) -> Option<String> {
+        self.warning.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Fails once the job is cancelled. Call it with `?` wherever the work can stop.

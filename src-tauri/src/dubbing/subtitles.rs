@@ -1,6 +1,7 @@
 //! Vietnamese subtitles, timed by the Vietnamese voice, or by the original one when nothing is read.
 
-use super::project::Line;
+use super::project::{Adds, Line, Project};
+use serde::Serialize;
 
 /// Characters shown at once: two rows.
 const LONGEST: usize = 84;
@@ -8,7 +9,7 @@ const ROW: usize = LONGEST / 2;
 /// What can be read along without hurry. Keep in step with `READ_ALONG` in `src/lib/dub-lines.ts`.
 const CHARS_PER_SECOND: f64 = 17.0;
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Cue {
     pub start: f64,
     pub end: f64,
@@ -30,6 +31,31 @@ pub fn cues_for_original(lines: &[Line], video_seconds: f64) -> Vec<Cue> {
         cues.extend(split(line.start, line.end.max(read).min(next).max(line.start), &line.vi));
     }
     cues
+}
+
+/// For the player preview: matches exported cues for lines that were already read, and shows unread lines at their
+/// original times. Skipped lines and lines without letters or digits are omitted.
+pub fn cues_for_preview(project: &Project) -> Vec<Cue> {
+    if project.adds == Adds::Subtitles {
+        let video_seconds = project.source.as_ref().map_or(f64::INFINITY, |source| source.seconds);
+        return cues_for_original(&project.lines, video_seconds);
+    }
+    let mut result = Vec::new();
+    for line in &project.lines {
+        if line.skip {
+            continue;
+        }
+        let (at, until, text) = match (line.placed, line.spoken.as_deref()) {
+            (Some(placed), Some(spoken)) => (placed.at, placed.until, spoken),
+            _ => (line.start, line.end, line.spoken.as_deref().unwrap_or(&line.vi)),
+        };
+        if !text.contains(char::is_alphanumeric) {
+            continue;
+        }
+        result.extend(split(at, until, text));
+    }
+    result.sort_by(|a, b| a.start.total_cmp(&b.start));
+    result
 }
 
 /// A long line is shown in several parts of similar length, each for its share of the time.

@@ -13,6 +13,7 @@ import {
   type InstallProgress,
 } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
+import { confirmBeforeUpdate } from "@/lib/unsaved-text";
 
 const isTime = (value: unknown): value is number => typeof value === "number" && value <= Date.now();
 
@@ -124,7 +125,10 @@ export function useUpdates(autoCheck: boolean, onAiInstalled: () => void): Updat
       },
     );
 
-  const restart = () => run({ kind: "restart" }, installAppUpdate);
+  const restart = async () => {
+    if (!(await confirmBeforeUpdate())) return;
+    await run({ kind: "restart" }, installAppUpdate);
+  };
 
   const installAi = () =>
     run({ kind: "ai", progress: { stage: "download", share: 0 } }, async () => {

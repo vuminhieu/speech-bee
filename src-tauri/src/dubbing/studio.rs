@@ -3,6 +3,7 @@
 use super::{
     check_video::{check, Finished, Sound},
     cover_times::{Area, ScreenText},
+    export_place::{check_replace, put_in_place, refuse_no_space, FileMark, Refusal},
     exports::{mark, Export, WRITTEN_SUBTITLES},
     japanese,
     job::Job,
@@ -22,11 +23,11 @@ use super::{
     tools::{check_models, check_reader},
     translate::translate,
     video_subtitles::words_in_video,
-    write_video::{check_copy, check_drawing, draw_sample, write_video, Parts},
+    write_video::{check_copy, check_drawing, draw_sample, long_path, write_video_to, Parts},
 };
 use crate::{
     app_log,
-    ffmpeg::{Ffmpeg, Video},
+    ffmpeg::{unique_part_path, Ffmpeg, Video},
     paths::DataRoot,
     pronunciation::Words,
     tts::TtsEngine,
@@ -80,7 +81,7 @@ impl Studio {
     }
 
     pub fn probe(&self, video: &Path) -> Result<Video, String> {
-        if !video.is_file() {
+        if !long_path(video).is_file() {
             return Err(format!("Không tìm thấy video {}.", video.display()));
         }
         self.ffmpeg.probe(video)
@@ -133,6 +134,34 @@ impl Studio {
         check_needs(&projects.iter().flat_map(|project| self.needed_space(project, Step::Write)).collect::<Vec<_>>())
     }
 
+    /// Returns `(needed_bytes, free_bytes, refusal)` for exporting `project` into `out_folder`.
+    pub fn space_for_export(&self, project: &Project, out_folder: &Path) -> (u64, Option<u64>, Option<Refusal>) {
+        const SPARE: u64 = 500_000_000;
+        let mut sized = project.clone();
+        sized.output = Some(out_folder.join("placeholder.mp4"));
+        let needs = self.needed_space(&sized, Step::Write);
+        let target_drive = drive(out_folder);
+        let needed_on_target = needs
+            .iter()
+            .filter(|(folder, _)| drive(folder) == target_drive)
+            .fold(SPARE, |sum, (_, bytes)| sum.saturating_add(*bytes));
+        let free_on_target = out_folder.ancestors().find(|f| f.is_dir()).and_then(|f| fs4::available_space(f).ok());
+        // Check every drive needed (working folder and output folder).
+        for (folder, _) in &needs {
+            let needed = needs
+                .iter()
+                .filter(|(other, _)| drive(other) == drive(folder))
+                .fold(SPARE, |sum, (_, bytes)| sum.saturating_add(*bytes));
+            let Some(free) = folder.ancestors().find(|f| f.is_dir()).and_then(|f| fs4::available_space(f).ok()) else {
+                continue;
+            };
+            if free < needed {
+                return (needed_on_target, free_on_target, Some(refuse_no_space(needed, free)));
+            }
+        }
+        (needed_on_target, free_on_target, None)
+    }
+
     /// Bytes that are needed in which folder.
     fn needed_space(&self, project: &Project, last: Step) -> Vec<(PathBuf, u64)> {
         let Some(source) = &project.source else { return Vec::new() };
@@ -161,7 +190,7 @@ impl Studio {
     /// changed, and another film is refused.
     pub fn check_source(&self, project: &mut Project) -> Result<(), String> {
         let seconds = self.video(project)?.seconds;
-        let file = fs::metadata(&project.video).and_then(|file| Ok((file.len(), file.modified()?)));
+        let file = fs::metadata(long_path(&project.video)).and_then(|file| Ok((file.len(), file.modified()?)));
         let (bytes, modified) = file.map_err(|e| format!("Không đọc được {}: {e}", project.video.display()))?;
         let found = Source { seconds, bytes, modified };
         if project.source.as_ref() == Some(&found) {
@@ -326,8 +355,11 @@ impl Studio {
             Adds::Voice => Vec::new(),
         };
 
+        // Keep the original `output` so non-export runs (first creation, queue, films) never persist an unwritten
+        // destination path if stopped, failed, or interrupted mid-write.
+        let asked_output = project.output.clone();
         // The kind of file always fits the picture, whatever name was asked for.
-        let out = project.output.clone().unwrap_or_else(|| free_name(&project.first_place(adds, video.container.extension()))).with_extension(video.container.extension());
+        let out = asked_output.clone().unwrap_or_else(|| free_name(&project.first_place(adds, video.container.extension()))).with_extension(video.container.extension());
         project.output = Some(out.clone());
         if let Some(film) = project.film.as_ref().filter(|film| out.starts_with(&film.folder)) {
             fs::create_dir_all(&film.folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", film.folder.display()))?;
@@ -360,19 +392,90 @@ impl Studio {
         let parts = Parts { covered: covered.as_deref(), video: &video, sound: adds.voice().then_some(&*dubbed), subtitles, burn: project.burn_subtitles, look: project.look, folder: &folder };
         // Encoding the picture takes much longer than looking at it.
         let writing = if project.draws_subtitles() { 0.95 } else { 0.3 };
-        let written = write_video(&self.ffmpeg, &parts, &out, job, |share| on_share(writing * share));
+        // Pick a fresh short `speech-bee-<8hex>.part` path and record it in `stale_parts` BEFORE ffmpeg runs so
+        // no user `.part` file is touched, long video filenames stay under 255 chars, and abrupt exits clean it up.
+        let part = unique_part_path(&out);
+        if !project.stale_parts.contains(&part) {
+            project.stale_parts.push(part.clone());
+        }
+        if let Some(pending) = &mut project.pending_export {
+            pending.target = Some(out.clone());
+            pending.part_mark = None;
+            pending.recovered = false;
+            project.save(&self.projects)?;
+        } else {
+            let mut record = project.clone();
+            record.output = asked_output.clone();
+            record.save(&self.projects)?;
+        }
+        let replaces = project.replaces.clone();
+        let check_project = project.clone();
+        let projects_dir = self.projects.clone();
+        let mut mark_project = project.clone();
+        let written = write_video_to(&self.ffmpeg, &parts, None, &out, &part, job, |share| on_share(writing * share), |part_file| {
+            // Save the fingerprint of the finished `.part` right before rename so even a crash between rename and the
+            // immediate post-rename save can still recognize the placed video on restart.
+            if let Some(pending) = &mut mark_project.pending_export {
+                pending.target = Some(out.clone());
+                pending.part_mark = FileMark::of(part_file).ok();
+                let _ = mark_project.save(&projects_dir);
+            }
+            put_in_place(part_file, &out, adds, replaces.as_ref(), Some(job), || match &replaces {
+                Some(seen) => check_replace(&self.projects, &check_project, &video, Some((&out, seen))).map(|_| ()),
+                None => Ok(()),
+            })
+        });
         let _ = fs::remove_file(&new_subtitles);
-        written?;
+        let out = match written {
+            Ok(out) => out,
+            Err(e) => {
+                project.output = asked_output.clone();
+                forget_removed_part(&mut project.stale_parts, &part);
+                if project.pending_export.is_none() {
+                    let mut record = project.clone();
+                    record.output = asked_output;
+                    let _ = record.save(&self.projects);
+                }
+                return Err(e);
+            }
+        };
+        // Milestone reached: record in Job, persist Export + finished Write + clear pending_export IMMEDIATELY
+        // before sidecar `.srt` and post-write video self-check so an abrupt exit during check never loses this export.
+        job.mark_placed(out.clone());
+        project.output = Some(out.clone());
+        project.replaces = None;
+        project.pending_export = None;
+        project.stale_parts.retain(|p| p != &part);
+        if let Ok(mut export) = Export::of(&out, None).map(|e| e.with_adds(adds)) {
+            export.always_covered = always_covered;
+            project.remember_export(export);
+        }
+        project.finish(Step::Write);
+        project.save(&self.projects)?;
+
         let known = folder.join(WRITTEN_SUBTITLES);
         // Some players would show a file beside the video on top of what is drawn into it.
         let subtitles = if cues.is_empty() || project.burn_subtitles {
             remove_subtitles_beside(&known, &out);
             None
         } else {
-            Some(put_subtitles_beside(&known, &text, &out)?)
+            match put_subtitles_beside(&known, &text, &out) {
+                Ok(path) => Some(path),
+                Err(e) => {
+                    app_log::note("subtitles", &e);
+                    job.note_warning("Video đã được lưu nhưng không ghi được tệp phụ đề .srt đi kèm.");
+                    None
+                }
+            }
         };
-        // Without this the video is only never offered for deleting.
-        if let Ok(mut export) = Export::of(&out, subtitles) {
+        if let Some(export) = project.exports.last_mut().filter(|e| e.path == out) {
+            export.subtitles = subtitles;
+        }
+        // Persist the sidecar subtitle path before the slower post-write check so an abrupt exit during check still tracks `.srt`.
+        if let Err(e) = project.save(&self.projects) {
+            app_log::note("save", &e);
+        }
+        if let Some(export) = project.exports.last_mut().filter(|e| e.path == out) {
             let voice = folder.join(VOICE_TRACK);
             let sound = adds.voice().then_some(Sound { whole: &dubbed, voice: &voice, lines: &project.lines });
             let drawn = if project.burn_subtitles { &*cues } else { &[] };
@@ -383,8 +486,6 @@ impl Studio {
                 app_log::note("check", e);
             }
             export.problems = problems.ok();
-            export.always_covered = always_covered;
-            project.remember_export(export);
         }
         Ok(())
     }
@@ -463,6 +564,18 @@ impl Studio {
     }
 }
 
+/// Drops `part` from `stale_parts` only when it is confirmed absent inside an existing parent folder.
+/// Keeps locked files and paths whose parent folder disappeared (e.g. unplugged USB or offline network share).
+fn forget_removed_part(stale_parts: &mut Vec<PathBuf>, part: &Path) {
+    let absent_in_existing_dir = match fs::symlink_metadata(long_path(part)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => part.parent().is_some_and(|dir| long_path(dir).is_dir()),
+        _ => false,
+    };
+    if absent_in_existing_dir {
+        stale_parts.retain(|p| p != part);
+    }
+}
+
 /// Remembers that a step ran to its end, and what follows from that.
 pub fn after_step(project: &mut Project, step: Step) {
     project.finish(step);
@@ -518,7 +631,7 @@ pub fn free_name(wanted: &Path) -> PathBuf {
     // Names the user made up may not end in brackets.
     let (stem, end) = stem.strip_suffix(')').map_or((&*stem, ""), |stem| (stem, ")"));
     let numbered = (2..).map(|i| wanted.with_file_name(format!("{stem} {i}{end}.{extension}")));
-    std::iter::once(wanted.to_owned()).chain(numbered).find(|path| !path.exists()).unwrap_or_default()
+    std::iter::once(wanted.to_owned()).chain(numbered).find(|path| fs::symlink_metadata(long_path(path)).is_err()).unwrap_or_default()
 }
 
 /// Names under which players look for the subtitles of a video.
@@ -529,20 +642,20 @@ fn subtitle_names(video: &Path) -> impl Iterator<Item = PathBuf> + '_ {
 
 /// Whether this project wrote the file, and nobody changed it since. `known` are the marks of all it ever wrote.
 fn is_ours(path: &Path, known: &str) -> bool {
-    fs::read(path).is_ok_and(|there| known.contains(&mark(&there)))
+    fs::read(long_path(path)).is_ok_and(|there| known.contains(&mark(&there)))
 }
 
 /// Writes the subtitles next to the video too, for players that do not show the ones inside it. `written` remembers what
 /// this project ever put anywhere. A file with other contents belongs to the user, or was corrected by them, and stays.
 fn put_subtitles_beside(written: &Path, text: &str, video: &Path) -> Result<PathBuf, String> {
     let known = fs::read_to_string(written).unwrap_or_default();
-    let beside = subtitle_names(video).find(|path| !path.exists() || is_ours(path, &known)).ok_or("Có quá nhiều tệp phụ đề cạnh video này.")?;
+    let beside = subtitle_names(video).find(|path| fs::symlink_metadata(long_path(path)).is_err() || is_ours(path, &known)).ok_or("Có quá nhiều tệp phụ đề cạnh video này.")?;
     let unwritable = |path: &Path, e: std::io::Error| format!("Không ghi được {}: {e}", path.display());
     let new = mark(text.as_bytes());
     if !known.contains(&new) {
         fs::write(written, format!("{known}{new}\n")).map_err(|e| unwritable(written, e))?;
     }
-    fs::write(&beside, text).map_err(|e| unwritable(&beside, e))?;
+    fs::write(long_path(&beside), text).map_err(|e| unwritable(&beside, e))?;
     Ok(beside)
 }
 
@@ -550,7 +663,7 @@ fn put_subtitles_beside(written: &Path, text: &str, video: &Path) -> Result<Path
 fn remove_subtitles_beside(written: &Path, video: &Path) {
     let known = fs::read_to_string(written).unwrap_or_default();
     for path in subtitle_names(video).filter(|path| is_ours(path, &known)) {
-        let _ = fs::remove_file(path);
+        let _ = fs::remove_file(long_path(&path));
     }
 }
 

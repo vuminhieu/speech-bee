@@ -21,6 +21,22 @@ pub struct LineChange {
     pub emotion: Option<Emotion>,
 }
 
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct LineText {
+    pub vi: String,
+    pub spoken: Option<String>,
+    pub edited: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct TextSwap {
+    pub index: usize,
+    pub start: f64,
+    pub end: f64,
+    pub expected: LineText,
+    pub next: LineText,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -91,6 +107,39 @@ impl Project {
         }
         self.undo(&[Step::Read, Step::Mix, Step::Write]);
         Ok(())
+    }
+
+    /// Replaces `vi`, `spoken` and `edited` of lines that still match `expected`.
+    /// Returns the indices of swaps that were skipped because the line changed or moved.
+    pub fn swap_texts(&mut self, swaps: Vec<TextSwap>) -> Vec<usize> {
+        let mut skipped = Vec::new();
+        let mut changed = false;
+        for swap in swaps {
+            let Some(line) = self.lines.get_mut(swap.index) else {
+                skipped.push(swap.index);
+                continue;
+            };
+            let spoken_matches = line.spoken == swap.expected.spoken
+                || (swap.expected.spoken.is_none() && line.spoken.as_deref() == Some(swap.expected.vi.as_str()));
+            if line.start != swap.start
+                || line.end != swap.end
+                || line.vi != swap.expected.vi
+                || line.edited != swap.expected.edited
+                || !spoken_matches
+            {
+                skipped.push(swap.index);
+                continue;
+            }
+            line.vi = swap.next.vi.trim().to_owned();
+            line.spoken = swap.next.spoken.map(|s| s.trim().to_owned()).filter(|s| s.contains(char::is_alphanumeric));
+            line.edited = swap.next.edited;
+            line.placed = None;
+            changed = true;
+        }
+        if changed {
+            self.undo(&[Step::Read, Step::Mix, Step::Write]);
+        }
+        skipped
     }
 
     /// Lines whose sound is still right are not really read again. A finished video keeps its file.
@@ -411,5 +460,74 @@ mod tests {
         // They belong to words that are gone.
         project.listen_again(Language::English);
         assert!(project.removed.is_empty());
+    }
+
+    #[test]
+    fn swapping_texts_keeps_both_full_and_shortened_and_undoes_cleanly() {
+        let mut project = finished_project();
+        project.lines[0].vi = "chào anh Pete rất nhiều".into();
+        project.lines[0].spoken = Some("chào Pete".into());
+        project.lines[0].placed = Some(Placed { at: 0.0, until: 1.0, speed: 1.0 });
+        project.lines[0].voice = Some("own".into());
+        project.lines[0].emotion = Emotion::Happy;
+        project.lines[0].skip = true;
+        let expected = LineText { vi: "chào anh Pete rất nhiều".into(), spoken: Some("chào Pete".into()), edited: false };
+        let next = LineText { vi: "chào anh Peter rất nhiều".into(), spoken: Some("chào Peter".into()), edited: true };
+        let skipped = project.swap_texts(vec![TextSwap { index: 0, start: 0.0, end: 1.0, expected: expected.clone(), next: next.clone() }]);
+        assert!(skipped.is_empty());
+        assert_eq!(project.next_step(), Some(Step::Read));
+        let line = &project.lines[0];
+        assert_eq!(
+            (line.vi.as_str(), line.spoken.as_deref(), line.edited, line.placed.is_none(), line.skip, line.voice.as_deref(), line.emotion),
+            ("chào anh Peter rất nhiều", Some("chào Peter"), true, true, true, Some("own"), Emotion::Happy)
+        );
+        // Undo restores vi, spoken, and edited.
+        let skipped = project.swap_texts(vec![TextSwap { index: 0, start: 0.0, end: 1.0, expected: next, next: expected }]);
+        assert!(skipped.is_empty());
+        let line = &project.lines[0];
+        assert_eq!((line.vi.as_str(), line.spoken.as_deref(), line.edited), ("chào anh Pete rất nhiều", Some("chào Pete"), false));
+    }
+
+    #[test]
+    fn swapping_texts_skips_changed_or_moved_lines_and_keeps_finished_when_all_skipped() {
+        let mut project = finished_project();
+        project.lines[0].placed = Some(Placed { at: 0.0, until: 1.0, speed: 1.0 });
+        let before = project.clone();
+        let make = |index, start, end, vi: &str, spoken: Option<&str>, edited| TextSwap {
+            index,
+            start,
+            end,
+            expected: LineText { vi: vi.into(), spoken: spoken.map(Into::into), edited },
+            next: LineText { vi: "mới".into(), spoken: None, edited: true },
+        };
+        let skipped = project.swap_texts(vec![
+            make(0, 0.0, 1.0, "khác", Some("ngắn"), false),       // wrong vi
+            make(0, 0.0, 1.0, "một", Some("khác"), false),        // wrong spoken
+            make(0, 0.0, 1.0, "một", Some("ngắn"), true),         // wrong edited
+            make(0, 0.5, 1.0, "một", Some("ngắn"), false),        // wrong start
+            make(0, 0.0, 2.0, "một", Some("ngắn"), false),        // wrong end
+            make(99, 0.0, 1.0, "một", Some("ngắn"), false),       // out of bounds
+        ]);
+        assert_eq!(skipped, vec![0, 0, 0, 0, 0, 99]);
+        assert_eq!(project, before);
+        assert_eq!(project.next_step(), None);
+    }
+
+    #[test]
+    fn swapping_texts_accepts_line_read_with_same_words_and_clears_empty_spoken() {
+        let mut project = finished_project();
+        project.lines[0].vi = "chào Peter".into();
+        // After reading, `spoken` equals `vi` even though `expected.spoken` was `None`.
+        project.lines[0].spoken = Some("chào Peter".into());
+        project.lines[0].edited = true;
+        let skipped = project.swap_texts(vec![TextSwap {
+            index: 0,
+            start: 0.0,
+            end: 1.0,
+            expected: LineText { vi: "chào Peter".into(), spoken: None, edited: true },
+            next: LineText { vi: "chào Pete".into(), spoken: Some(" ... ".into()), edited: false },
+        }]);
+        assert!(skipped.is_empty());
+        assert_eq!((project.lines[0].vi.as_str(), project.lines[0].spoken.as_deref(), project.lines[0].edited), ("chào Pete", None, false));
     }
 }

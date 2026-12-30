@@ -75,11 +75,13 @@ fn words_come_from_a_file_or_are_listened_for() {
         Ok::<_, String>(project)
     };
     let listened = start(None, Language::Chinese).unwrap();
-    assert_eq!((listened.next_step(), listened.lines.len(), listened.language), (Some(Step::Listen), 0, Language::Chinese));
+    assert_eq!((listened.next_step(), listened.lines.len(), listened.language, listened.asked_words), (Some(Step::Listen), 0, Language::Chinese, Some(AskedWords::Listen)));
+    let in_video = start(Some(SubtitleFile { path: None, vietnamese: false, in_video: true }), Language::Japanese).unwrap();
+    assert_eq!((in_video.words_from, in_video.asked_words), (WordsFrom::Video, Some(AskedWords::Video)));
     let original = start(Some(file(false)), Language::English).unwrap();
-    assert_eq!((original.next_step(), original.lines[0].en.as_str()), (Some(Step::Translate), "Xin chào."));
+    assert_eq!((original.next_step(), original.lines[0].en.as_str(), original.asked_words), (Some(Step::Translate), "Xin chào.", Some(AskedWords::SourceFile)));
     let vietnamese = start(Some(file(true)), Language::English).unwrap();
-    assert_eq!((vietnamese.next_step(), vietnamese.lines[0].vi.as_str(), vietnamese.approved), (Some(Step::Read), "Xin chào.", true));
+    assert_eq!((vietnamese.next_step(), vietnamese.lines[0].vi.as_str(), vietnamese.approved, vietnamese.asked_words), (Some(Step::Read), "Xin chào.", true, Some(AskedWords::VietnameseFile)));
 
     // Found out before anything is forgotten.
     fs::write(&path, "nothing").unwrap();
@@ -122,4 +124,28 @@ fn a_video_that_is_gone_is_noticed_before_anything_is_lost() {
     let mut project = finished();
     project.video = "no such film.mp4".into();
     assert!(check(&studio, &project, &crate::dubbing::job::Job::default()).unwrap_err().contains("Không tìm thấy video"));
+}
+
+#[test]
+fn redoing_clears_a_stale_pending_export_record_while_keeping_stale_parts() {
+    let mut project = finished();
+    let stale = PathBuf::from("speech-bee-a1b2c3d4.part");
+    project.stale_parts.push(stale.clone());
+    project.pending_export = Some(crate::dubbing::project::PendingExport {
+        target: Some(PathBuf::from("out.mp4")),
+        part_mark: None,
+        adds: project.adds,
+        burn_subtitles: project.burn_subtitles,
+        before: crate::dubbing::project::BeforeExport {
+            adds: project.adds,
+            burn_subtitles: project.burn_subtitles,
+            output: project.output.clone(),
+            exported: true,
+        },
+        recovered: true,
+    });
+    let wanted = settings(&project);
+    Redo::Translation.apply(&mut project, wanted, true, None).unwrap();
+    assert!(project.pending_export.is_none());
+    assert_eq!(project.stale_parts, vec![stale], "uncleaned temp parts must stay tracked across redo");
 }

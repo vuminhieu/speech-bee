@@ -1,7 +1,6 @@
 /** Changes how one character calls others and himself, in the lines the user picked for him. */
-import type { DubLine, LineChange } from "@/lib/dubbing-api";
-import { placesOf } from "./dub-line-edit.ts";
-import { readText } from "./dub-lines.ts";
+import type { DubLine, TextSwap } from "@/lib/dubbing-api";
+import { lineTextOf, undoSwaps, type DoneReplace } from "./dub-find.ts";
 
 const WORDS = ["anh", "chị", "em", "cô", "chú", "bác", "cậu", "dì", "ông", "bà", "cháu", "con", "ngài", "bạn", "tôi", "tớ", "mình", "mày", "tao", "ta", "ngươi"].map((word) => word.normalize("NFC"));
 
@@ -14,11 +13,14 @@ const GROUPS = ["anh em", "chị em", "ông bà", "cô chú", "cô bác", "bà c
 /** Where a capital letter does not mean a name. */
 const SENTENCE_START = /(?:^|[.!?…:]["”’)\]]*\s+|(?:^|\s)[-–—]\s*|["“‘(\[])$/u;
 
+export type AddressLinePart = "both" | "short" | "full";
+
 /** A word in a line that could be changed. */
 export interface AddressHit {
   /** Tells it from all others as long as the line stays as it is. */
   key: string;
   index: number;
+  part: AddressLinePart;
   start: number;
   /** As it is written there. */
   found: string;
@@ -34,6 +36,7 @@ export type AddressChange = readonly [from: string, to: string];
 const tidy = (text: string) => text.normalize("NFC").trim().replace(/\s+/g, " ");
 const isCapital = (text: string) => text[0] !== text[0].toLowerCase();
 const isShouted = (text: string) => text.length > 1 && text === text.toUpperCase() && text !== text.toLowerCase();
+const hasLettersOrDigits = (text: string) => /[\p{L}\p{N}]/u.test(text);
 
 function isLikely(word: string, before: string, after: string): boolean {
   if (OTHERS.test(after) || (word === "ta" && PART_OF_TA.test(before))) return false;
@@ -46,16 +49,21 @@ function isLikely(word: string, before: string, after: string): boolean {
   return !around;
 }
 
-/** Every place in the picked lines where one of the words stands, in the order they are read. */
+function textForPart(line: DubLine, part: AddressLinePart): string {
+  return (part === "short" ? (line.spoken ?? line.vi) : line.vi).normalize("NFC");
+}
+
+/** Every place in the picked lines where one of the words stands, scanning both shortened and full translations when they differ. */
 export function addressHits(lines: readonly DubLine[], picked: ReadonlySet<number>, changes: readonly AddressChange[]): AddressHit[] {
   const wanted = new Map(changes.map(([from, to]) => [tidy(from).toLowerCase(), tidy(to)] as const).filter(([from]) => from !== ""));
   if (wanted.size === 0) return [];
   const escaped = [...wanted.keys()].sort((a, b) => b.length - a.length).map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   const pattern = new RegExp(`(?<!\\p{L})(?:${escaped.join("|")})(?!\\p{L})`, "giu");
   const hits: AddressHit[] = [];
-  for (const index of [...picked].sort((a, b) => a - b)) {
-    if (!lines[index]) continue;
-    const text = readText(lines[index]).normalize("NFC");
+
+  const scan = (index: number, part: AddressLinePart, raw: string) => {
+    const text = raw.normalize("NFC");
+    if (!text) return;
     for (const match of text.matchAll(pattern)) {
       const [found] = match;
       const before = text.slice(0, match.index);
@@ -64,7 +72,26 @@ export function addressHits(lines: readonly DubLine[], picked: ReadonlySet<numbe
       const word = found.toLowerCase();
       const to = wanted.get(word) ?? "";
       const replacement = isShouted(found) ? to.toUpperCase() : isCapital(found) ? to.charAt(0).toUpperCase() + to.slice(1) : to;
-      hits.push({ key: `${index}:${match.index}`, index, start: match.index, found, replacement, likely: isLikely(word, before, text.slice(match.index + found.length)) });
+      hits.push({
+        key: `${index}:${part}:${match.index}`,
+        index,
+        part,
+        start: match.index,
+        found,
+        replacement,
+        likely: isLikely(word, before, text.slice(match.index + found.length)),
+      });
+    }
+  };
+
+  for (const index of [...picked].sort((a, b) => a - b)) {
+    const line = lines[index];
+    if (!line) continue;
+    if (line.spoken !== null && line.spoken !== line.vi) {
+      scan(index, "short", line.spoken);
+      scan(index, "full", line.vi);
+    } else {
+      scan(index, "both", line.vi);
     }
   }
   return hits;
@@ -73,9 +100,29 @@ export function addressHits(lines: readonly DubLine[], picked: ReadonlySet<numbe
 /** The forms of address in the picked lines, the most frequent first. */
 export function addressWords(lines: readonly DubLine[], picked: ReadonlySet<number>): { word: string; count: number }[] {
   const counts = new Map<string, number>();
-  for (const hit of addressHits(lines, picked, WORDS.map((word) => [word, ""]))) {
-    const word = hit.found.toLowerCase();
-    if (hit.likely) counts.set(word, (counts.get(word) ?? 0) + 1);
+  // Count per line without double-counting shortened lines, while still picking up words that appear only in `vi`.
+  const all = addressHits(lines, picked, WORDS.map((word) => [word, ""]));
+  const byLine = new Map<number, AddressHit[]>();
+  for (const hit of all) {
+    if (!hit.likely) continue;
+    const list = byLine.get(hit.index);
+    if (list) list.push(hit);
+    else byLine.set(hit.index, [hit]);
+  }
+  for (const lineHits of byLine.values()) {
+    const primary = lineHits.some((h) => h.part === "short") ? lineHits.filter((h) => h.part === "short") : lineHits;
+    for (const hit of primary) {
+      const word = hit.found.toLowerCase();
+      counts.set(word, (counts.get(word) ?? 0) + 1);
+    }
+    // Include words that only appeared in the full translation of a shortened line.
+    if (primary !== lineHits) {
+      const seen = new Set(primary.map((h) => h.found.toLowerCase()));
+      for (const hit of lineHits) {
+        const word = hit.found.toLowerCase();
+        if (!seen.has(word)) counts.set(word, (counts.get(word) ?? 0) + 1);
+      }
+    }
   }
   return [...counts].map(([word, count]) => ({ word, count })).sort((a, b) => b.count - a.count);
 }
@@ -83,9 +130,9 @@ export function addressWords(lines: readonly DubLine[], picked: ReadonlySet<numb
 /** A piece of a line, with the hit when it is one. */
 export type AddressPart = string | AddressHit;
 
-/** Cuts a line at its hits. */
-export function addressParts(line: DubLine, hits: readonly AddressHit[]): AddressPart[] {
-  const text = readText(line).normalize("NFC");
+/** Cuts one part of a line at its hits. */
+export function addressParts(line: DubLine, hits: readonly AddressHit[], part: AddressLinePart = hits[0]?.part ?? "both"): AddressPart[] {
+  const text = textForPart(line, part);
   const parts: AddressPart[] = [];
   let at = 0;
   for (const hit of hits) {
@@ -97,25 +144,58 @@ export function addressParts(line: DubLine, hits: readonly AddressHit[]): Addres
   return parts;
 }
 
-/** All of them at once, so that "anh" and "em" can change places. */
-export function changeAddress(lines: readonly DubLine[], hits: readonly AddressHit[]): LineChange[] {
+/** All of them at once, so that "anh" and "em" can change places while preserving both full and shortened translations. */
+export function changeAddress(lines: readonly DubLine[], hits: readonly AddressHit[]): TextSwap[] {
   return [...new Set(hits.map((hit) => hit.index))].flatMap((index) => {
+    const line = lines[index];
+    if (!line) return [];
     const own = hits.filter((hit) => hit.index === index);
-    const before = readText(lines[index]).normalize("NFC");
-    // Changed since the user looked at it: then the places are not the same any more.
-    if (own.some((hit) => before.slice(hit.start, hit.start + hit.found.length) !== hit.found)) return [];
-    const vi = addressParts(lines[index], own).map((part) => (typeof part === "string" ? part : part.replacement)).join("");
-    return vi === before ? [] : [{ index, vi }];
+    const applyPart = (part: AddressLinePart, partHits: readonly AddressHit[]): string | null => {
+      const before = textForPart(line, part);
+      // Changed since the user looked at it: then the places are not the same any more.
+      if (partHits.some((hit) => before.slice(hit.start, hit.start + hit.found.length) !== hit.found)) return null;
+      return addressParts(line, partHits, part).map((piece) => (typeof piece === "string" ? piece : piece.replacement)).join("").trim();
+    };
+
+    const bothHits = own.filter((h) => h.part === "both");
+    const shortHits = own.filter((h) => h.part === "short");
+    const fullHits = own.filter((h) => h.part === "full");
+
+    let nextVi = line.vi;
+    let nextSpoken = line.spoken;
+
+    if (bothHits.length > 0) {
+      const replaced = applyPart("both", bothHits);
+      if (replaced === null) return [];
+      nextVi = replaced;
+      nextSpoken = line.spoken === null ? null : hasLettersOrDigits(replaced) ? replaced : null;
+    } else {
+      if (fullHits.length > 0) {
+        const replaced = applyPart("full", fullHits);
+        if (replaced === null) return [];
+        nextVi = replaced;
+      }
+      if (shortHits.length > 0 && line.spoken !== null) {
+        const replaced = applyPart("short", shortHits);
+        if (replaced === null) return [];
+        nextSpoken = hasLettersOrDigits(replaced) ? replaced : null;
+      }
+    }
+
+    if (nextVi === line.vi && nextSpoken === line.spoken) return [];
+    return [
+      {
+        index,
+        start: line.start,
+        end: line.end,
+        expected: lineTextOf(line),
+        next: { vi: nextVi, spoken: nextSpoken, edited: true },
+      },
+    ];
   });
 }
 
-/** Brings back what was there before, but not over what the user wrote since. */
-export function undoAddress(before: readonly DubLine[], done: readonly LineChange[], now: readonly DubLine[]): LineChange[] {
-  // Others may have been deleted since, so they are not always where they were.
-  const left = before.map((line, index) => ({ ...line, vi: done.find((change) => change.index === index)?.vi ?? line.vi }));
-  const places = placesOf(left, now);
-  return done.flatMap(({ index, vi }) => {
-    const place = places[index];
-    return place !== undefined && readText(now[place]) === vi ? [{ index: place, vi: readText(before[index]) }] : [];
-  });
+/** Brings back what was there before (full `vi`, `spoken`, and `edited`), skipping lines changed or deleted since. */
+export function undoAddress(done: DoneReplace, now: readonly DubLine[]): { swaps: TextSwap[]; gone: number } {
+  return undoSwaps(done, now);
 }

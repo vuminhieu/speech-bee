@@ -3,7 +3,7 @@
 //! `Project::output` is no proof: it can name a file that the user chose to write over before the work was cancelled.
 //! Only what the app wrote, remembered and finds unchanged counts, and never a video that some dubbing was made from.
 
-use super::{compare::Problem, project::Project, remake::last_video, write_video::is_same_file};
+use super::{compare::Problem, project::{Adds, Project, Source}, remake::last_video, write_video::{is_same_file, long_path}};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -19,8 +19,10 @@ pub const WRITTEN_SUBTITLES: &str = "written-subtitles.txt";
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Export {
     pub path: PathBuf,
-    bytes: u64,
-    modified: SystemTime,
+    pub(super) bytes: u64,
+    pub(super) modified: SystemTime,
+    #[serde(default)]
+    pub adds: Option<Adds>,
     #[serde(default)]
     pub subtitles: Option<PathBuf>,
     /// Where it may be wrong. `None` when nobody looked: it is from an earlier version, or looking failed or was cancelled.
@@ -33,12 +35,17 @@ pub struct Export {
 
 impl Export {
     pub fn of(path: &Path, subtitles: Option<PathBuf>) -> io::Result<Self> {
-        let file = fs::metadata(path)?;
-        Ok(Self { path: path.to_path_buf(), bytes: file.len(), modified: file.modified()?, subtitles, problems: None, always_covered: false })
+        let file = fs::metadata(long_path(path))?;
+        Ok(Self { path: path.to_path_buf(), bytes: file.len(), modified: file.modified()?, adds: None, subtitles, problems: None, always_covered: false })
+    }
+
+    pub fn with_adds(mut self, adds: Adds) -> Self {
+        self.adds = Some(adds);
+        self
     }
 
     fn is_unchanged(&self) -> bool {
-        fs::metadata(&self.path).is_ok_and(|file| file.is_file() && file.len() == self.bytes && file.modified().is_ok_and(|time| time == self.modified))
+        fs::metadata(long_path(&self.path)).is_ok_and(|file| file.is_file() && file.len() == self.bytes && file.modified().is_ok_and(|time| time == self.modified))
     }
 }
 
@@ -115,28 +122,39 @@ impl FinishedVideo {
 }
 
 /// The videos all dubbings on this computer were made from.
-struct Originals {
-    /// With what the app calls the dubbing.
-    videos: Vec<(PathBuf, String)>,
+pub(super) struct Originals {
+    /// With the saved source mark and what the app calls the dubbing.
+    videos: Vec<(PathBuf, Option<Source>, String)>,
     /// One of the dubbings cannot be read, so its video is not known.
-    incomplete: bool,
+    pub(super) incomplete: bool,
 }
 
 impl Originals {
-    fn find(projects: &Path) -> Self {
+    pub(super) fn find(projects: &Path) -> Self {
         let mut found = Self { videos: Vec::new(), incomplete: false };
         let Ok(entries) = fs::read_dir(projects) else { return Self { incomplete: true, ..found } };
         for entry in entries.flatten().filter(|entry| Project::exists_in(&entry.path())) {
             match entry.file_name().into_string().map_err(|_| String::new()).and_then(|id| Project::open(projects, &id)) {
-                Ok(project) => found.videos.push((project.video.clone(), project.title())),
+                Ok(project) => found.videos.push((project.video.clone(), project.source.clone(), project.title())),
                 Err(_) => found.incomplete = true,
             }
         }
         found
     }
 
+    /// Returns the title of the dubbing whose original video matches `video`, by path/file ID or (when the original moved) saved size + modified time.
+    pub(super) fn match_original(&self, video: &Path, mark: Option<(u64, SystemTime)>) -> Option<&str> {
+        self.videos.iter().find_map(|(original, source, name)| {
+            let same_path = is_same_file(original, video);
+            let moved_same = !original.is_file()
+                && source.as_ref().zip(mark).is_some_and(|(s, (bytes, modified))| s.bytes == bytes && s.modified == modified);
+            (same_path || moved_same).then_some(name.as_str())
+        })
+    }
+
     fn reason_to_keep(&self, video: &Path) -> Option<String> {
-        if let Some((_, name)) = self.videos.iter().find(|(original, _)| is_same_file(original, video)) {
+        let mark = fs::metadata(video).ok().and_then(|m| Some((m.len(), m.modified().ok()?)));
+        if let Some(name) = self.match_original(video, mark) {
             return Some(format!("đang là video gốc của bản lồng tiếng “{name}”"));
         }
         self.incomplete.then(|| "có bản lồng tiếng không đọc được, nên không chắc video này có đang được dùng không".into())

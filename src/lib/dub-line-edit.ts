@@ -72,3 +72,13 @@ export function keysOf(lines: readonly Said[]): string[] {
 
 /** The lines from one to another, for choosing several with Shift. `shown` are the numbers of those in the list. */
 export const rangeShown = (shown: number[], from: number, to: number) => shown.filter((index) => Math.min(from, to) <= index && index <= Math.max(from, to));
+
+/** True only for text typing fields whose value waits for blur before saving, excluding `<select>` and buttons. */
+export function isTextFieldTarget(target: { tagName?: string; type?: string } | null | undefined): boolean {
+  if (!target?.tagName) return false;
+  const tag = target.tagName.toUpperCase();
+  if (tag === "TEXTAREA") return true;
+  if (tag !== "INPUT") return false;
+  const type = (target.type ?? "text").toLowerCase();
+  return type !== "checkbox" && type !== "radio" && type !== "button" && type !== "submit" && type !== "reset";
+}

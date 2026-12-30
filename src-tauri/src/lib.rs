@@ -2,6 +2,7 @@ mod activity;
 mod ai_components;
 mod app_log;
 mod audio;
+mod closing;
 mod commands;
 mod document;
 mod dubbing;
@@ -54,6 +55,7 @@ pub fn run() -> ExitCode {
             ai_components::recover(&root);
             app.manage(saved::Store::open(&app.path().app_local_data_dir()?));
             app.manage(activity::Activity::default());
+            app.manage(closing::Closing::default());
             app.manage(updates::Updates::default());
             let tts = tts::TtsEngine::new(root.clone(), logs.join("tts-engine.log"));
             // Before the engine starts and while no command runs, so that no voice is being made or deleted.
@@ -72,6 +74,15 @@ pub fn run() -> ExitCode {
             app.manage(dubbing::queue_worker::Queue::default());
             // Before the queue can work. The app works without it, and the next start tries again.
             let _ = dubbing::film::match_films(&app.state::<saved::Store>(), &app.state::<dubbing::library::Library>());
+            // Clean up any `.part` file from an export cut off by an abrupt exit and restore previous settings.
+            // Settings restore runs synchronously (~ms); actual `.part` file deletion runs in the background so offline network paths never stall startup.
+            let stale_parts = dubbing::export_place::prepare_recovery(&app.state::<dubbing::library::Library>());
+            if !stale_parts.is_empty() {
+                let cleanup_handle = handle.clone();
+                std::thread::spawn(move || {
+                    dubbing::export_place::cleanup_recorded_parts(&cleanup_handle.state::<dubbing::library::Library>(), stale_parts);
+                });
+            }
             dubbing::queue_worker::start(handle);
 
             // Windows made from the configuration alone ask for permission on every paste button click.
@@ -88,12 +99,22 @@ pub fn run() -> ExitCode {
         .on_page_load(|webview, page| {
             // A page that starts anew knows nothing about running work, so it could neither show nor stop it.
             // What is done stays saved.
-            if let (PageLoadEvent::Started, Some(library)) = (page.event(), webview.try_state::<dubbing::library::Library>()) {
-                library.cancel();
+            if let PageLoadEvent::Started = page.event() {
+                if let Some(library) = webview.try_state::<dubbing::library::Library>() {
+                    library.cancel();
+                }
+                if let Some(closing) = webview.try_state::<closing::Closing>() {
+                    closing.page_reloading();
+                }
             }
         })
+        .on_window_event(closing::on_window_event)
         .invoke_handler(tauri::generate_handler![
             app_log::log_page_error,
+            closing::close_guard_ready,
+            closing::close_heard,
+            closing::close_app,
+            closing::reveal_window,
             commands::app_status,
             commands::list_voices,
             commands::synthesize,
@@ -137,6 +158,7 @@ pub fn run() -> ExitCode {
             dubbing::commands::open_dubbing,
             dubbing::commands::read_dubbing_again,
             dubbing::commands::change_dubbing_lines,
+            dubbing::commands::swap_dubbing_texts,
             dubbing::commands::edit_dubbing_line,
             dubbing::commands::change_dubbing_settings,
             dubbing::commands::redo_dubbing,
@@ -153,6 +175,7 @@ pub fn run() -> ExitCode {
             dubbing::commands::draw_subtitle_sample,
             dubbing::cover_commands::find_original_subtitles,
             dubbing::cover_commands::stop_finding_subtitles,
+            dubbing::sound_language::sound_languages,
             dubbing::commands::subtitles_beside,
             dubbing::commands::subtitles_are_vietnamese,
             dubbing::queue_commands::dubbing_queue,
@@ -175,8 +198,9 @@ pub fn run() -> ExitCode {
             dubbing::film_commands::ungroup_film,
             dubbing::film_commands::delete_dubbing_film,
             dubbing::film_commands::show_film_folder,
+            dubbing::commands::export_plan,
             dubbing::commands::export_dubbing,
-            dubbing::commands::remake_dubbing,
+            dubbing::commands::dismiss_pending_export,
             dubbing::commands::cancel_dubbing,
             dubbing::commands::preview_dubbing_line,
             dubbing::commands::show_dubbed_video,

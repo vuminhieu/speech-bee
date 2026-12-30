@@ -10,7 +10,7 @@ use crate::{
     app_log,
     ffmpeg::{Container, Ffmpeg, Video},
 };
-use std::{ffi::OsString, path::Path};
+use std::{ffi::OsString, path::{Path, PathBuf}};
 
 pub struct Parts<'a> {
     pub video: &'a Video,
@@ -43,7 +43,7 @@ fn pictures(container: Container, burn: bool) -> &'static str {
 fn try_copy(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job, tracks: &str) -> Result<(), String> {
     let trial = folder.join(format!("trial-{}", uuid::Uuid::new_v4().simple()));
     let options = [pictures(video.container, false), tracks, "-map 0:t? -c copy -t 0.1 -f", video.container.format()].join(" ");
-    let args: Vec<_> = ["-i".into(), video.path.clone().into()].into_iter().chain(options.split_whitespace().map(Into::into)).collect();
+    let args: Vec<_> = ["-i".into(), long_path(&video.path).into()].into_iter().chain(options.split_whitespace().map(Into::into)).collect();
     let copied = ffmpeg.run(&args, 0.1, &trial, job, |_| {});
     let _ = std::fs::remove_file(&trial);
     copied
@@ -115,7 +115,7 @@ fn encode(video: &Video, encoder: Encoder, filters: Vec<String>) -> Vec<OsString
 /// Encodes one frame with `encoder` to verify it works on this video and computer.
 fn try_draw(ffmpeg: &Ffmpeg, video: &Video, encoder: Encoder, folder: &Path, job: &Job) -> Result<(), String> {
     let trial = folder.join(format!("trial-{}", uuid::Uuid::new_v4().simple()));
-    let mut args = vec!["-i".into(), video.path.clone().into()];
+    let mut args = vec!["-i".into(), long_path(&video.path).into()];
     args.extend("-map 0:V:0 -frames:v 1".split(' ').map(Into::into));
     args.extend(encode(video, encoder, Vec::new()));
     args.extend(["-f", video.container.format()].map(Into::into));
@@ -150,10 +150,12 @@ pub fn check_drawing(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) -
 ///
 /// Beside the Vietnamese sound, the original one must not come along as a second track: Windows Media Player plays that one, whichever is marked as
 /// default, and websites and video editors may do so too.
+#[cfg(test)]
 pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
     write_video_with(ffmpeg, parts, None, out, job, on_share)
 }
 
+#[cfg(test)]
 pub(super) fn write_video_with(
     ffmpeg: &Ffmpeg,
     parts: &Parts,
@@ -162,6 +164,25 @@ pub(super) fn write_video_with(
     job: &Job,
     on_share: impl Fn(f64),
 ) -> Result<(), String> {
+    let part = crate::ffmpeg::unique_part_path(out);
+    write_video_to(ffmpeg, parts, encoder, out, &part, job, on_share, |part| {
+        std::fs::rename(long_path(part), long_path(out))
+            .map(|()| out.to_path_buf())
+            .map_err(|e| format!("Không ghi được {}: {e}", out.display()))
+    })
+    .map(drop)
+}
+
+pub(super) fn write_video_to(
+    ffmpeg: &Ffmpeg,
+    parts: &Parts,
+    encoder: Option<Encoder>,
+    out: &Path,
+    part: &Path,
+    job: &Job,
+    on_share: impl Fn(f64),
+    finish: impl FnOnce(&Path) -> Result<PathBuf, String>,
+) -> Result<PathBuf, String> {
     let Parts { video, sound, subtitles, folder, .. } = *parts;
     let burn = subtitles.filter(|_| parts.burn);
     if is_same_file(out, &video.path) {
@@ -172,7 +193,8 @@ pub(super) fn write_video_with(
     let mut args = Vec::new();
     // Subtitles are drawn by the time of the picture, so that one has to count from zero then.
     let start = if burn.is_some() { video.start.min(0.0) } else { video.start };
-    let inputs = [Some((&*video.path, start)), sound.map(|sound| (sound, start.max(0.0))), subtitles.map(|subtitles| (subtitles, start.max(0.0)))];
+    let video_in = long_path(&video.path);
+    let inputs = [Some((video_in.as_path(), start)), sound.map(|sound| (sound, start.max(0.0))), subtitles.map(|subtitles| (subtitles, start.max(0.0)))];
     for (input, start) in inputs.into_iter().flatten() {
         args.extend(["-itsoffset".into(), format!("{start:.6}").into(), "-i".into(), input.into()]);
     }
@@ -225,13 +247,138 @@ pub(super) fn write_video_with(
         args.extend(encode(video, encoder, parts.look.filters(&name, switched)));
     }
     args.extend(["-f", video.container.format()].map(Into::into));
-    let written = ffmpeg.run_in(Some(folder), &args, video.seconds, out, job, on_share);
+    let written = ffmpeg.run_to_part(Some(folder), &args, video.seconds, part, job, on_share, finish);
     let _ = std::fs::remove_file(folder.join(SWITCHES));
     written
 }
 
+/// Converts an absolute Windows path to extended-length (`\\?\` or `\\?\UNC\`) form so Win32 APIs and ffmpeg
+/// work reliably past the 260-character legacy MAX_PATH limit.
+#[cfg(windows)]
+pub(crate) fn long_path(path: &Path) -> PathBuf {
+    use std::path::{Component, Prefix};
+
+    let raw = path.as_os_str().to_string_lossy();
+    if raw.starts_with(r"\\?\") || raw.starts_with(r"\\.\") {
+        return path.to_path_buf();
+    }
+    let abs = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        match std::env::current_dir() {
+            Ok(cwd) => cwd.join(path),
+            Err(_) => return path.to_path_buf(),
+        }
+    };
+    let mut prefix_part: Option<String> = None;
+    let mut parts: Vec<std::ffi::OsString> = Vec::new();
+    for component in abs.components() {
+        match component {
+            Component::Prefix(p) => match p.kind() {
+                Prefix::Verbatim(_) | Prefix::VerbatimUNC(..) | Prefix::VerbatimDisk(_) | Prefix::DeviceNS(_) => {
+                    return abs;
+                }
+                Prefix::UNC(server, share) => {
+                    prefix_part = Some(format!(r"\\?\UNC\{}\{}", server.to_string_lossy(), share.to_string_lossy()));
+                }
+                Prefix::Disk(letter) => {
+                    prefix_part = Some(format!(r"\\?\{}:", letter as char));
+                }
+            },
+            Component::RootDir => {}
+            Component::CurDir => {}
+            Component::ParentDir => {
+                parts.pop();
+            }
+            Component::Normal(seg) => parts.push(seg.to_os_string()),
+        }
+    }
+    let Some(mut out) = prefix_part else {
+        return abs;
+    };
+    if parts.is_empty() {
+        out.push('\\');
+        return PathBuf::from(out);
+    }
+    for seg in parts {
+        out.push('\\');
+        out.push_str(&seg.to_string_lossy());
+    }
+    PathBuf::from(out)
+}
+
+#[cfg(not(windows))]
+pub(crate) fn long_path(path: &Path) -> PathBuf {
+    path.to_path_buf()
+}
+
+#[cfg(windows)]
+pub(crate) fn windows_wide_path(path: &Path) -> Vec<u16> {
+    use std::os::windows::ffi::OsStrExt;
+    long_path(path).as_os_str().encode_wide().chain(Some(0)).collect()
+}
+
 pub fn is_same_file(a: &Path, b: &Path) -> bool {
-    a.canonicalize().is_ok_and(|a| b.canonicalize().is_ok_and(|b| a == b))
+    if long_path(a).canonicalize().is_ok_and(|a| long_path(b).canonicalize().is_ok_and(|b| a == b)) {
+        return true;
+    }
+    same_file_id(a, b)
+}
+
+#[cfg(windows)]
+fn same_file_id(a: &Path, b: &Path) -> bool {
+    file_id(a).zip(file_id(b)).is_some_and(|(a, b)| a == b)
+}
+
+#[cfg(windows)]
+pub(crate) fn file_id(path: &Path) -> Option<(u32, u32, u32)> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
+    use windows::Win32::Storage::FileSystem::{
+        CreateFileW, GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION, FILE_FLAG_BACKUP_SEMANTICS,
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
+    };
+
+    let wide = windows_wide_path(path);
+    // Metadata-only access (0) succeeds even when another program holds the file open exclusively.
+    let handle = unsafe {
+        CreateFileW(
+            PCWSTR(wide.as_ptr()),
+            0,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+            None,
+            OPEN_EXISTING,
+            FILE_FLAG_BACKUP_SEMANTICS,
+            None,
+        )
+    }
+    .ok()?;
+    if handle == INVALID_HANDLE_VALUE {
+        return None;
+    }
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    let ok = unsafe { GetFileInformationByHandle(handle, &mut info) }.is_ok();
+    unsafe {
+        let _ = CloseHandle(handle);
+    }
+    if !ok {
+        return None;
+    }
+    // Some virtual or network filesystems return a zero file index for every file; treat that as unknown.
+    file_id_from_parts(info.dwVolumeSerialNumber, info.nFileIndexHigh, info.nFileIndexLow)
+}
+
+#[cfg(windows)]
+pub(crate) fn file_id_from_parts(volume: u32, high: u32, low: u32) -> Option<(u32, u32, u32)> {
+    if high == 0 && low == 0 {
+        return None;
+    }
+    Some((volume, high, low))
+}
+
+#[cfg(not(windows))]
+fn same_file_id(_: &Path, _: &Path) -> bool {
+    false
 }
 
 #[cfg(test)]

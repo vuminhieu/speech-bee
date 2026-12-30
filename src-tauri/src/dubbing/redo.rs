@@ -2,7 +2,7 @@
 
 use super::{
     edit::Settings,
-    project::{Language, Line, Project, Step, WordsFrom},
+    project::{AskedWords, Language, Line, Project, Step, WordsFrom},
     studio::Studio,
     subtitle_file::SubtitleFile,
 };
@@ -48,6 +48,16 @@ pub fn words_from(subtitles: Option<&SubtitleFile>) -> WordsFrom {
     if subtitles.is_some_and(|file| file.in_video) { WordsFrom::Video } else { WordsFrom::Listening }
 }
 
+/// Which words source the user asked for.
+pub fn asked_words(subtitles: Option<&SubtitleFile>) -> AskedWords {
+    match subtitles {
+        None => AskedWords::Listen,
+        Some(file) if file.in_video => AskedWords::Video,
+        Some(file) if file.vietnamese => AskedWords::VietnameseFile,
+        Some(_) => AskedWords::SourceFile,
+    }
+}
+
 impl Redo {
     pub fn needs_new_sounds(&self) -> bool {
         matches!(self, Self::Words { .. })
@@ -62,6 +72,7 @@ impl Redo {
                 project.change_settings(settings, false);
                 // The user saw that it could be made anew, and wants to keep it.
                 project.translation_is_old = false;
+                project.pending_export = None;
                 project.undo(&[Step::Write]);
                 return Ok(());
             }
@@ -70,11 +81,13 @@ impl Redo {
                 project.change_settings(settings, false);
                 project.listen_again(*language);
                 project.words_from = words_from(subtitles.as_ref());
+                project.asked_words = Some(asked_words(subtitles.as_ref()));
                 if let Some(given) = given {
                     given.put_into(project);
                 }
             }
         }
+        project.pending_export = None;
         project.approved = !stop_for_review;
         Ok(())
     }

@@ -1,5 +1,5 @@
 import { DotsThreeIcon, PlayIcon, SpeakerHighIcon, SpinnerIcon, StopIcon } from "@phosphor-icons/react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { DubEmotionSelect } from "@/components/dub-emotion-select";
 import { DubLineField } from "@/components/dub-line-field";
 import { DubVoiceSelect } from "@/components/dub-voice-select";
@@ -31,15 +31,19 @@ interface Props {
 
 /** The line that is worked on, large and right below the picture. Mount it anew for every line. */
 export function DubLineFocus({ index, line, language, readAloud, voices, usualVoice, preview, takesFocus, onChange, onPreview, onSeek, onTools, onNext }: Props) {
-  const field = useSavedText(readText(line), (vi) => onChange({ index, vi }));
+  const number = index + 1;
   const root = useRef<HTMLElement>(null);
+  const isFocused = useCallback(() => {
+    const box = root.current?.querySelector("textarea");
+    return box !== null && document.activeElement === box;
+  }, []);
+  const field = useSavedText(readText(line), (vi) => onChange({ index, vi }), false, number, isFocused, "vi");
   useEffect(() => {
     if (!takesFocus) return;
     const box = root.current?.querySelector("textarea");
     box?.focus({ preventScroll: true });
     box?.setSelectionRange(box.value.length, box.value.length);
   }, [takesFocus]);
-  const number = index + 1;
   const problem = lineProblem(line, readAloud);
   const more = (
     <Button variant="ghost" className="ml-auto shrink-0" size="icon-sm" title="Mốc giờ, tách, gộp" aria-label={`Mốc giờ, tách, gộp câu ${number}`} onClick={() => onTools(index)}>
@@ -52,7 +56,7 @@ export function DubLineFocus({ index, line, language, readAloud, voices, usualVo
         <h2 className="bg-accent text-accent-foreground mr-auto rounded-full px-2.5 py-0.5 font-sans text-[0.8125rem] font-medium tracking-normal tabular-nums">
           Câu {number}, {clock(line.start)}
         </h2>
-        <Button variant="outline" size="sm" onClick={() => onSeek(Math.min(line.start, timeOf(line).from))}>
+        <Button variant="outline" size="sm" data-player-plays="" onClick={() => onSeek(Math.min(line.start, timeOf(line).from))}>
           <PlayIcon /> Xem đoạn này
         </Button>
         {readAloud && (
@@ -68,7 +72,7 @@ export function DubLineFocus({ index, line, language, readAloud, voices, usualVo
           {line.en}
         </p>
       )}
-      <DubLineField label={`Lời Việt câu ${number}, ô lớn`} field={field} edited={line.edited} large placeholder="Tự viết câu tiếng Việt ở đây" onNext={onNext} />
+      <DubLineField label={`Lời Việt câu ${number}, ô lớn`} field={field} fieldKind="vi" edited={line.edited} large placeholder="Tự viết câu tiếng Việt ở đây" onNext={onNext} />
       {problem && <p className="text-destructive mt-1.5 px-2.5 text-[0.8125rem]">{problem}</p>}
       {readAloud && (
         <div className="mt-2.5 flex flex-wrap items-center gap-2 text-sm">

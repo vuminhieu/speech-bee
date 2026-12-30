@@ -227,6 +227,29 @@ fn reading_name(file: &Path) -> Cow<'_, str> {
     file.file_stem().expect("readings have names").to_string_lossy()
 }
 
+/// Counts `(lines_to_read, lines_read_aloud)` before exporting with the project's current `adds`.
+///
+/// For shortened lines (`spoken` is `Some`), only the reading file of `spoken` is checked, never `vi`:
+/// the full translation often still has an older cached reading on disk, which would undercount edits to `spoken`.
+pub fn lines_to_read(folder: &Path, project: &Project, words: &Words) -> (usize, usize) {
+    if !project.adds.voice() {
+        return (0, 0);
+    }
+    let spoken_lines: Vec<&Line> = project.lines.iter().filter(|line| !line.skip && line.vi.contains(char::is_alphanumeric)).collect();
+    let total = spoken_lines.len();
+    if project.is_finished(Step::Read) {
+        return (0, total);
+    }
+    let to_read = spoken_lines
+        .into_iter()
+        .filter(|line| {
+            let text = line.spoken.as_deref().unwrap_or(&line.vi);
+            !reading_file(folder, project.voice_of(line), line.emotion, &words.spoken_form(text)).is_file()
+        })
+        .count();
+    (to_read, total)
+}
+
 /// Whether some lines were read with other words than these.
 pub fn reads_other_words(folder: &Path, project: &Project, words: &Words) -> bool {
     let used = fs::read_to_string(folder.join(VOICE_READINGS)).ok();

@@ -1,4 +1,4 @@
-import { ArrowLeftIcon, ArrowRightIcon, FileTextIcon, FilmSlateIcon, QueueIcon, SpinnerIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowRightIcon, FilmSlateIcon, QueueIcon, SpinnerIcon, WarningCircleIcon, XIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -9,8 +9,9 @@ import { DubRecent } from "@/components/dub-recent";
 import { ResultCards, SubtitleForm } from "@/components/dub-result";
 import { DubSample, type ShownVideo } from "@/components/dub-sample";
 import { DubTranslationOptions, DubVoiceOptions, OPTION_GROUPS } from "@/components/dub-settings";
-import { DubSubtitleFile } from "@/components/dub-subtitle-file";
-import { DubScreenTools, DubVideoSubtitles } from "@/components/dub-video-subtitles";
+import { SubtitleFileButton } from "@/components/dub-subtitle-file";
+import { DubScreenTools } from "@/components/dub-video-subtitles";
+import { DubWordsSource, SETUP_WORDS_OPTIONS } from "@/components/dub-words-source";
 import { DubFilmName, DubNewVideos } from "@/components/dub-new-videos";
 import { DubNameField } from "@/components/dub-name-field";
 import { DubWaiting } from "@/components/dub-waiting";
@@ -31,8 +32,34 @@ import { isSubtitleFile, skippedText, videosBeside } from "@/lib/dub-drop";
 import { hasWork, inOrder, toReview } from "@/lib/dub-queue";
 import { videosIn } from "@/lib/dub-queue-api";
 import { hasSubtitles, hasVoice, translateFactor, workSeconds } from "@/lib/dub-result";
-import { describeSubtitleFile, describeSubtitles, describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
-import { type DubbingLanguage, type DubbingSettings, IN_VIDEO, LANGUAGES, languageName, lookAtVideo, openDubbing, subtitlesAreVietnamese, type SubtitleSource } from "@/lib/dubbing-api";
+import {
+  autoFoundFor,
+  batchSubtitlesSummary,
+  effectiveSubtitleFile,
+  fileAfterVideosChange,
+  joinFilmSelections,
+  type LastStart,
+  latestEpisodeWords,
+  resolveSetupState,
+  runDubStart,
+  startBlockReason,
+  type SubtitleFileChoice,
+  subtitleSourceForStart,
+} from "@/lib/dub-start";
+import { describeStartChoice, describeSubtitles, describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
+import {
+  type AskedWords,
+  type DubbingLanguage,
+  type DubbingSettings,
+  LANGUAGES,
+  languageName,
+  lookAtVideo,
+  openDubbing,
+  type SoundLanguage,
+  soundLanguages,
+  subtitlesAreVietnamese,
+  subtitlesBeside,
+} from "@/lib/dubbing-api";
 import type { Film } from "@/lib/film-api";
 import { episodesOfFilm } from "@/lib/films";
 import { baseName, errorMessage, fileName, fileSize } from "@/lib/format";
@@ -73,17 +100,20 @@ interface Props {
   /** What the last new dubbing was started with. */
   usualChoices: DubbingChoices;
   onChoices: (choices: DubbingChoices) => void;
+  /** Source language and words source of the last dubbing that started, or null. */
+  lastStart: LastStart | null;
+  onStart: (start: LastStart) => void;
   stopForReview: boolean;
   onStopForReview: (stop: boolean) => void;
 }
 
-type Section = "subtitles" | "voice" | "translation" | "file";
+type Section = "subtitles" | "voice" | "translation";
 
 /** Below this height an open part would push the others out of sight. */
 const ROOMY = 800;
 
 /** The first page with all videos, and the one where a new video is prepared. */
-export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, films, request, onRequestReady, onFilm, languageTools, screenTools, translatesSlowly, voices, usualVoice, usualChoices, onChoices, stopForReview, onStopForReview }: Props) {
+export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, films, request, onRequestReady, onFilm, languageTools, screenTools, translatesSlowly, voices, usualVoice, usualChoices, onChoices, lastStart, onStart, stopForReview, onStopForReview }: Props) {
   /** Several are made one after the other, all with the same options. */
   const [videos, setVideos] = useState<string[]>([]);
   const [naming, setNaming] = useState<Naming>(NO_NAMES);
@@ -97,17 +127,41 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   /** The others are translated when the user approved the first one. Off by default: most series have their names saved. */
   const [afterFirst, setAfterFirst] = useState(false);
   const [chosen, setChosen] = useState<DubbingSettings>({ ...usualChoices, notes: "", names: [], voice: "" });
-  /** Null until it is chosen, for each video anew: with the wrong one the whole work is for nothing. */
-  const [language, setLanguage] = useState<DubbingLanguage | null>(null);
-  /** For the video that is chosen now. */
-  const [subtitles, setSubtitles] = useState<SubtitleSource | null>(null);
-  /** Whether the words are taken from the subtitles in the video. Null until it is answered, for each video anew. */
-  const [inVideo, setInVideo] = useState<boolean | null>(null);
+  /** Null until the user clicks a choice; derived prefill fills in meanwhile without being overwritten by late labels. */
+  const [chosenLanguage, setChosenLanguage] = useState<DubbingLanguage | null>(null);
+  const [chosenWords, setChosenWords] = useState<AskedWords | null>(null);
+  /** Selected subtitle file for a single video along with whether it was auto-found or user-given. */
+  const [fileChoice, setFileChoice] = useState<SubtitleFileChoice | null>(null);
+  /** Audio track language tags read from `videos`, or null while still inspecting. */
+  const [labels, setLabels] = useState<(SoundLanguage[] | null)[] | null>(null);
+  /** Matching subtitle files found beside each video in a multi-video batch, or null while inspecting. */
+  const [batchSubtitles, setBatchSubtitles] = useState<(string | null)[] | null>(null);
   const [creating, setCreating] = useState(false);
   const newest = useRef("");
+  const labelsReq = useRef(0);
+  const besideReq = useRef(0);
   // Empty until one is chosen for this video.
   const isThere = voices.voices.some((voice) => voice.id === chosen.voice);
   const settings = isThere ? chosen : { ...chosen, voice: dubbingVoice(voices.voices, usualVoice, voices.selected)?.id ?? "" };
+
+  const videosKey = videos.join("\0");
+  useEffect(() => {
+    labelsReq.current += 1;
+    const req = labelsReq.current;
+    if (videos.length === 0) {
+      setLabels(null);
+      return;
+    }
+    setLabels(null);
+    void soundLanguages(videos).then(
+      (found) => {
+        if (labelsReq.current === req) setLabels(found);
+      },
+      () => {
+        if (labelsReq.current === req) setLabels(videos.map(() => null));
+      },
+    );
+  }, [videosKey]);
 
   const show = async (path: string) => {
     newest.current = path;
@@ -129,6 +183,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   };
 
   const choose = (next: string[]) => {
+    setFileChoice((current) => fileAfterVideosChange(videos, next, current));
     setVideos(next);
     if (next.length === 0) {
       setNaming(NO_NAMES);
@@ -143,12 +198,16 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   /** Names, notes and voice belong to the videos they were chosen for. */
   const forget = () => setChosen(({ kind, originalVoice, adds, burnSubtitles, look }) => ({ kind, originalVoice, adds, burnSubtitles, look: lookToKeep(look), notes: "", names: [], voice: "" }));
 
+  const resetSelections = () => {
+    setChosenLanguage(null);
+    setChosenWords(null);
+    setFileChoice(null);
+  };
+
   const pick = (path: string) => {
     // On the first page a new video starts anew. Beside the options it takes the place of the other.
     if (away) forget();
-    setLanguage(null);
-    setInVideo(null);
-    setSubtitles(null);
+    resetSelections();
     setAway(false);
     setVideos([path]);
     setNaming(withVideos(NO_NAMES, [path]));
@@ -169,8 +228,8 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
     if (found.length === 0 && chosen !== videos) pick(chosen[0]);
     const isOne = chosen.length === 1;
     // Several videos have one file each, which is looked for beside them.
-    setSubtitles({ path: isOne ? path : null, vietnamese });
-    setSection("file");
+    setChosenWords(vietnamese ? "vietnameseFile" : "sourceFile");
+    setFileChoice(isOne ? { path, autoFor: null } : null);
     toast.success(isOne ? `Dùng phụ đề ${vietnamese ? "tiếng Việt" : "tiếng gốc"} ${fileName(path)}` : "Mỗi video sẽ dùng tệp phụ đề cùng tên nằm cạnh nó");
   };
 
@@ -189,9 +248,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
       else {
         if (away) forget();
         if (!adds) {
-          setLanguage(null);
-          setInVideo(null);
-          setSubtitles(null);
+          resetSelections();
           setRefused([]);
         }
         setAway(false);
@@ -215,9 +272,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
       const next = { ...withVideos(NO_NAMES, left), known: film.id };
       setNaming(next);
       setChosen(film.settings ?? { ...usualChoices, notes: "", names: [], voice: "" });
-      setLanguage(film.language);
-      setInVideo(null);
-      setSubtitles(null);
+      resetSelections();
       setRefused([]);
       setAway(false);
       choose(sorted(left, next));
@@ -256,6 +311,41 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   /** They are shown as a list. */
   const listed = many || inFilm;
   const known = films.find((film) => film.id === naming.known) ?? null;
+  const filmPrefill = known ? { language: known.language, words: latestEpisodeWords(list, known.id) } : null;
+  const { filled, language, words, languageNote, wordsNote, languageWarning, waitingForLabels } = resolveSetupState({
+    chosenLanguage,
+    chosenWords,
+    film: filmPrefill,
+    last: lastStart,
+    labels,
+    many,
+  });
+  const file = effectiveSubtitleFile(fileChoice, words, language);
+  const isFile = words === "sourceFile" || words === "vietnameseFile";
+  const inVideo = words === "video";
+
+  const batchSubtitlesNeeded = many && isFile && (language !== null || words === "vietnameseFile");
+  const batchLang: DubbingLanguage = language ?? "english";
+  const batchVietnamese = words === "vietnameseFile";
+  useEffect(() => {
+    besideReq.current += 1;
+    const req = besideReq.current;
+    if (!batchSubtitlesNeeded) {
+      setBatchSubtitles(null);
+      return;
+    }
+    setBatchSubtitles(null);
+    void subtitlesBeside(videos, batchLang, batchVietnamese).then(
+      (found) => {
+        if (besideReq.current === req) setBatchSubtitles(found);
+      },
+      () => {
+        if (besideReq.current === req) setBatchSubtitles(videos.map(() => null));
+      },
+    );
+  }, [batchSubtitlesNeeded, videosKey, batchLang, batchVietnamese]);
+
+  const batchFoundCount = batchSubtitles ? batchSubtitles.filter((path) => path !== null).length : null;
   const taken = list.flatMap((item) => (known && item.film?.id === known.id ? [item.film.episode] : []));
   const suggested = known || (many && !naming.asFilm) ? null : knownFilmFor(videos, many ? naming.film : "", films.filter((film) => !refused.includes(film.id)), list);
   const video = listed ? null : shown;
@@ -263,37 +353,47 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
   const lineUp = listed || (queue.queue.active && hasWork(queue.queue));
 
   const start = async () => {
-    if (videos.length === 0 || !language) return;
-    const words = subtitles ?? (inVideo ? IN_VIDEO : null);
+    if (videos.length === 0 || !language || !words) return;
+    const subtitleSource = subtitleSourceForStart(words, file, many);
     setCreating(true);
     const { kind, originalVoice, adds, burnSubtitles, look } = settings;
-    onChoices({ kind, originalVoice, adds, burnSubtitles, look: lookToKeep(look) });
-    if (lineUp) {
-      const film = known ? { known: known.id } : inFilm ? { new: naming.film.trim() } : null;
-      const added = await queue.add(newVideos(videos, naming), film, language, settings, stopForReview, many && afterFirst, words);
-      setCreating(false);
-      if (added.length === 0) return;
-      choose([]);
-      forget();
-      await dubbing.reload();
-      // Its episodes are followed there. Without it they are still in the queue.
-      const filmId = film && (known?.id ?? (await openDubbing(added[0]).catch(() => null))?.film?.id);
-      if (filmId) onFilm(filmId);
-      return;
-    }
-    await dubbing.create(videos[0], naming.names[videos[0]]?.trim() || null, language, settings, stopForReview, words, () => {
-      choose([]);
-      forget();
-      setCreating(false);
+    const film = known ? { known: known.id } : inFilm ? { new: naming.film.trim() } : null;
+    await runDubStart({
+      lineUp,
+      queueAdd: () => queue.add(newVideos(videos, naming), film, language, settings, stopForReview, many && afterFirst, subtitleSource),
+      createSingle: (onCreated) => dubbing.create(videos[0], naming.names[videos[0]]?.trim() || null, language, settings, stopForReview, subtitleSource, onCreated),
+      onRemember: () => {
+        onChoices({ kind, originalVoice, adds, burnSubtitles, look: lookToKeep(look) });
+        onStart({ language, words });
+      },
+      onQueueDone: async (added) => {
+        setCreating(false);
+        resetSelections();
+        choose([]);
+        forget();
+        await dubbing.reload();
+        // Its episodes are followed there. Without it they are still in the queue.
+        const filmId = film && (known?.id ?? (await openDubbing(added[0]).catch(() => null))?.film?.id);
+        if (filmId) onFilm(filmId);
+      },
+      onSingleDone: () => {
+        resetSelections();
+        choose([]);
+        forget();
+        setCreating(false);
+      },
     });
     setCreating(false);
   };
 
   const chooseLanguage = (next: DubbingLanguage) => {
-    setLanguage(next);
-    if (next !== language) setInVideo(null);
-    // The file beside the video may be in the other language.
-    if (language && next !== language && subtitles && !subtitles.vietnamese) setSubtitles({ ...subtitles, path: null });
+    setChosenLanguage(next);
+    // The file beside the video may be in the other language; keep the words source itself.
+    if (language && next !== language && words === "sourceFile") setFileChoice(null);
+  };
+  const chooseWords = (next: AskedWords) => {
+    setChosenWords(next);
+    if (next !== words) setFileChoice(null);
   };
   const rename = (part: Partial<Naming>) => {
     if (part.known === null && naming.known) setRefused([...refused, naming.known]);
@@ -306,18 +406,36 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
     if (left.length < videos.length) toast.info(`Đã bỏ ${videos.length - left.length} video có sẵn trong phim.`);
     setNaming((previous) => ({ ...withVideos(previous, left), known: film.id }));
     if (film.settings) setChosen(film.settings);
-    setLanguage(film.language);
+    const nextSelections = joinFilmSelections({ chosenLanguage, chosenWords, file: fileChoice }, videos, left);
+    setChosenLanguage(nextSelections.chosenLanguage);
+    setChosenWords(nextSelections.chosenWords);
+    setFileChoice(nextSelections.file);
     choose(left);
   };
   const change = (part: Partial<DubbingSettings>) => setChosen((previous) => ({ ...previous, ...part }));
   const readAloud = hasVoice(settings.adds);
-  const work = workSeconds(video?.look?.seconds ?? 0, settings.adds, settings.burnSubtitles, language ?? "english", !subtitles && inVideo === true, translateFactor(translatesSlowly));
+  const work = workSeconds(video?.look?.seconds ?? 0, settings.adds, settings.burnSubtitles, language ?? "english", inVideo, translateFactor(translatesSlowly));
   const lacksModels = lacksToolsFor(languageTools, language);
-  const unanswered = language !== null && !subtitles && inVideo === null;
-  const lacksReader = !subtitles && inVideo === true && !lacksModels && (!screenTools.status || screenTools.needed);
+  const lacksReader = inVideo && !lacksModels && (!screenTools.status || screenTools.needed);
   const blocked = listed ? stopReason(videos, naming, taken) : videos.length === 1 ? stopReason(videos, naming, []) : null;
-  const lacksFile = !many && subtitles !== null && subtitles.path === null;
   const ready = listed || (video !== null && video.look !== null);
+  const startBlock = startBlockReason({
+    ready,
+    waitingForLabels,
+    language,
+    words,
+    blocked,
+    lacksModels,
+    lacksReader,
+    many,
+    file,
+    batchFoundCount,
+    readAloud,
+    voice: settings.voice,
+    creating,
+  });
+  const lacksFile = startBlock === "lacksFile";
+  const lacksBatchFiles = startBlock === "lacksBatchFiles";
   const picker = { active: active && !hidden, disabled: creating, icon: FilmSlateIcon, extensions: VIDEO_EXTENSIONS, fileKind: "Video", onPick: pick, onPickMany: (paths: string[]) => void pickMany(paths) };
   const name = listed ? (inFilm && (known?.name ?? naming.film.trim())) || `${videos.length} video` : videos.length === 1 ? naming.names[videos[0]]?.trim() || baseName(videos[0]) : "";
 
@@ -351,6 +469,7 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
                 <Button variant="ghost" size="icon-sm" aria-label={`Bỏ ${name}`}
                   title="Bỏ, không làm nữa"
                   onClick={() => {
+                    resetSelections();
                     choose([]);
                     forget();
                   }}
@@ -384,23 +503,32 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
     ? video?.error
       ? "Không dùng được video này. Hãy đổi video khác."
       : "Đang xem video…"
-    : !language
-      ? "Chọn tiếng gốc của video trước đã."
-      : blocked
-        ? blocked
-      : lacksModels
-        ? `Tải mô hình ${languageName(language)} trước đã.`
-        : unanswered
-          ? "Cho biết video có sẵn phụ đề không trước đã."
-        : lacksReader
-          ? "Tải mô hình đọc phụ đề trước đã."
-        : lacksFile
-          ? "Chọn tệp phụ đề ở mục “Tệp phụ đề có sẵn” trước đã."
-          : lineUp
-            ? `Máy làm lần lượt từng video.${many && settings.names.length === 0 ? " Ghi tên nhân vật hoặc chọn bộ tên trước thì cả bộ dịch thống nhất hơn." : ""}`
-            : stopForReview
-              ? `Có bản dịch để duyệt sau ${roughDuration(work.untilReview)}. Duyệt xong mất thêm ${roughDuration(work.all - work.untilReview)}.`
-              : `Mất ${roughDuration(work.all)}. Video mới nằm cạnh video gốc.`;
+    : waitingForLabels
+      ? "Đang xem nhãn ngôn ngữ trong video…"
+      : !language
+        ? filled.problem?.kind === "mixed"
+          ? "Các video có nhãn ngôn ngữ khác nhau — cả lô dùng chung một tiếng gốc, hãy chọn."
+          : "Chọn tiếng gốc của video trước đã."
+        : !words
+          ? "Chọn cách lấy lời trước đã."
+          : blocked
+            ? blocked
+            : lacksModels
+              ? `Tải mô hình ${languageName(language)} trước đã.`
+              : lacksReader
+                ? "Tải mô hình đọc phụ đề trước đã."
+                : lacksFile
+                  ? "Chọn tệp .srt/.vtt hoặc đổi nguồn lấy lời."
+                  : lacksBatchFiles
+                    ? batchFoundCount === null
+                      ? "Đang tìm tệp phụ đề cùng tên…"
+                      : batchSubtitlesSummary(0, videos.length, words === "vietnameseFile")
+                    : lineUp
+                      ? `Máy làm lần lượt từng video.${many && settings.names.length === 0 ? " Ghi tên nhân vật hoặc chọn bộ tên trước thì cả bộ dịch thống nhất hơn." : ""}`
+                      : stopForReview
+                        ? `Có bản dịch để duyệt sau ${roughDuration(work.untilReview)}. Duyệt xong mất thêm ${roughDuration(work.all - work.untilReview)}.`
+                        : `Mất ${roughDuration(work.all)}. Video mới nằm cạnh video gốc.`;
+  const startSummary = language ? describeStartChoice(language, words, many ? null : file, many) : null;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" hidden={hidden}>
@@ -428,12 +556,62 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
           size={OPTIONS}
           side={
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="grid min-h-0 flex-1 grid-cols-1 content-start gap-4 overflow-y-auto px-5 pt-1 pb-5">
-                <div className={cn("grid gap-3 rounded-xl border p-3 transition-colors duration-200", (!language || unanswered) && "border-ring bg-accent/40")}>
-                  <SegmentedChoice label={many ? "Tiếng gốc trong các video" : "Tiếng gốc trong video"} options={LANGUAGES} value={language} onChange={chooseLanguage} />
+              <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto px-5 pt-1 pb-5">
+                <div className={cn("grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3 rounded-xl border p-3 transition-colors duration-200", (!language || !words) && "border-ring bg-accent/40")}>
+                  <div>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                      <span aria-hidden className="text-sm font-medium">{many ? "Tiếng gốc trong các video" : "Tiếng gốc trong video"}</span>
+                      {languageNote && (
+                        <span className="bg-accent text-accent-foreground rounded-full px-2 py-0.5 text-xs font-medium">
+                          {languageNote}
+                        </span>
+                      )}
+                    </div>
+                    <SegmentedChoice
+                      label={many ? "Tiếng gốc trong các video" : "Tiếng gốc trong video"}
+                      labelHidden
+                      options={LANGUAGES}
+                      value={language}
+                      onChange={chooseLanguage}
+                    />
+                    {languageWarning && (
+                      <p className="bg-warning-soft text-warning mt-2 flex items-start gap-1.5 rounded-lg px-2.5 py-1.5 text-xs" role="status">
+                        <WarningCircleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+                        <span>{languageWarning}</span>
+                      </p>
+                    )}
+                  </div>
                   <DubLanguageTools language={language} tools={languageTools} />
-                  {language && !subtitles && <DubVideoSubtitles many={many} language={language} value={inVideo} onChange={setInVideo} />}
-                  {lacksReader && <DubScreenTools tools={screenTools} />}
+                  <DubWordsSource options={SETUP_WORDS_OPTIONS} value={words} note={wordsNote} disabled={creating} onChange={chooseWords}>
+                    {lacksReader && <DubScreenTools tools={screenTools} />}
+                    {isFile && !many && (language !== null || words === "vietnameseFile") && (
+                      <SubtitleFileButton
+                        key={`${videos[0]}-${words}-${language ?? "none"}`}
+                        video={videos[0]}
+                        language={language ?? "english"}
+                        value={{ path: file, vietnamese: words === "vietnameseFile" }}
+                        disabled={creating}
+                        onChange={({ path }, auto) => {
+                          setFileChoice(path ? { path, autoFor: auto ? autoFoundFor(words, language) : null } : null);
+                          if (!auto && path) setChosenWords(words);
+                        }}
+                      />
+                    )}
+                    {isFile && !many && language === null && words === "sourceFile" && (
+                      <p className="text-muted-foreground text-xs">Chọn tiếng gốc trước để tự tìm tệp phụ đề cùng tên.</p>
+                    )}
+                    {isFile && many && (
+                      language === null && words === "sourceFile" ? (
+                        <p className="text-muted-foreground text-xs">Chọn tiếng gốc trước để tìm tệp phụ đề cùng tên cho từng video.</p>
+                      ) : batchFoundCount === null ? (
+                        <p className="text-muted-foreground text-xs" role="status">Đang tìm tệp phụ đề cùng tên…</p>
+                      ) : (
+                        <p className={cn("text-xs", batchFoundCount === 0 ? "text-warning" : "text-muted-foreground")} role="status">
+                          {batchSubtitlesSummary(batchFoundCount, videos.length, words === "vietnameseFile")}
+                        </p>
+                      )
+                    )}
+                  </DubWordsSource>
                 </div>
                 <ResultCards value={settings.adds} onChange={(adds) => change({ adds })} />
                 <div className="rounded-xl border">
@@ -451,13 +629,6 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
                   <OptionSection icon={OPTION_GROUPS.translation.icon} name="Bản dịch" summary={describeTranslation(settings)} {...part("translation")}>
                     <DubTranslationOptions language={language} settings={settings} onChange={change} />
                   </OptionSection>
-                  <OptionSection icon={FileTextIcon} name="Tệp phụ đề có sẵn" summary={describeSubtitleFile(subtitles, many, inVideo === true)} {...part("file")}>
-                    {language ? (
-                      <DubSubtitleFile video={many ? null : videos[0]} language={language} value={subtitles} onChange={setSubtitles} />
-                    ) : (
-                      <p className="text-muted-foreground text-sm">Chọn tiếng gốc trước, rồi chọn tệp .srt hoặc .vtt ở đây.</p>
-                    )}
-                  </OptionSection>
                 </div>
               </div>
               <div className="border-t px-5 pt-3.5 pb-4">
@@ -474,10 +645,11 @@ export function DubSetup({ hidden, active, homePresses, notice, dubbing, queue, 
                     </span>
                   </label>
                 )}
-                <p id="dub-start-hint" className="text-muted-foreground mt-2 mb-2.5 text-sm">
+                {startSummary && <p className="text-foreground/85 mt-2 text-sm font-medium">{startSummary}</p>}
+                <p id="dub-start-hint" className={cn("text-muted-foreground mb-2.5 text-sm", startSummary ? "mt-0.5" : "mt-2")}>
                   {hint}
                 </p>
-                <Button className="h-11 w-full text-base" aria-describedby="dub-start-hint" disabled={!ready || !language || blocked !== null || lacksModels || unanswered || lacksReader || lacksFile || (readAloud && !settings.voice) || creating} onClick={() => void start()}>
+                <Button className="h-11 w-full text-base" aria-describedby="dub-start-hint" disabled={startBlock !== null} onClick={() => void start()}>
                   {creating ? <SpinnerIcon className="size-5 animate-spin" /> : lineUp ? <QueueIcon weight="fill" className="size-5" /> : <FilmSlateIcon weight="fill" className="size-5" />}{" "}
                   {creating && many ? "Đang xem từng video…" : listed ? `Thêm ${videos.length} ${inFilm ? "tập" : "video"} vào hàng đợi` : lineUp ? "Thêm vào hàng đợi" : readAloud ? "Bắt đầu lồng tiếng" : "Bắt đầu làm vietsub"}
                 </Button>
