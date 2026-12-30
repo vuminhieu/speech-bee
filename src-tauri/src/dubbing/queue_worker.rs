@@ -317,11 +317,26 @@ fn take_step(app: &AppHandle) {
 }
 
 /// Whom an error concerns.
-enum Trouble {
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Trouble {
     /// Only this video. The others go on.
     Video(String),
     /// All of them would fail in the same way.
     Everything(String),
+}
+
+/// Evaluates the outcome of one queue step, turning any recorded warning (such as unwritable `.srt`)
+/// into a per-video `Trouble::Video` so this video is marked while the queue continues with the next one.
+pub(crate) fn finish_queue_step(worked: Result<Option<Project>, String>, step: Step, job: &Job) -> Result<Option<Project>, Trouble> {
+    let Some(done) = worked.map_err(Trouble::Video)? else { return Ok(None) };
+    if let Some(warning) = job.warning() {
+        return Err(Trouble::Video(warning));
+    }
+    if done.next_step() == Some(step) && !done.waits_for_review() {
+        // Never seen, but it would be done again and again.
+        return Err(Trouble::Video("Bước này chạy xong mà không có kết quả.".into()));
+    }
+    Ok(Some(done))
 }
 
 fn do_step(app: &AppHandle, id: &str, job: &Job) -> Result<(), Trouble> {
@@ -340,11 +355,7 @@ fn do_step(app: &AppHandle, id: &str, job: &Job) -> Result<(), Trouble> {
             project.leave_written_output();
         }
     };
-    let Some(done) = work(app, &run, report, prepare).map_err(Trouble::Video)? else { return Ok(()) };
-    if done.next_step() == Some(step) && !done.waits_for_review() {
-        // Never seen, but it would be done again and again.
-        return Err(Trouble::Video("Bước này chạy xong mà không có kết quả.".into()));
-    }
+    let Some(done) = finish_queue_step(work(app, &run, report, prepare), step, job)? else { return Ok(()) };
     queue.now().failed = None;
     // Once when there is something to look at, and once when all of it is done. Not after every video.
     let states = states(app);
@@ -386,5 +397,29 @@ fn leave_out(app: &AppHandle, id: &str, error: String) {
     if !is_marked || before.is_some_and(|(_, earlier)| earlier == error) {
         queue.stop(Some(error));
         call_the_user(app);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::project::Kind;
+
+    #[test]
+    fn queue_step_marks_only_that_video_when_sidecar_subtitle_warning_occurs() {
+        let mut project = Project::new(PathBuf::from("video.mp4"), Kind::Film, "voice".into());
+        for step in Step::ALL {
+            project.finish(step);
+        }
+        let job = Job::default();
+        assert!(finish_queue_step(Ok(Some(project.clone())), Step::Write, &job).unwrap().is_some());
+        assert!(finish_queue_step(Ok(None), Step::Write, &job).unwrap().is_none());
+
+        let warning = "Video đã được lưu nhưng không ghi được tệp phụ đề .srt đi kèm.";
+        job.note_warning(warning);
+        assert_eq!(
+            finish_queue_step(Ok(Some(project)), Step::Write, &job).unwrap_err(),
+            Trouble::Video(warning.to_owned())
+        );
     }
 }

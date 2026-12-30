@@ -9,10 +9,12 @@ pub struct Setup {
 
 impl Setup {
     pub fn new() -> Self {
-        let root = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+        let root = std::env::var_os("SPEECH_BEE_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf());
         let folder = std::env::temp_dir().join(format!("speech-bee thử tiếng Việt {}", uuid::Uuid::new_v4()));
         std::fs::create_dir(&folder).unwrap();
-        Self { tools: Ffmpeg::in_root(&crate::paths::DataRoot::at(root)), folder }
+        Self { tools: Ffmpeg::in_root(&crate::paths::DataRoot::at(&root)), folder }
     }
 
     /// Runs ffmpeg with arguments separated by spaces and returns the path of the file it made.
@@ -70,9 +72,11 @@ fn a_file_without_sound_is_refused() {
     let setup = Setup::new();
     let silent = setup.make("im lặng.mp4", &format!("{PICTURE} {ENCODE}"));
     assert_eq!(setup.tools.probe(&silent).unwrap_err(), "Video này không có tiếng.");
-    // A cover picture does not make a song a video.
-    let song = setup.make("bài hát.mp3", "-f lavfi -i sine=duration=1 -f lavfi -i testsrc2=duration=0.04 -map 0 -map 1 -c:v png -disposition:v attached_pic");
-    assert_eq!(setup.tools.probe(&song).unwrap_err(), "Tệp này không có hình.");
+    // A cover picture does not make an audio file a video; non-whitelisted audio formats are refused as unsupported.
+    let m4a = setup.make("bài hát.m4a", "-f lavfi -i sine=duration=1 -f lavfi -i testsrc2=duration=0.04 -map 0 -map 1 -c:a aac -c:v png -disposition:v attached_pic");
+    assert_eq!(setup.tools.probe(&m4a).unwrap_err(), "Tệp này không có hình.");
+    let mp3 = setup.make("bài hát.mp3", "-f lavfi -i sine=duration=1 -f lavfi -i testsrc2=duration=0.04 -map 0 -map 1 -c:v png -disposition:v attached_pic");
+    assert_eq!(setup.tools.probe(&mp3).unwrap_err(), "Chỉ nhận video MP4, MOV, MKV hoặc WebM.");
     let text = setup.folder.join("chữ.mp4");
     std::fs::write(&text, "not a video").unwrap();
     assert_eq!(setup.tools.probe(&text).unwrap_err(), "Không đọc được video này. Tệp có thể bị hỏng.");
@@ -191,6 +195,153 @@ fn the_sound_track_follows_the_language() {
         crate::dubbing::project::Language::Japanese.choose_track(video).speech_track
     };
     assert_eq!((japanese(&["eng", "jpn"]), japanese(&["vie", "ja"]), japanese(&["eng", "und"]), japanese(&["eng"])), (1, 1, 1, 0));
+    // Regional subtags and alternate ISO/full names share the same language mapping as prefill.
+    assert_eq!(track(&["jpn", "en-US"], false), (1, false));
+    assert_eq!(track(&["eng", "zh-Hans"], true), (1, false));
+    assert_eq!(japanese(&["eng", "ja-JP"]), 1);
+    // Mandarin tracks win over Chinese dialects when both exist; dialect is still used if no Mandarin track exists.
+    assert_eq!(track(&["yue", "chi"], true), (1, true));
+    assert_eq!(track(&["yue", "cmn"], true), (1, false));
+    assert_eq!(track(&["eng", "yue", "chi"], true), (2, true));
+    assert_eq!(track(&["nan", "chi"], true), (1, true));
+    assert_eq!(track(&["eng", "yue"], true), (1, false));
     // Files often do not say it.
     assert_eq!((track(&["eng", "und"], true), track(&["", ""], true), track(&["eng"], true), track(&["fra", "und"], false)), ((1, false), (0, false), (0, false), (0, false)));
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn failing_finish_removes_part_file_and_keeps_existing_output() {
+    let setup = Setup::new();
+    let out = setup.folder.join("existing.wav");
+    let user_part = setup.folder.join("existing.wav.part");
+    fs::write(&out, "original bytes").unwrap();
+    fs::write(&user_part, "user download in progress").unwrap();
+    let args = ["-f", "lavfi", "-i", "sine=duration=1", "-f", "wav"].map(OsString::from);
+    let err = setup
+        .tools
+        .run_to(None, &args, 1.0, &out, &Job::default(), |_| {}, |part| {
+            assert!(part.is_file(), "ffmpeg wrote its unique temporary .part file");
+            assert_ne!(part, user_part, "must not overwrite an existing user .part file");
+            Err("refused at final check".into())
+        })
+        .unwrap_err();
+    assert_eq!(err, "refused at final check");
+    assert_eq!(fs::read_to_string(&out).unwrap(), "original bytes");
+    assert_eq!(fs::read_to_string(&user_part).unwrap(), "user download in progress");
+    assert_eq!(setup.files(), ["existing.wav", "existing.wav.part"]);
+}
+
+#[test]
+fn unique_part_path_uses_short_app_pattern_and_matcher_rejects_other_names() {
+    let dir = std::env::temp_dir().join(format!("speech-bee-part-name-{}", uuid::Uuid::new_v4().simple()));
+    fs::create_dir_all(&dir).unwrap();
+    // Even for a 250-char output filename, the temporary part name stays short (`speech-bee-<8hex>.part`).
+    let long_out = dir.join(format!("{}.mp4", "a".repeat(246)));
+    let part = unique_part_path(&long_out);
+    let name = part.file_name().unwrap().to_str().unwrap();
+    assert_eq!(part.parent(), Some(dir.as_path()));
+    assert_eq!(name.len(), "speech-bee-01234567.part".len());
+    assert!(is_app_temp_part(&part));
+
+    // Only exact `speech-bee-<8 lowercase hex>.part` names match.
+    assert!(!is_app_temp_part(&dir.join("movie.mp4.part")));
+    assert!(!is_app_temp_part(&dir.join("movie.mp4.a1b2c3d4.part")));
+    assert!(!is_app_temp_part(&dir.join("speech-bee-1234567.part")));
+    assert!(!is_app_temp_part(&dir.join("speech-bee-123456789.part")));
+    assert!(!is_app_temp_part(&dir.join("speech-bee-ABCDEF12.part")));
+    assert!(!is_app_temp_part(&dir.join("speech-bee-1234567g.part")));
+    assert!(!is_app_temp_part(&dir.join("speech-bee-12345678.mp4")));
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn run_output_with_timeout_kills_slow_process_and_reads_fast_output() {
+    let mut fast = Command::new(std::env::current_exe().unwrap());
+    fast.arg("--list");
+    let out = run_output_with_timeout(&mut fast, Duration::from_secs(5));
+    assert!(out.is_some_and(|bytes| !bytes.is_empty()));
+
+    #[cfg(windows)]
+    {
+        let started = std::time::Instant::now();
+        let mut slow = Command::new(r"C:\Windows\System32\PING.EXE");
+        slow.args(["-n", "10", "127.0.0.1"]);
+        let timed_out = run_output_with_timeout(&mut slow, Duration::from_millis(200));
+        assert!(timed_out.is_none());
+        assert!(started.elapsed() < Duration::from_secs(2), "timeout took {:?}", started.elapsed());
+    }
+}
+
+#[test]
+fn probe_timeout_and_format_whitelist_are_configured() {
+    assert_eq!(PROBE_TIMEOUT, Duration::from_secs(15));
+    let ffmpeg = Ffmpeg::in_root(&crate::paths::DataRoot::at(Path::new(".")));
+    let cmd = ffmpeg.probe_command(Path::new("movie.mp4"));
+    let args: Vec<String> = cmd.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+    let wl = args.iter().position(|a| a == "-format_whitelist").expect("missing -format_whitelist");
+    assert_eq!(args.get(wl + 1).map(String::as_str), Some("mov,matroska"));
+    assert!(wl + 1 < args.len() - 1, "-format_whitelist must precede input path");
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn probe_reads_every_supported_container_and_refuses_dash_playlists() {
+    let setup = Setup::new();
+    let sound = "-f lavfi -i sine=duration=2";
+    for (name, args, expected) in [
+        ("sample.mp4", format!("{PICTURE} {sound} {ENCODE}"), Container::Mp4),
+        ("sample.m4v", format!("{PICTURE} {sound} {ENCODE}"), Container::Mp4),
+        ("sample.mov", format!("{PICTURE} {sound} {ENCODE}"), Container::Mov),
+        ("sample.mkv", format!("{PICTURE} {sound} {ENCODE}"), Container::Mkv),
+        ("sample.webm", format!("{PICTURE} {sound} -c:v libvpx -c:a libopus"), Container::Mkv),
+    ] {
+        let film = setup.make(name, &args);
+        let probed = setup.tools.probe(&film).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(probed.container, expected, "{name}");
+        let fast = setup.tools.probe_with_timeout(&film, PROBE_TIMEOUT).unwrap_or_else(|| panic!("timeout probe failed for {name}"));
+        assert_eq!(fast.container, expected, "{name}");
+    }
+
+    // A DASH playlist disguised as .mp4 or .mkv must be refused without touching external/UNC paths inside it.
+    let missing_target = setup.folder.join("must_never_be_opened.mp4");
+    let dash = format!(
+        r#"<?xml version="1.0"?><MPD xmlns="urn:mpeg:dash:schema:mpd:2011"><Period><AdaptationSet><Representation id="1" mimeType="video/mp4"><BaseURL>{}</BaseURL></Representation></AdaptationSet></Period></MPD>"#,
+        missing_target.display()
+    );
+    for fake in ["fake_dash.mp4", "fake_dash.mkv"] {
+        let path = setup.folder.join(fake);
+        fs::write(&path, &dash).unwrap();
+        assert!(setup.tools.probe(&path).is_err(), "{fake} must be refused by probe");
+        assert!(setup.tools.probe_with_timeout(&path, PROBE_TIMEOUT).is_none(), "{fake} must be refused by probe_with_timeout");
+    }
+}
+
+#[test]
+#[ignore = "needs the downloaded ffmpeg"]
+fn internal_ffmpeg_run_uses_fixed_part_filename() {
+    let setup = Setup::new();
+
+    // 1. A leftover `<out>.part` from an abrupt exit is reused and renamed into `out`, never left behind beside a random name.
+    let out = setup.folder.join("original.wav");
+    let fixed_part = setup.folder.join("original.wav.part");
+    fs::write(&fixed_part, "leftover from previous crash").unwrap();
+    let args = ["-f", "lavfi", "-i", "sine=duration=1", "-f", "wav"].map(OsString::from);
+    setup.tools.run(&args, 1.0, &out, &Job::default(), |_| {}).unwrap();
+    assert_eq!(setup.files(), ["original.wav"]);
+    assert!(!fixed_part.exists());
+
+    // 2. While `run` is actively writing, the only temporary file in the folder has the exact fixed `<out>.part` name.
+    let live_out = setup.folder.join("dubbed.wav");
+    let job = Job::default();
+    let observed = std::cell::RefCell::new(Vec::<String>::new());
+    let live_args = ["-re", "-f", "lavfi", "-i", "sine=duration=30", "-f", "wav"].map(OsString::from);
+    let _ = setup.tools.run(&live_args, 30.0, &live_out, &job, |_| {
+        let current: Vec<String> = setup.files().into_iter().filter(|name| name != "original.wav").collect();
+        if !current.is_empty() && observed.borrow().is_empty() {
+            *observed.borrow_mut() = current;
+            job.cancel();
+        }
+    });
+    assert_eq!(*observed.borrow(), vec!["dubbed.wav.part".to_owned()]);
 }

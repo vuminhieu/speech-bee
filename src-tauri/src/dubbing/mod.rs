@@ -2,6 +2,7 @@
 
 pub mod commands;
 pub mod edit;
+pub mod export_place;
 pub mod exports;
 pub mod film;
 pub mod film_commands;
@@ -33,6 +34,7 @@ mod screen_rows;
 pub mod screen_text;
 pub mod sentences;
 mod sound;
+pub(crate) mod sound_language;
 mod stft;
 pub mod studio;
 pub mod tools;
@@ -53,4 +55,4 @@ mod translate_prompt;
 mod video_encoder;
 mod video_names;
 mod video_subtitles;
-mod write_video;
+pub(crate) mod write_video;

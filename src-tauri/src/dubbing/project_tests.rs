@@ -262,3 +262,95 @@ fn deleted_lines_are_saved_and_older_projects_have_none() {
     assert_eq!(Project::open(&folder, &project.id).unwrap(), project);
     fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn replace_permission_is_never_persisted_and_older_exports_open_cleanly() {
+    let folder = temp_folder();
+    let mut project = example();
+    let video_file = folder.join("out.mp4");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(&video_file, "exported").unwrap();
+    let mark = crate::dubbing::export_place::FileMark::of(&video_file).unwrap();
+    project.replaces = Some(mark);
+    project.remember_export(Export::of(&video_file, None).unwrap().with_adds(Adds::Subtitles));
+    project.save(&folder).unwrap();
+
+    let raw = fs::read_to_string(folder.join(&project.id).join(PROJECT_FILE)).unwrap();
+    assert!(!raw.contains("replaces"), "replace permission must never be written to disk");
+    let opened = Project::open(&folder, &project.id).unwrap();
+    assert_eq!(opened.replaces, None);
+    assert_eq!(opened.exports[0].adds, Some(Adds::Subtitles));
+
+    // Older project.json without `Export.adds` opens cleanly with `adds: None`.
+    let mut saved: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    saved["exports"][0].as_object_mut().unwrap().remove("adds");
+    fs::write(folder.join(&project.id).join(PROJECT_FILE), saved.to_string()).unwrap();
+    let older = Project::open(&folder, &project.id).unwrap();
+    assert_eq!(older.exports[0].adds, None);
+    assert_eq!(older.pending_export, None);
+    fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn restoring_before_export_reverts_export_settings_while_keeping_read_lines() {
+    let mut project = example();
+    project.adds = Adds::Both;
+    project.burn_subtitles = false;
+    project.output = Some(PathBuf::from("old.mp4"));
+    Step::ALL.into_iter().for_each(|step| project.finish(step));
+
+    let before = project.snapshot_before_export();
+    // Simulate changing export options and reading an edited line before cancelling.
+    project.change_result(Adds::Subtitles, true);
+    project.output = Some(PathBuf::from("new.mp4"));
+    project.lines[0].vi = "Đã sửa.".into();
+    project.lines[0].spoken = Some("Đã sửa.".into());
+    project.finish(Step::Read);
+
+    project.restore_before_export(&before);
+    assert_eq!(project.adds, Adds::Both);
+    assert!(!project.burn_subtitles);
+    assert_eq!(project.output, Some(PathBuf::from("old.mp4")));
+    assert!(project.is_finished(Step::Write));
+    assert_eq!(project.lines[0].vi, "Đã sửa.");
+    assert_eq!(project.lines[0].spoken.as_deref(), Some("Đã sửa."));
+    assert!(project.is_finished(Step::Read));
+}
+
+#[test]
+fn asked_words_round_trips_and_infers_older_projects() {
+    let folder = temp_folder();
+    let mut project = example();
+    project.asked_words = Some(AskedWords::SourceFile);
+    project.save(&folder).unwrap();
+    let opened = Project::open(&folder, &project.id).unwrap();
+    assert_eq!(opened.asked_words, Some(AskedWords::SourceFile));
+    assert_eq!(opened.effective_asked_words(), Some(AskedWords::SourceFile));
+
+    // Older project.json without `askedWords` opens cleanly with `None`.
+    let file = folder.join(&project.id).join(PROJECT_FILE);
+    let mut saved: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    assert!(saved.as_object_mut().unwrap().remove("askedWords").is_some());
+    fs::write(&file, saved.to_string()).unwrap();
+    let mut older = Project::open(&folder, &project.id).unwrap();
+    assert_eq!(older.asked_words, None);
+    // Listening with non-empty `en` cannot tell listening apart from sourceFile -> None.
+    assert_eq!(older.effective_asked_words(), None);
+
+    // Video / NotInVideo infer Video.
+    older.words_from = WordsFrom::Video;
+    assert_eq!(older.effective_asked_words(), Some(AskedWords::Video));
+    older.words_from = WordsFrom::NotInVideo;
+    assert_eq!(older.effective_asked_words(), Some(AskedWords::Video));
+
+    // Listening with lines that all have empty `en` infers VietnameseFile.
+    older.words_from = WordsFrom::Listening;
+    older.lines = vec![Line { vi: "Xin chào.".into(), ..Line::new(0.0, 1.0, String::new()) }];
+    assert_eq!(older.effective_asked_words(), Some(AskedWords::VietnameseFile));
+
+    // Empty lines list cannot be inferred.
+    older.lines.clear();
+    assert_eq!(older.effective_asked_words(), None);
+
+    fs::remove_dir_all(folder).unwrap();
+}

@@ -1,12 +1,12 @@
 use super::{
     readings::NewReading,
     name_sets::NameSetInput,
-    settings::{DubbingChoices, Motion, Settings, TextSize, Theme},
+    settings::{DubbingChoices, DubbingStart, Motion, Settings, TextSize, Theme},
     *,
 };
 use crate::{
     commands::clip_in,
-    dubbing::project::{Adds, Kind as VideoKind, Language, Name, OriginalVoice},
+    dubbing::project::{Adds, AskedWords, Kind as VideoKind, Language, Name, OriginalVoice},
     pronunciation::WordInput,
     stt::{Segment, SttModel, Transcript},
     tts::{to_voice_list, VoiceList},
@@ -559,11 +559,14 @@ fn settings_are_kept_one_by_one() {
     temp.open().save_settings(Settings { motion: Some(Motion::Full), ..Settings::default() }).unwrap();
     let choices = DubbingChoices { kind: VideoKind::Talk, original_voice: OriginalVoice::Removed, adds: Adds::Voice, burn_subtitles: false, look: Default::default() };
     temp.open().save_settings(Settings { dubbing_choices: Some(choices), ..Settings::default() }).unwrap();
-    let kept = Settings { theme: Some(Theme::System), auto_update_check: Some(false), dubbing_voice: Some("mai_anh".into()), text_size: Some(TextSize::Large), motion: Some(Motion::Full), dubbing_choices: Some(choices) };
+    let start = DubbingStart { language: Language::Japanese, words: AskedWords::Video };
+    temp.open().save_settings(Settings { dubbing_start: Some(start), ..Settings::default() }).unwrap();
+    let kept = Settings { theme: Some(Theme::System), auto_update_check: Some(false), dubbing_voice: Some("mai_anh".into()), text_size: Some(TextSize::Large), motion: Some(Motion::Full), dubbing_choices: Some(choices), dubbing_start: Some(start) };
     assert_eq!(store.settings(), kept);
-    assert_eq!(serde_json::to_string(&store.settings()).unwrap(), r#"{"theme":"system","autoUpdateCheck":false,"dubbingVoice":"mai_anh","textSize":"large","motion":"full","dubbingChoices":{"kind":"talk","originalVoice":"removed","adds":"voice","burnSubtitles":false,"look":{"size":16,"bottom":10,"colour":"white","behind":"edges","cover":null}}}"#);
+    assert_eq!(serde_json::to_string(&store.settings()).unwrap(), r#"{"theme":"system","autoUpdateCheck":false,"dubbingVoice":"mai_anh","textSize":"large","motion":"full","dubbingChoices":{"kind":"talk","originalVoice":"removed","adds":"voice","burnSubtitles":false,"look":{"size":16,"bottom":10,"colour":"white","behind":"edges","cover":null}},"dubbingStart":{"language":"japanese","words":"video"}}"#);
     store.with(|db| Ok(db.execute("UPDATE settings SET value = '\"purple\"' WHERE key IN ('theme', 'textSize', 'motion')", [])?)).unwrap();
-    assert_eq!(store.settings(), Settings { theme: None, text_size: None, motion: None, ..kept });
+    store.with(|db| Ok(db.execute("UPDATE settings SET value = '{\"language\":\"korean\",\"words\":\"video\"}' WHERE key = 'dubbingStart'", [])?)).unwrap();
+    assert_eq!(store.settings(), Settings { theme: None, text_size: None, motion: None, dubbing_start: None, ..kept });
 }
 
 /// One voice of the user, then two of the engine.

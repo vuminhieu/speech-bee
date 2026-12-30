@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lineAt, lineProblem, linesFor, mayBeTooLong, needsTranslation, passes, readText, replaceAll, subtitleAt } from "./dub-lines.ts";
+import { chosenAfterTime, lineAt, lineAtTime, lineProblem, linesFor, mayBeTooLong, needsTranslation, passes, readText } from "./dub-lines.ts";
 
 const line = (start: number, vi: string, more = {}) => ({ start, end: start + 1, en: "a", vi, oddWord: null, heard: null, onScreen: null, spoken: null, edited: false, skip: false, voice: null, emotion: "usual" as const, placed: null, ...more });
 
@@ -38,18 +38,23 @@ test("the line at a time of the video is found", () => {
   assert.equal(lineAt([], 5), -1);
 });
 
-test("text is replaced everywhere and counted", () => {
-  const lines = [line(0, "Pete và Pete"), line(1, "không có"), line(2, "dài", { spoken: "chào pete" })];
-  assert.deepEqual(replaceAll(lines, "Pete", "Peter", true), { changes: [{ index: 0, vi: "Peter và Peter" }], count: 2 });
-  assert.deepEqual(replaceAll(lines, "Pete", "Peter", false).changes.map((c) => c.vi), ["Peter và Peter", "chào Peter"]);
-  assert.deepEqual(replaceAll(lines, "", "x", false), { changes: [], count: 0 });
+test("lineAtTime tolerates browser microsecond truncation after seek", () => {
+  const lines = [line(1, "câu 1"), line(30, "câu 15"), line(33.056, "câu 16"), line(33.05566666666667 + 1, "câu tách")];
+  assert.equal(lineAtTime(lines, 0), -1);
+  assert.equal(lineAtTime(lines, 33.055999), 2);
+  assert.equal(lineAtTime(lines, 34.055666), 3);
+  assert.equal(lineAtTime(lines, 29.9), 0);
 });
 
-test("signs are taken as they are and accents match in both forms", () => {
-  assert.equal(replaceAll([line(0, "giá 5$ (rẻ)")], "5$ (", "$& (", true).changes[0].vi, "giá $& (rẻ)");
-  const apart = "Hải".normalize("NFD");
-  assert.equal(replaceAll([line(0, `anh ${apart}`)], "Hải", "Nam", true).changes[0].vi, "anh Nam");
-  assert.equal(replaceAll([line(0, "ĐỨC")], "đức", "An", false).count, 1);
+test("chosenAfterTime preserves a chosen line sharing the same start timestamp", () => {
+  const lines = [line(10, "câu 3"), line(35, "câu 8a"), line(35, "câu 8b"), line(40, "câu 9")];
+  // Before the first line (`now = -1`), keep the current choice.
+  assert.equal(chosenAfterTime(lines, 1, -1), 1);
+  // Two lines with the same start timestamp: keep the chosen one (index 1) even when `now` reports index 2.
+  assert.equal(chosenAfterTime(lines, 1, 2), 1);
+  // Playback moved to another timestamp -> follow `now`.
+  assert.equal(chosenAfterTime(lines, 1, 3), 3);
+  assert.equal(chosenAfterTime(lines, 1, 0), 0);
 });
 
 test("a line that was emptied on purpose is no problem", () => {
@@ -62,12 +67,6 @@ test("lines are filtered by what was done to them", () => {
   // Those are in a list of their own.
   assert.ok(!passes(short, "removed"));
   assert.ok(!passes({ ...short, skip: true }, "shortened") && passes(short, "all") && !passes(short, "problems"));
-});
-
-test("subtitles follow the reading, not the original voice", () => {
-  const placed = (at: number, until: number) => ({ placed: { at, until, speed: 1 } });
-  const lines = [line(1, "a", placed(1, 3)), line(4, "b", placed(3.7, 4.5)), line(9, "c", { skip: true }), line(12, "d")];
-  assert.deepEqual([0, 1, 2.9, 3.2, 3.8, 4.6, 9.5, 12.5].map((s) => subtitleAt(lines, s)), [null, "a", "a", null, "b", null, null, "d"]);
 });
 
 test("a line waits for a translation unless the user decided otherwise", () => {
@@ -97,7 +96,6 @@ test("without a voice the full translation is shown while the original is said",
   const shown = linesFor("subtitles", lines, 7);
   // As long as it takes to read, but not into the next line or beyond the video.
   assert.deepEqual(shown.map(({ placed }) => [placed?.at, placed?.until]), [[1, 2], [5, 6.5], [6.5, 7]]);
-  assert.deepEqual([1.5, 3.5, 6.4, 6.6].map((s) => subtitleAt(shown, s)?.slice(0, 3) ?? null), ["đầy", null, "aaa", "bbb"]);
   assert.ok(shown.every((l) => lineProblem(l) === null && !passes(l, "shortened")));
   assert.match(lineProblem(line(5, "", { skip: true }), false) ?? "", /không có phụ đề/);
 });

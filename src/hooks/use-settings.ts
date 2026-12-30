@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/format";
+import type { LastStart } from "@/lib/dub-start";
 import { type DubbingChoices, type MotionChoice, ROOT_PIXELS, type Settings, startSettings, type TextSize, type ThemeChoice } from "@/lib/settings";
 import { saveSettings } from "@/lib/settings-api";
 
@@ -32,7 +33,7 @@ const follow = (query: MediaQueryList) => (changed: () => void) => {
 const followTheme = follow(systemDark);
 const followCalm = follow(systemCalm);
 
-const NOTHING: Settings = { theme: null, autoUpdateCheck: null, dubbingVoice: null, textSize: null, motion: null, dubbingChoices: null };
+const NOTHING: Settings = { theme: null, autoUpdateCheck: null, dubbingVoice: null, textSize: null, motion: null, dubbingChoices: null, dubbingStart: null };
 
 /** They take effect at once, and are kept for the next start. */
 export function useSettings() {
@@ -41,6 +42,7 @@ export function useSettings() {
   const [dubbingVoice, setDubbingVoice] = useState(start.dubbingVoice);
   const [textSize, setTextSize] = useState(start.textSize);
   const [dubbingChoices, setDubbingChoices] = useState(start.dubbingChoices);
+  const [dubbingStart, setDubbingStart] = useState(start.dubbingStart);
   const [motion, setMotion] = useState(start.motion);
   const dark = useSyncExternalStore(followTheme, () => isDark(theme));
   const calm = useSyncExternalStore(followCalm, () => isCalm(motion));
@@ -84,6 +86,12 @@ export function useSettings() {
     keepDubbingChoices: (next: DubbingChoices) => {
       setDubbingChoices(next);
       save({ dubbingChoices: next });
+    },
+    /** Source language and words source of the last dubbing that actually started, or null. */
+    dubbingStart,
+    keepDubbingStart: (next: LastStart) => {
+      setDubbingStart(next);
+      save({ dubbingStart: next });
     },
     textSize,
     chooseTextSize: (next: TextSize) => {

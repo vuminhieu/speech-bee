@@ -21,6 +21,15 @@ export type OriginalVoice = "clear" | "quiet" | "faint" | "removed";
 export type Emotion = "usual" | "happy" | "sad" | "angry";
 export type VideoAdds = "both" | "subtitles" | "voice";
 export type DubbingStep = "listen" | "translate" | "read" | "removeVoice" | "mix" | "write";
+export type SoundLanguage = DubbingLanguage | "other" | "unmarked";
+export type AskedWords = "listen" | "video" | "sourceFile" | "vietnameseFile";
+
+/** A timed subtitle cue prepared by Rust; `text` uses "\n" between rows. */
+export interface Cue {
+  start: number;
+  end: number;
+  text: string;
+}
 
 export interface VideoName {
   /** How it is really written. For a Chinese or Japanese video: how it is written in Vietnamese. */
@@ -104,6 +113,12 @@ export interface VideoProblem {
   until: number;
 }
 
+export interface PendingExport {
+  adds: VideoAdds;
+  burnSubtitles: boolean;
+  recovered: boolean;
+}
+
 export interface Dubbing extends DubbingSettings {
   id: string;
   language: DubbingLanguage;
@@ -142,14 +157,16 @@ export interface Dubbing extends DubbingSettings {
   outputBytes: number | null;
   /** The newest finished video that is still there. `output` may already name the next one. */
   lastVideo: string | null;
-  /** It is of the kind that would be made now, so that the new one may take its place. */
-  lastVideoFits: boolean;
   /** Every video that was written, also those that are gone. */
   exports: { path: string; /** Where it may be wrong. Null when nobody looked. */ problems: VideoProblem[] | null; /** What should be covered only at times is covered all the time: no subtitles were found there. */ alwaysCovered: boolean }[];
   /** Some lines were read before the user changed how their words are read. */
   outdatedWords: boolean;
   /** The kind of video, names or notes were changed since, and the translator was not told. */
   translationIsOld: boolean;
+  /** Present after startup cleaned up an export interrupted by an abrupt exit. */
+  pendingExport: PendingExport | null;
+  /** Subtitle cues for the preview player, matching the exported splitting rules. */
+  cues: Cue[];
 }
 
 /** What is known of a video before it is dubbed. */
@@ -166,6 +183,10 @@ export interface DubbingSummary {
   video: string;
   title: string;
   film: EpisodeOf | null;
+  /** When the project was created, in milliseconds since Unix epoch. */
+  created: number;
+  /** How the user originally asked to source the words, if recorded or inferred. */
+  askedWords: AskedWords | null;
   nextStep: DubbingStep | null;
   waitsForReview: boolean;
   exported: boolean;
@@ -229,6 +250,93 @@ export interface LineChange {
   emotion?: Emotion;
 }
 
+export interface LineText {
+  vi: string;
+  spoken: string | null;
+  edited: boolean;
+}
+
+export interface TextSwap {
+  index: number;
+  start: number;
+  end: number;
+  expected: LineText;
+  next: LineText;
+}
+
+export interface Swapped {
+  dubbing: Dubbing;
+  skipped: number[];
+}
+
+export interface FileMark {
+  bytes: number;
+  modified: { secs_since_epoch: number; nanos_since_epoch: number };
+}
+
+export interface NamedPlace {
+  folder: string;
+  stem: string;
+}
+
+export type ExportPlace =
+  | { kind: "new"; at: NamedPlace | null }
+  | { kind: "replace"; path: string; seen: FileMark };
+
+export interface ExportChoice {
+  adds: VideoAdds;
+  burnSubtitles: boolean;
+  place: ExportPlace;
+}
+
+export type RefusalCode =
+  | "gone"
+  | "changedOutside"
+  | "inUse"
+  | "readOnly"
+  | "otherKind"
+  | "originalVideo"
+  | "nothingChanged"
+  | "notOurs"
+  | "unsure"
+  | "otherContainer"
+  | "folderGone"
+  | "badName"
+  | "noSpace";
+
+export interface Refusal {
+  code: RefusalCode;
+  message: string;
+}
+
+export interface ReplacePlan {
+  path: string;
+  seen: FileMark | null;
+  refusal: Refusal | null;
+}
+
+export interface ExportPlan {
+  newPlace: string;
+  nameTaken: boolean;
+  replace: ReplacePlan | null;
+  refusal: Refusal | null;
+  linesToRead: number;
+  linesReadAloud: number;
+  outdatedWords: boolean;
+  neededBytes: number;
+  freeBytes: number | null;
+}
+
+export interface Exported {
+  dubbing: Dubbing;
+  replaced: boolean;
+  afterStop: boolean;
+  /** True when stopped before placement; `oldIntact` then reflects a live FileMark check in Rust. */
+  stopped?: boolean;
+  oldIntact?: boolean;
+  warning?: string | null;
+}
+
 /** The same as `LineEdit` in `src-tauri/src/dubbing/line_edit.rs`. */
 export type LineEdit =
   | { kind: "split"; index: number; at: number }
@@ -283,8 +391,9 @@ export const lookAtVideo = (video: string) => invoke<VideoLook>("look_at_video",
 /** With `stopForReview` the work stops after the translation, until it is approved. Without a name it is called like the video. */
 export const createDubbing = (video: string, name: string | null, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, subtitles: SubtitleSource | null) =>
   invoke<Dubbing>("create_dubbing", { video, name, language, settings, stopForReview, subtitles });
-export const subtitlesBeside = (video: string, language: DubbingLanguage, vietnamese: boolean) =>
-  invoke<string | null>("subtitles_beside", { video, language, vietnamese });
+export const soundLanguages = (videos: string[]) => invoke<(SoundLanguage[] | null)[]>("sound_languages", { videos });
+export const subtitlesBeside = (videos: string[], language: DubbingLanguage, vietnamese: boolean) =>
+  invoke<(string | null)[]>("subtitles_beside", { videos, language, vietnamese });
 /** Fails when nothing in the file can be read. */
 export const subtitlesAreVietnamese = (path: string) => invoke<boolean>("subtitles_are_vietnamese", { path });
 /** Resolves to the path of a picture: a frame of the video with this subtitle, as the finished video would have it. */
@@ -293,11 +402,12 @@ export const drawSubtitleSample = (video: string, look: SubtitleLook, seconds: n
 /** Where a video has subtitles of its own in its picture. Null when it has none. Ends the search before. */
 export const findOriginalSubtitles = (video: string, language: DubbingLanguage) => invoke<Area | null>("find_original_subtitles", { video, language });
 export const stopFindingSubtitles = () => invoke<void>("stop_finding_subtitles");
-/** Forgets what has to be made anew; running or remaking it does the rest. Fails before anything is lost when the video could not be made. */
-export const redoDubbing = (id: string, settings: DubbingSettings, redo: Redo, stopForReview: boolean, replace: boolean) =>
-  invoke<Dubbing>("redo_dubbing", { id, settings, redo, stopForReview, replace });
+/** Forgets what has to be made anew; running or exporting it does the rest. Fails before anything is lost when the video could not be made. */
+export const redoDubbing = (id: string, settings: DubbingSettings, redo: Redo, stopForReview: boolean) =>
+  invoke<Dubbing>("redo_dubbing", { id, settings, redo, stopForReview });
 export const openDubbing = (id: string) => invoke<Dubbing>("open_dubbing", { id });
 export const changeDubbingLines = (id: string, changes: LineChange[]) => invoke<Dubbing>("change_dubbing_lines", { id, changes });
+export const swapDubbingTexts = (id: string, swaps: TextSwap[]) => invoke<Swapped>("swap_dubbing_texts", { id, swaps });
 /** All lines after it get other numbers. */
 export const editDubbingLine = (id: string, edit: LineEdit) => invoke<Dubbing>("edit_dubbing_line", { id, edit });
 export const changeDubbingSettings = (id: string, settings: DubbingSettings) => invoke<Dubbing>("change_dubbing_settings", { id, settings });
@@ -332,9 +442,11 @@ export function readDubbingAhead(id: string, onProgress: (progress: ReadAhead) =
   channel.onmessage = onProgress;
   return invoke<boolean>("read_dubbing_ahead", { id, onProgress: channel });
 }
-/** Makes the video again with all changes: over the last one, or beside it under a new name. Resolves to null when cancelled. */
-export const remakeDubbing = (id: string, replace: boolean, onProgress: OnProgress) =>
-  invoke<Dubbing | null>("remake_dubbing", { id, replace, onProgress: progressChannel(onProgress) });
-/** Asks where to save first. Resolves to null when that or the export is cancelled. */
-export const exportDubbing = (id: string, adds: VideoAdds, burnSubtitles: boolean, onProgress: OnProgress) =>
-  invoke<Dubbing | null>("export_dubbing", { id, adds, burnSubtitles, onProgress: progressChannel(onProgress) });
+/** Read-only check of where the video will be saved, whether overwriting is safe, lines to read, and disk space. */
+export const exportPlan = (id: string, adds: VideoAdds, burnSubtitles: boolean, place: ExportPlace | null) =>
+  invoke<ExportPlan>("export_plan", { id, adds, burnSubtitles, place });
+/** Exports the video to a new file or safely replaces the last export. Returns `stopped: true` when stopped before placement. */
+export const exportDubbing = (id: string, choice: ExportChoice, onProgress: OnProgress) =>
+  invoke<Exported>("export_dubbing", { id, choice, onProgress: progressChannel(onProgress) });
+/** Clears the recovered interrupted-export notice on a project. */
+export const dismissPendingExport = (id: string) => invoke<Dubbing>("dismiss_pending_export", { id });

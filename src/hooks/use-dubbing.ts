@@ -9,6 +9,7 @@ import {
   createDubbing,
   deleteDubbing,
   deleteDubbingAndVideos,
+  dismissPendingExport,
   type Dubbing,
   type DubbingLanguage,
   type DubbingProgress,
@@ -16,6 +17,7 @@ import {
   type DubLine,
   type DubbingSummary,
   editDubbingLine,
+  type ExportChoice,
   exportDubbing,
   type LineChange,
   type LineEdit,
@@ -24,19 +26,32 @@ import {
   openDubbing,
   readDubbingAgain,
   redoDubbing,
-  remakeDubbing,
   renameDubbing,
   runDubbing,
+  swapDubbingTexts,
   trimDubbing,
   type SubtitleSource,
+  type TextSwap,
   type VideoAdds,
 } from "@/lib/dubbing-api";
+import { exportStopNotice, stoppedBeforeSaveNotice } from "@/lib/dub-export";
 import { placesOf } from "@/lib/dub-line-edit";
 import type { Redo } from "@/lib/dub-redo";
-import { canRemake } from "@/lib/dub-state";
+import { hasVideo } from "@/lib/dub-state";
 import { keptText, trashedText } from "@/lib/deleted-text";
 import { errorMessage, fileSize } from "@/lib/format";
 import { stopPlayback } from "@/lib/playback";
+import {
+  FailedChangeTracker,
+  type FailedChangeSpec,
+  finalizeSaveAll,
+  keysForLineChanges,
+  keysForTextSwaps,
+  onBeforeClose,
+  onFieldDiscarded,
+  type SaveResult,
+  saveTyped,
+} from "@/lib/unsaved-text";
 
 export interface RunningDubbing {
   id: string;
@@ -68,6 +83,14 @@ interface MovedLines {
   now: Dubbing;
 }
 
+/** What swapping line texts did. */
+export interface SwappedTexts {
+  now: Dubbing;
+  swaps: TextSwap[];
+  skipped: number[];
+  gone: number;
+}
+
 export function useDubbing() {
   const [list, setList] = useState<DubbingSummary[]>([]);
   const [current, setCurrent] = useState<Dubbing | null>(null);
@@ -77,8 +100,8 @@ export function useDubbing() {
   const [error, setError] = useState<string | null>(null);
   /** Saving one change after another keeps a slow answer from undoing a later one. */
   const saving = useRef<Promise<unknown>>(Promise.resolve());
-  /** A change could not be saved since the last work, so the project has not all the user sees. */
-  const lost = useRef(false);
+  /** Changes that failed to save since the last work, keyed by target so a later success clears only that key. */
+  const failedChanges = useRef(new FailedChangeTracker());
   /** The project as last returned, for changes that build on it. */
   const newest = useRef<Dubbing | null>(null);
   const show = useCallback((dubbing: Dubbing | null) => {
@@ -113,22 +136,30 @@ export function useDubbing() {
   }, [reload, show]);
 
   /** Runs one request after the ones before it and shows the project it returns, if any. `typed`: it saves what the user wrote or chose. */
-  const update = useCallback((request: () => Promise<Dubbing | null>, typed = false) => {
-    const next = saving.current.then(async () => {
-      try {
-        const changed = await request();
-        if (changed) show(changed);
-        setError(null);
-        return true;
-      } catch (e) {
-        toast.error(errorMessage(e));
-        if (typed) lost.current = true;
-        return false;
-      }
-    });
-    saving.current = next;
-    return next;
-  }, [show]);
+  const update = useCallback(
+    (request: (markKeys: (specs: FailedChangeSpec[]) => void) => Promise<Dubbing | null>, typed = false) => {
+      const next = saving.current.then(async () => {
+        let specs: FailedChangeSpec[] = [];
+        try {
+          const changed = await request((nextSpecs) => {
+            specs = nextSpecs;
+          });
+          if (changed) show(changed);
+          if (typed && specs.length > 0) failedChanges.current.clearKeys(specs.map((spec) => spec.key));
+          setError(null);
+          return true;
+        } catch (e) {
+          const message = errorMessage(e);
+          toast.error(message);
+          if (typed) failedChanges.current.record(specs, message);
+          return false;
+        }
+      });
+      saving.current = next;
+      return next;
+    },
+    [show],
+  );
 
   const work = async (start: (onProgress: (progress: DubbingProgress) => void) => Promise<Dubbing | null>, id: string, purpose: Purpose, adds = newest.current?.adds ?? "both", language = newest.current?.language ?? "english", inVideo = newest.current?.wordsFrom === "video") => {
     if (busy.current) return null;
@@ -141,8 +172,8 @@ export function useDubbing() {
       // A change that could not be saved would be missing from the result.
       await saving.current;
       // Only once: the user was told and may go on with what is saved.
-      const isLost = lost.current;
-      lost.current = false;
+      const isLost = failedChanges.current.hasAny();
+      failedChanges.current.clear();
       if (isLost) toast.error("Có thay đổi chưa lưu được. Hãy xem lại lời, rồi bấm lần nữa.");
       if (isLost || stopped.current) return null;
       const started = performance.now();
@@ -176,7 +207,7 @@ export function useDubbing() {
   const moveLines = useCallback(
     async (id: string, kind: "remove" | "restore", shown: DubLine[], wanted: number[]) => {
       let done = null as MovedLines | null;
-      const saved = await update(async () => {
+      const saved = await update(async (markKeys) => {
         const open = newest.current;
         // Another dubbing may have been opened meanwhile, which has to stay on the screen.
         if (open?.id !== id) return null;
@@ -184,6 +215,7 @@ export function useDubbing() {
         const places = placesOf(shown, from);
         const indices = wanted.flatMap((index) => places[index] ?? []);
         if (indices.length === 0) return null;
+        markKeys([{ key: `lines:${kind}`, kind: "other" }]);
         const now = await editDubbingLine(id, { kind, indices });
         done = { moved: indices.map((index) => from[index]), before: open.lines, now };
         return now;
@@ -193,8 +225,56 @@ export function useDubbing() {
     [update],
   );
 
+  /**
+   * Swaps `vi`, `spoken` and `edited` of lines in one atomic command. `make` runs against the newest lines
+   * when it is this call's turn. Resolves to null on failure or if another dubbing is open.
+   */
+  const swapTexts = useCallback(
+    async (id: string, make: (lines: DubLine[]) => { swaps: TextSwap[]; gone: number }) => {
+      let done = null as SwappedTexts | null;
+      const saved = await update(async (markKeys) => {
+        const open = newest.current;
+        if (open?.id !== id) return null;
+        const { swaps, gone } = make(open.lines);
+        if (swaps.length === 0) {
+          done = { now: open, swaps: [], skipped: [], gone };
+          return null;
+        }
+        markKeys(keysForTextSwaps(swaps));
+        const result = await swapDubbingTexts(id, swaps);
+        done = { now: result.dubbing, swaps, skipped: result.skipped, gone };
+        return result.dubbing;
+      }, true);
+      return saved ? done : null;
+    },
+    [update],
+  );
+
+  /** Runs `exportDubbing` and shows accurate notices for post-save stop, verified pre-save stop, and `.srt` warnings. */
+  const runExportCall = async (id: string, choice: ExportChoice, onProgress: (progress: DubbingProgress) => void) => {
+    const res = await exportDubbing(id, choice, onProgress);
+    const stopNotice = exportStopNotice(res);
+    if (stopNotice?.stoppedBeforeSave) {
+      toast.info(stopNotice.message);
+      return { dubbing: null, notifiedStop: true };
+    }
+    if (stopNotice) toast.info(stopNotice.message, { duration: 10_000 });
+    if (res.warning) toast.warning(res.warning, { duration: 10_000 });
+    return { dubbing: res.dubbing, notifiedStop: false };
+  };
+
   /** Everything up to the finished video, or to a translation that has to be approved first. */
   const run = (id: string) => work((onProgress) => runDubbing(id, true, onProgress), id, newest.current?.approved === false ? TRANSLATION : VIDEO);
+
+  /** Flushes dirty line fields and pending saves before closing or updating the app, without showing the retry toast. */
+  const saveAll = useCallback(async (): Promise<SaveResult> => {
+    const typedResult = await saveTyped();
+    await saving.current;
+    return finalizeSaveAll(typedResult, failedChanges.current);
+  }, []);
+
+  useEffect(() => onBeforeClose(saveAll), [saveAll]);
+  useEffect(() => onFieldDiscarded((key) => failedChanges.current.clearKeys([key])), []);
 
   return {
     list,
@@ -205,9 +285,45 @@ export function useDubbing() {
     reload,
     run,
     /** Goes on with what was stopped. A video that was made before gets the new one beside it, wherever that is. */
-    goOn: (id: string) => {
+    goOn: async (id: string) => {
       const project = newest.current;
-      return project?.approved && canRemake({ ...project, waitsForReview: false }) ? work((onProgress) => remakeDubbing(id, false, onProgress), id, VIDEO) : run(id);
+      let notifiedStop = false;
+      let failed = false;
+      const done = await (project?.approved && hasVideo(project)
+        ? work(
+            async (onProgress) => {
+              try {
+                const out = await runExportCall(
+                  id,
+                  { adds: project.adds, burnSubtitles: project.burnSubtitles, place: { kind: "new", at: null } },
+                  onProgress,
+                );
+                notifiedStop = out.notifiedStop;
+                return out.dubbing;
+              } catch (e) {
+                failed = true;
+                throw e;
+              }
+            },
+            id,
+            VIDEO,
+          )
+        : work(
+            async (onProgress) => {
+              try {
+                return await runDubbing(id, true, onProgress);
+              } catch (e) {
+                failed = true;
+                throw e;
+              }
+            },
+            id,
+            newest.current?.approved === false ? TRANSLATION : VIDEO,
+          ));
+      if (!done && !notifiedStop && !failed && stopped.current) {
+        toast.info(stoppedBeforeSaveNotice(false));
+      }
+      return done;
     },
     /** Only the sound, to listen to changes before the video is written again. */
     makeSound: (id: string) => work((onProgress) => runDubbing(id, false, onProgress), id, SOUND),
@@ -233,7 +349,7 @@ export function useDubbing() {
     },
     edit: () => setFinished(false),
     create: async (video: string, name: string | null, language: DubbingLanguage, settings: DubbingSettings, stopForReview: boolean, subtitles: SubtitleSource | null, onCreated: () => void) => {
-      lost.current = false;
+      failedChanges.current.clear();
       setError(null);
       try {
         const dubbing = await createDubbing(video, name, language, settings, stopForReview, subtitles);
@@ -246,12 +362,13 @@ export function useDubbing() {
     },
     open: (id: string) => {
       // Whatever was lost belonged to another one.
-      lost.current = false;
+      failedChanges.current.clear();
       return update(() => openDubbing(id));
     },
     close: async () => {
       stopPlayback();
       await saving.current;
+      failedChanges.current.clear();
       show(null);
       setFinished(false);
       setError(null);
@@ -270,6 +387,7 @@ export function useDubbing() {
       await reload();
     },
     acceptVideo: (id: string) => update(() => acceptDubbedVideo(id)),
+    dismissPendingExport: (id: string) => update(() => dismissPendingExport(id)),
     /** The one that is open. */
     rename: (id: string, name: string) => update(() => renameDubbing(id, name)),
     renameListed: async (id: string, name: string) => {
@@ -291,32 +409,62 @@ export function useDubbing() {
     /** After something was deleted, or a word is read differently, on another screen. */
     refresh,
     changeLines: useCallback(
-      (id: string, changesFor: (lines: DubLine[]) => LineChange[]) => update(() => changeDubbingLines(id, changesFor(newest.current?.lines ?? [])), true),
+      (id: string, changesFor: (lines: DubLine[]) => LineChange[]) =>
+        update((markKeys) => {
+          const changes = changesFor(newest.current?.lines ?? []);
+          markKeys(keysForLineChanges(changes));
+          return changeDubbingLines(id, changes);
+        }, true),
       [update],
     ),
+    swapTexts,
     moveLines,
     /** Its number is that of a line in `shown`, and others may have been deleted before it is its turn. */
     editLine: (id: string, shown: DubLine[], edit: Extract<LineEdit, { index: number }>) =>
-      update(async () => {
+      update(async (markKeys) => {
         const index = placesOf(shown, newest.current?.lines ?? [])[edit.index];
         if (index === undefined) throw new Error("Câu này vừa thay đổi. Hãy xem lại.");
+        markKeys([{ key: `line:${index}:edit`, kind: "other" }]);
         return editDubbingLine(id, { ...edit, index });
       }, true),
-    changeSettings: (id: string, settings: DubbingSettings) => update(() => changeDubbingSettings(id, settings), true),
-    /** Makes it again with these options: up to the video, or to a new translation that has to be approved. */
-    redo: (id: string, settings: DubbingSettings, redo: Redo, stopForReview: boolean, replace: boolean) => {
+    changeSettings: (id: string, settings: DubbingSettings) =>
+      update((markKeys) => {
+        markKeys([{ key: "settings", kind: "other" }]);
+        return changeDubbingSettings(id, settings);
+      }, true),
+    /** Makes it again with these options: always writes a new file (never overwrites), or stops for review. */
+    redo: async (id: string, settings: DubbingSettings, redo: Redo, stopForReview: boolean) => {
       const stops = stopForReview && redo.from !== "video";
       const before = newest.current;
-      const isRemake = before !== null && canRemake({ ...before, waitsForReview: false });
+      const hadVideo = before !== null && hasVideo(before);
       const language = redo.from === "words" ? redo.language : before?.language;
-      if (busy.current) return Promise.resolve(null);
+      if (busy.current) return null;
       // First, so that nothing the user chose is lost when the rest is refused.
-      void update(() => changeDubbingSettings(id, settings), true);
-      return work(
+      void update((markKeys) => {
+        markKeys([{ key: "settings", kind: "other" }]);
+        return changeDubbingSettings(id, settings);
+      }, true);
+      let notifiedStop = false;
+      let failed = false;
+      const done = await work(
         async (onProgress) => {
-          await redoDubbing(id, settings, redo, stops, isRemake && !stops && replace);
-          if (stopped.current) return null;
-          return isRemake && !stops ? remakeDubbing(id, replace, onProgress) : runDubbing(id, !stops, onProgress);
+          try {
+            await redoDubbing(id, settings, redo, stops);
+            if (stopped.current) return null;
+            if (hadVideo && !stops) {
+              const out = await runExportCall(
+                id,
+                { adds: settings.adds, burnSubtitles: settings.burnSubtitles, place: { kind: "new", at: null } },
+                onProgress,
+              );
+              notifiedStop = out.notifiedStop;
+              return out.dubbing;
+            }
+            return await runDubbing(id, !stops, onProgress);
+          } catch (e) {
+            failed = true;
+            throw e;
+          }
         },
         id,
         stops ? TRANSLATION : VIDEO,
@@ -324,21 +472,46 @@ export function useDubbing() {
         language,
         redo.from === "words" ? redo.subtitles?.inVideo === true : undefined,
       );
+      if (!done && !notifiedStop && !failed && stopped.current) {
+        toast.info(stoppedBeforeSaveNotice(false));
+      }
+      return done;
     },
     moveVideo: (id: string, video: string) => update(() => moveDubbingVideo(id, video)),
-    exportVideo: (id: string, adds: VideoAdds, burnSubtitles: boolean) => work((onProgress) => exportDubbing(id, adds, burnSubtitles, onProgress), id, VIDEO, adds),
+    exportVideo: async (id: string, choice: ExportChoice) => {
+      let notifiedStop = false;
+      let failed = false;
+      const done = await work(
+        async (onProgress) => {
+          try {
+            const out = await runExportCall(id, choice, onProgress);
+            notifiedStop = out.notifiedStop;
+            return out.dubbing;
+          } catch (e) {
+            failed = true;
+            throw e;
+          }
+        },
+        id,
+        VIDEO,
+        choice.adds,
+      );
+      if (!done && !notifiedStop && !failed && stopped.current) {
+        toast.info(stoppedBeforeSaveNotice(false));
+      }
+      return done;
+    },
     /** Resolves when everything the user typed so far was saved, or could not be. */
     settled: async () => void (await saving.current),
     /** The same, and tells the user when something could not be. Resolves to whether all of it was saved. */
     allSaved: async () => {
       await saving.current;
-      const isLost = lost.current;
-      lost.current = false;
+      const isLost = failedChanges.current.hasAny();
+      failedChanges.current.clear();
       if (isLost) toast.error("Có thay đổi chưa lưu được. Hãy xem lại lời, rồi bấm lần nữa.");
       return !isLost;
     },
-    /** The finished video once more, with what was changed since. */
-    remake: (id: string, replace: boolean) => work((onProgress) => remakeDubbing(id, replace, onProgress), id, VIDEO),
+    saveAll,
     cancel: () => {
       stopped.current = true;
       setRunning((previous) => previous && { ...previous, cancelling: true });

@@ -19,7 +19,7 @@ pub fn safe_file_name(name: &str) -> Option<String> {
 }
 
 /// Names of devices, which no file can have.
-fn is_reserved(name: &str) -> bool {
+pub(super) fn is_reserved(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
     let is_port = |rest: &str| rest.chars().count() == 1 && rest.contains(['1', '2', '3', '4', '5', '6', '7', '8', '9', '¹', '²', '³']);
     ["CON", "PRN", "AUX", "NUL"].contains(&&*name) || ["COM", "LPT"].iter().any(|port| name.strip_prefix(port).is_some_and(is_port))

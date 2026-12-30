@@ -4,7 +4,7 @@ use super::{
     film::InFilm,
     exports::{finished_videos, places_to_watch, trash_videos, Deleted, FinishedVideos, Kept},
     job::Job,
-    project::{Language, Project, Step, WordsFrom},
+    project::{AskedWords, Language, Project, Step, WordsFrom},
     read_lines::VOICE_TRACK,
     studio::{BACKGROUND, DUBBED, ORIGINAL, PICTURE},
 };
@@ -42,6 +42,8 @@ pub struct Summary {
     pub film: Option<InFilm>,
     /// When it was started, in milliseconds.
     pub created: u64,
+    /// How the user asked to source the words, if recorded or inferred.
+    pub asked_words: Option<AskedWords>,
     /// Everything in its folder.
     pub bytes: u64,
     /// What `trim` would give back; 0 when it would refuse.
@@ -118,8 +120,20 @@ impl Library {
     /// stops for it, and the queue finishes the step it is at first, which can take many minutes: some steps would have
     /// to start over. Returns `None` when it was cancelled meanwhile.
     pub async fn begin(&self, id: &str) -> Result<Option<Running<'_>>, String> {
+        self.begin_after(id, |_| async { Ok(()) }).await
+    }
+
+    /// Like `begin`, but registers a cancellable waiting job first, runs `check` immediately (without waiting for the
+    /// queue), and only then waits for the queue slot if `check` succeeded and was not cancelled.
+    pub async fn begin_after<Fut>(&self, id: &str, check: impl FnOnce(Arc<Job>) -> Fut) -> Result<Option<Running<'_>>, String>
+    where
+        Fut: std::future::Future<Output = Result<(), String>>,
+    {
         let job = Arc::new(Job::default());
         {
+            if self.slot().as_ref().is_some_and(|work| work.by == By::User) {
+                return Err(BUSY.into());
+            }
             let mut waiting = self.waiting();
             if waiting.is_some() {
                 return Err(BUSY.into());
@@ -127,6 +141,10 @@ impl Library {
             *waiting = Some(Arc::clone(&job));
         }
         let _waits = Waits(self);
+        check(Arc::clone(&job)).await?;
+        if job.is_cancelled() {
+            return Ok(None);
+        }
         loop {
             if job.is_cancelled() {
                 return Ok(None);
@@ -342,6 +360,7 @@ impl Library {
             Ok(p) => Summary {
                 title: p.title(),
                 created,
+                asked_words: p.effective_asked_words(),
                 bytes,
                 freeable: trimmable(&folder, &p).unwrap_or(0),
                 exported: p.is_finished(Step::Write),
@@ -364,6 +383,7 @@ impl Library {
                 video: PathBuf::new(),
                 film: None,
                 created,
+                asked_words: None,
                 bytes,
                 freeable: 0,
                 exported: false,
@@ -462,7 +482,7 @@ pub fn overall(steps: &[Step], listening: f64, draws_subtitles: bool, now: Step,
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dubbing::{edit::LineChange, project::{Kind, Line}};
+    use crate::dubbing::{edit::{LineChange, LineText, TextSwap}, project::{Kind, Line}};
 
     use tauri::async_runtime::block_on;
 
@@ -519,6 +539,14 @@ mod tests {
 
         let refused = temp.0.change(&busy, |p| p.change_lines(vec![change()])).unwrap_err();
         assert!(refused.contains("video này"), "{refused}");
+        let swap = TextSwap {
+            index: 0,
+            start: 0.0,
+            end: 1.0,
+            expected: LineText { vi: "một".into(), spoken: None, edited: false },
+            next: LineText { vi: "sửa".into(), spoken: None, edited: true },
+        };
+        assert_eq!(temp.0.change(&busy, |p| { p.swap_texts(vec![swap]); Ok(()) }).unwrap_err(), refused);
         assert!(temp.0.delete(&busy).is_err() && temp.0.trim(&busy).unwrap_err() == refused && temp.0.delete_with_videos(&busy, |_| Ok(())).unwrap_err() == refused);
         assert_eq!(Project::open(&temp.0.projects, &busy).unwrap().lines[0].vi, "một");
         // None of it touched the running work.
@@ -641,6 +669,45 @@ mod tests {
     }
 
     #[test]
+    fn swap_texts_failure_on_disk_leaves_saved_project_untouched() {
+        let temp = TempLibrary::new();
+        let id = temp.add("film.mp4".into());
+        temp.0.change(&id, |p| {
+            p.lines[0].spoken = Some("ngắn".into());
+            Step::ALL.into_iter().for_each(|step| p.finish(step));
+            Ok(())
+        }).unwrap();
+        let before = Project::open(&temp.0.projects, &id).unwrap();
+
+        // A directory at `project.json.new` deterministically forces `Project::save` to fail on disk.
+        let blocker = temp.0.projects.join(&id).join("project.json.new");
+        fs::create_dir(&blocker).unwrap();
+
+        let make_swap = || TextSwap {
+            index: 0,
+            start: 0.0,
+            end: 1.0,
+            expected: LineText { vi: "một".into(), spoken: Some("ngắn".into()), edited: false },
+            next: LineText { vi: "sửa".into(), spoken: Some("sửa ngắn".into()), edited: true },
+        };
+        let err = temp.0.change(&id, |p| {
+            p.swap_texts(vec![make_swap()]);
+            Ok(())
+        }).unwrap_err();
+        assert!(err.contains("Không lưu được"), "{err}");
+        assert_eq!(Project::open(&temp.0.projects, &id).unwrap(), before);
+
+        // Once the disk obstacle is gone, retrying the same swap succeeds cleanly.
+        fs::remove_dir(&blocker).unwrap();
+        temp.0.change(&id, |p| {
+            assert!(p.swap_texts(vec![make_swap()]).is_empty());
+            Ok(())
+        }).unwrap();
+        let after = Project::open(&temp.0.projects, &id).unwrap();
+        assert_eq!((after.lines[0].vi.as_str(), after.lines[0].spoken.as_deref(), after.lines[0].edited), ("sửa", Some("sửa ngắn"), true));
+    }
+
+    #[test]
     fn a_translation_that_waits_is_listed_and_stays_until_it_is_complete() {
         let temp = TempLibrary::new();
         let id = temp.add("film.mp4".into());
@@ -718,5 +785,69 @@ mod tests {
             let seen: Vec<f64> = steps.iter().flat_map(|&s| [0.0, 0.5, 1.0].map(|share| overall(steps, if draws { 0.55 } else { 0.05 }, draws, s, share))).collect();
             assert!(seen[0] == 0.0 && (seen.last().unwrap() - 1.0).abs() < 1e-9 && seen.windows(2).all(|p| p[0] <= p[1] + 1e-9), "{seen:?}");
         }
+    }
+
+    #[test]
+    fn cancelling_during_precheck_aborts_before_acquiring_run_slot_and_errors_do_not_wait_for_queue() {
+        let temp = TempLibrary::new();
+        let [first, second] = ["a.mp4", "b.mp4"].map(|video| temp.add(video.into()));
+
+        // A failing precheck returns its error immediately even while the queue holds the slot.
+        let queue_step = temp.0.begin_for_queue(&first).unwrap();
+        let err = block_on(temp.0.begin_after(&second, |_| async { Err("precheck failed".into()) })).err().unwrap();
+        assert_eq!(err, "precheck failed");
+        drop(queue_step);
+
+        // Cancelling while the precheck is running returns Ok(None) and never enters the run slot.
+        let (entered_tx, entered_rx) = std::sync::mpsc::channel();
+        let result = std::thread::scope(|scope| {
+            let lib = &temp.0;
+            let id = &second;
+            let handle = scope.spawn(move || {
+                block_on(lib.begin_after(id, |job| async move {
+                    entered_tx.send(()).unwrap();
+                    let started = std::time::Instant::now();
+                    while !job.is_cancelled() && started.elapsed() < Duration::from_secs(2) {
+                        tokio::time::sleep(Duration::from_millis(20)).await;
+                    }
+                    Ok(())
+                }))
+                .map(|opt| opt.is_some())
+            });
+            entered_rx.recv().unwrap();
+            lib.cancel();
+            handle.join().unwrap()
+        });
+        assert_eq!(result, Ok(false), "cancelled precheck must return None instead of starting work");
+    }
+
+    #[test]
+    fn list_returns_recorded_and_inferred_asked_words() {
+        let temp = TempLibrary::new();
+        let recorded = temp.add("ep1.mp4".into());
+        let legacy_video = temp.add("ep2.mp4".into());
+        let legacy_vi = temp.add("ep3.mp4".into());
+
+        temp.0.change(&recorded, |p| {
+            p.asked_words = Some(AskedWords::SourceFile);
+            Ok(())
+        }).unwrap();
+        temp.0.change(&legacy_video, |p| {
+            p.asked_words = None;
+            p.words_from = WordsFrom::Video;
+            Ok(())
+        }).unwrap();
+        temp.0.change(&legacy_vi, |p| {
+            p.asked_words = None;
+            p.words_from = WordsFrom::Listening;
+            p.lines = vec![super::super::project::Line { vi: "Xin chào.".into(), ..super::super::project::Line::new(0.0, 1.0, String::new()) }];
+            Ok(())
+        }).unwrap();
+
+        let list = temp.0.list();
+        let asked = |id: &str| list.iter().find(|s| s.id == id).unwrap().asked_words;
+        assert_eq!(asked(&recorded), Some(AskedWords::SourceFile));
+        assert_eq!(asked(&legacy_video), Some(AskedWords::Video));
+        assert_eq!(asked(&legacy_vi), Some(AskedWords::VietnameseFile));
     }
 }

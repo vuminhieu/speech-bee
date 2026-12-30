@@ -1,6 +1,6 @@
 //! Reads and converts videos with ffmpeg, which runs as a separate process.
 
-use crate::{dubbing::job::Job, paths::DataRoot, sidecar::AppChild};
+use crate::{dubbing::{job::Job, sound_language::SoundLanguage, write_video::long_path}, paths::DataRoot, sidecar::AppChild};
 use serde::Deserialize;
 use std::{
     ffi::OsString,
@@ -8,7 +8,11 @@ use std::{
     io::Read,
     path::{Path, PathBuf},
     process::{Command, Stdio},
+    time::Duration,
 };
+
+/// Maximum time a background language-tag probe may wait on a single video before giving up.
+pub const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub struct Ffmpeg {
     folder: PathBuf,
@@ -80,11 +84,15 @@ pub struct Sound {
 }
 
 impl Video {
-    /// Takes the first sound track marked as one of `wanted`, otherwise the first that is not marked as one of
-    /// `unwanted`, otherwise the first.
-    pub fn with_speech_in(mut self, wanted: &[&str], unwanted: &[&str]) -> Self {
-        let marked = |sound: &Sound, codes: &[&str]| codes.contains(&sound.language.to_ascii_lowercase().as_str());
-        let found = self.sounds.iter().position(|sound| marked(sound, wanted)).or_else(|| self.sounds.iter().position(|sound| !marked(sound, unwanted)));
+    /// Takes the first sound track marked as `wanted` (preferring Mandarin/generic Chinese over regional dialects),
+    /// otherwise the first that is not marked as `unwanted`, otherwise the first.
+    pub fn with_speech_in(mut self, wanted: SoundLanguage, unwanted: Option<SoundLanguage>) -> Self {
+        let preferred = (wanted == SoundLanguage::Chinese)
+            .then(|| self.sounds.iter().position(|sound| SoundLanguage::is_mandarin_chinese(&sound.language)))
+            .flatten();
+        let found = preferred
+            .or_else(|| self.sounds.iter().position(|sound| SoundLanguage::of(&sound.language) == wanted))
+            .or_else(|| self.sounds.iter().position(|sound| Some(SoundLanguage::of(&sound.language)) != unwanted));
         self.speech_track = found.unwrap_or(0);
         self.is_mono = self.sounds.get(self.speech_track).is_some_and(|sound| sound.is_mono);
         self
@@ -145,32 +153,45 @@ impl Ffmpeg {
 
     /// Looks into a video and refuses what cannot be dubbed.
     pub fn probe(&self, path: &Path) -> Result<Video, String> {
+        let mut command = self.probe_command(path);
+        command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let mut child = AppChild::spawn(&mut command).map_err(cannot_run)?;
+        let mut stderr_pipe = child.stderr.take().expect("stderr is piped");
+        let err_reader = std::thread::spawn(move || {
+            let mut err = Vec::new();
+            let _ = stderr_pipe.read_to_end(&mut err);
+            err
+        });
+        let mut found = Vec::new();
+        let read_res = child.stdout.take().expect("stdout is piped").read_to_end(&mut found);
+        let stderr = err_reader.join().unwrap_or_default();
+        read_res.map_err(cannot_run)?;
+        parse_probed(path, &found).map_err(|error| {
+            if String::from_utf8_lossy(&stderr).contains("Format not on whitelist") {
+                "Chỉ nhận video MP4, MOV, MKV hoặc WebM.".into()
+            } else {
+                error
+            }
+        })
+    }
+
+    /// Probes a video with a strict wall-clock timeout, killing `ffprobe` and returning `None` if it hangs or fails.
+    pub fn probe_with_timeout(&self, path: &Path, timeout: Duration) -> Option<Video> {
+        if !long_path(path).is_file() {
+            return None;
+        }
+        let mut command = self.probe_command(path);
+        let found = run_output_with_timeout(&mut command, timeout)?;
+        parse_probed(path, &found).ok()
+    }
+
+    fn probe_command(&self, path: &Path) -> Command {
         let mut command = Command::new(self.program("ffprobe"));
         command
-            .args(["-v", "error", "-of", "json", "-show_entries"])
+            .args(["-v", "error", "-format_whitelist", "mov,matroska", "-of", "json", "-show_entries"])
             .arg("format=format_name,start_time,duration:format_tags=major_brand:stream=codec_type,channels,color_transfer:stream_disposition=attached_pic:stream_tags=language")
-            .arg(path)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        let mut child = AppChild::spawn(&mut command).map_err(cannot_run)?;
-        let mut found = Vec::new();
-        child.stdout.take().expect("stdout is piped").read_to_end(&mut found).map_err(cannot_run)?;
-        let probed: Probed = serde_json::from_slice(&found).map_err(|_| "Không đọc được video này. Tệp có thể bị hỏng.")?;
-
-        let is_film = |s: &&ProbedStream| s.codec_type.as_deref() == Some("video") && s.disposition.attached_pic == 0;
-        let film = probed.streams.iter().find(is_film).ok_or("Tệp này không có hình.")?;
-        let is_hdr = matches!(film.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"));
-        let sounds: Vec<_> = probed.streams.iter().filter(|s| s.codec_type.as_deref() == Some("audio")).collect();
-        if sounds.is_empty() {
-            return Err("Video này không có tiếng.".into());
-        }
-        let container = Container::of(&probed.format).ok_or("Chỉ nhận video MP4, MOV, MKV hoặc WebM.")?;
-        let seconds = probed.format.duration.and_then(|d| d.parse().ok()).ok_or("Không đọc được thời lượng của video này.")?;
-        let start = probed.format.start_time.and_then(|s| s.parse().ok()).unwrap_or(0.0);
-        let sounds = sounds.iter().map(|s| Sound { language: s.tags.language.clone(), is_mono: s.channels == Some(1) }).collect();
-        let video = Video { path: path.to_path_buf(), start, seconds, speech_track: 0, is_mono: false, sounds, container, is_hdr };
-        Ok(video.with_speech_in(&["eng", "en"], &[]))
+            .arg(long_path(path));
+        command
     }
 
     /// Writes the sound track with the speech as a 16-bit WAV file that starts together with the video, whichever time that is.
@@ -178,7 +199,7 @@ impl Ffmpeg {
         let (rate, channels) = (rate.to_string(), channels.to_string());
         // ffmpeg moves everything so that the first track starts at zero. For a run-up of the sound that would be too far:
         // it is not heard, and zero is where the picture starts.
-        let mut args: Vec<OsString> = vec!["-itsoffset".into(), format!("{:.6}", video.start.min(0.0)).into(), "-i".into(), video.path.clone().into()];
+        let mut args: Vec<OsString> = vec!["-itsoffset".into(), format!("{:.6}", video.start.min(0.0)).into(), "-i".into(), long_path(&video.path).into()];
         // Sound that starts later than the picture, or has gaps, is filled up with silence. Otherwise it would move forward.
         let track = format!("0:a:{}", video.speech_track);
         // ffmpeg would make a single channel 3 dB softer when it is spread to two.
@@ -199,7 +220,7 @@ impl Ffmpeg {
     /// Writes one frame as a small JPEG, for the screen.
     pub fn picture(&self, video: &Video, out: &Path) -> Result<(), String> {
         // Films begin with black frames and titles.
-        let mut args: Vec<OsString> = vec!["-ss".into(), format!("{:.2}", video.seconds * 0.15).into(), "-i".into(), video.path.clone().into()];
+        let mut args: Vec<OsString> = vec!["-ss".into(), format!("{:.2}", video.seconds * 0.15).into(), "-i".into(), long_path(&video.path).into()];
         args.extend("-map 0:V:0 -frames:v 1 -vf scale=640:-2 -c:v mjpeg -q:v 4 -f mjpeg".split(' ').map(Into::into));
         self.run(&args, 1.0, out, &Job::default(), |_| {})
     }
@@ -211,14 +232,52 @@ impl Ffmpeg {
     }
 
     /// Like `run`, with a folder for files that filters read by their bare name.
+    /// Internal project files (e.g. `original.wav`, `dubbed.wav`) reuse a fixed `<out>.part` name so an
+    /// abrupt exit never accumulates orphaned multi-GB temp files inside the project folder.
     pub fn run_in(&self, folder: Option<&Path>, args: &[OsString], seconds: f64, out: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
-        let mut part = out.as_os_str().to_owned();
-        part.push(".part");
-        let written = self
-            .write_part(folder, args, seconds, Path::new(&part), job, on_share)
-            .and_then(|()| fs::rename(&part, out).map_err(|e| format!("Không ghi được {}: {e}", out.display())));
+        let mut fixed = out.as_os_str().to_owned();
+        fixed.push(".part");
+        let part = PathBuf::from(fixed);
+        self.run_to_part(folder, args, seconds, &part, job, on_share, |part_file| {
+            fs::rename(long_path(part_file), long_path(out))
+                .map(|()| out.to_path_buf())
+                .map_err(|e| format!("Không ghi được {}: {e}", out.display()))
+        })
+        .map(drop)
+    }
+
+    /// Writes into a fresh unique `.part` file beside `out`, then lets `finish` move it into its final path.
+    /// Removes the `.part` file on any error or cancellation.
+    #[cfg(test)]
+    pub fn run_to(
+        &self,
+        folder: Option<&Path>,
+        args: &[OsString],
+        seconds: f64,
+        out: &Path,
+        job: &Job,
+        on_share: impl Fn(f64),
+        finish: impl FnOnce(&Path) -> Result<PathBuf, String>,
+    ) -> Result<PathBuf, String> {
+        let part = unique_part_path(out);
+        self.run_to_part(folder, args, seconds, &part, job, on_share, finish)
+    }
+
+    /// Like `run_to`, using a caller-chosen unique `.part` path (so it can be persisted on disk before ffmpeg starts).
+    pub fn run_to_part(
+        &self,
+        folder: Option<&Path>,
+        args: &[OsString],
+        seconds: f64,
+        part: &Path,
+        job: &Job,
+        on_share: impl Fn(f64),
+        finish: impl FnOnce(&Path) -> Result<PathBuf, String>,
+    ) -> Result<PathBuf, String> {
+        let part_long = long_path(part);
+        let written = self.write_part(folder, args, seconds, &part_long, job, on_share).and_then(|()| finish(part));
         if written.is_err() {
-            let _ = fs::remove_file(&part);
+            let _ = fs::remove_file(&part_long);
         }
         written
     }
@@ -235,6 +294,73 @@ impl Ffmpeg {
         let position = move |line: &str| Some(line.strip_prefix("out_time_us=")?.trim().parse::<f64>().ok()? / 1e6 / seconds);
         let named = |e: String| if job.is_cancelled() { e } else { format!("ffmpeg báo lỗi: {e}") };
         job.run(&mut command, position, on_share).map_err(named)
+    }
+}
+
+/// Returns a unique short temporary `.part` path (`speech-bee-<8hex>.part`) in the same folder as `out`
+/// that does not already exist on disk. Omitting the video stem keeps the filename well under Windows' 255-char
+/// component limit and ensures unrelated `<name>.part` files of the user are never overwritten or deleted.
+pub fn unique_part_path(out: &Path) -> PathBuf {
+    let dir = out.parent().unwrap_or_else(|| Path::new(""));
+    loop {
+        let tag = uuid::Uuid::new_v4().simple().to_string();
+        let name = format!("speech-bee-{}.part", &tag[..8]);
+        let path = if dir.as_os_str().is_empty() { PathBuf::from(name) } else { dir.join(name) };
+        if fs::symlink_metadata(long_path(&path)).is_err() {
+            return path;
+        }
+    }
+}
+
+/// True only when `path`'s file name matches the exact temporary video export pattern `speech-bee-<8hex>.part`.
+pub(crate) fn is_app_temp_part(path: &Path) -> bool {
+    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    let Some(middle) = name.strip_prefix("speech-bee-").and_then(|rest| rest.strip_suffix(".part")) else {
+        return false;
+    };
+    middle.len() == 8 && middle.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn parse_probed(path: &Path, found: &[u8]) -> Result<Video, String> {
+    let probed: Probed = serde_json::from_slice(found).map_err(|_| "Không đọc được video này. Tệp có thể bị hỏng.")?;
+    let is_film = |s: &&ProbedStream| s.codec_type.as_deref() == Some("video") && s.disposition.attached_pic == 0;
+    let film = probed.streams.iter().find(is_film).ok_or("Tệp này không có hình.")?;
+    let is_hdr = matches!(film.color_transfer.as_deref(), Some("smpte2084" | "arib-std-b67"));
+    let sounds: Vec<_> = probed.streams.iter().filter(|s| s.codec_type.as_deref() == Some("audio")).collect();
+    if sounds.is_empty() {
+        return Err("Video này không có tiếng.".into());
+    }
+    let container = Container::of(&probed.format).ok_or("Chỉ nhận video MP4, MOV, MKV hoặc WebM.")?;
+    let seconds = probed.format.duration.and_then(|d| d.parse().ok()).ok_or("Không đọc được thời lượng của video này.")?;
+    let start = probed.format.start_time.and_then(|s| s.parse().ok()).unwrap_or(0.0);
+    let sounds = sounds.iter().map(|s| Sound { language: s.tags.language.clone(), is_mono: s.channels == Some(1) }).collect();
+    let video = Video { path: path.to_path_buf(), start, seconds, speech_track: 0, is_mono: false, sounds, container, is_hdr };
+    Ok(video.with_speech_in(SoundLanguage::English, None))
+}
+
+/// Spawns `command`, reads its stdout up to `timeout`, and kills the child immediately on timeout.
+fn run_output_with_timeout(command: &mut Command, timeout: Duration) -> Option<Vec<u8>> {
+    command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut child = AppChild::spawn(command).ok()?;
+    let mut stdout = child.stdout.take()?;
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let reader = std::thread::spawn(move || {
+        let mut buf = Vec::new();
+        let ok = stdout.read_to_end(&mut buf).is_ok();
+        let _ = tx.send(ok.then_some(buf));
+    });
+    match rx.recv_timeout(timeout) {
+        Ok(output) => {
+            let _ = reader.join();
+            output
+        }
+        Err(_) => {
+            drop(child);
+            let _ = reader.join();
+            None
+        }
     }
 }
 

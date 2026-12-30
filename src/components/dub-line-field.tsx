@@ -2,10 +2,13 @@ import { CheckIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
 import type { KeyboardEvent } from "react";
 import type { useSavedText } from "@/hooks/use-saved-text";
+import type { LineTextField } from "@/lib/unsaved-text";
 
 interface Props {
   label: string;
   field: ReturnType<typeof useSavedText>;
+  /** Marks whether this textarea edits the Vietnamese or original line text. */
+  fieldKind?: LineTextField;
   /** The user wrote what is there. */
   edited?: boolean;
   /** Smaller, for the original words above the translation. */
@@ -33,7 +36,7 @@ function goToNext(field: HTMLTextAreaElement) {
 }
 
 /** Words of a line that can be changed. It looks like a field all the time, because plain text does not invite anyone to click it. */
-export function DubLineField({ label, field, edited = false, quiet = false, large = false, onNext, lang, placeholder, className }: Props) {
+export function DubLineField({ label, field, fieldKind, edited = false, quiet = false, large = false, onNext, lang, placeholder, className }: Props) {
   const { text, setText, save, restore, justSaved } = field;
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.nativeEvent.isComposing) return;
@@ -53,6 +56,7 @@ export function DubLineField({ label, field, edited = false, quiet = false, larg
     <div className={cn("group/field relative", className)}>
       <textarea
         {...(quiet || large ? {} : { [STOP]: "" })}
+        data-line-field={fieldKind}
         aria-label={label}
         aria-description={edited ? "Bạn đã sửa câu này" : undefined}
         title={edited ? "Bạn đã sửa câu này. Bấm để sửa tiếp" : "Bấm để sửa"}

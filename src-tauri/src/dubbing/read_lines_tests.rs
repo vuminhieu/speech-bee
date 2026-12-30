@@ -459,3 +459,87 @@ fn words_from_a_file_of_the_user_are_never_shortened() {
     setup.run().unwrap();
     assert_eq!((setup.spoken(0), setup.translator.0.borrow().len()), (long, 1));
 }
+
+#[test]
+fn lines_to_read_counts_edited_lines_and_changed_shortened_text_accurately() {
+    let mut setup = Setup::new(
+        &[
+            (0.0, "One.", "Một."),
+            (2.0, "Two.", "Hai."),
+            (4.0, "Three.", "Ba."),
+            (6.0, "Four.", "Bốn."),
+            (8.0, "...", "..."),
+            (10.0, "Skip.", "Bỏ qua."),
+        ],
+        &[],
+    );
+    setup.project.lines[5].skip = true;
+    setup.run().unwrap();
+    setup.project.finish(Step::Read);
+
+    // Nothing to read once the read step is finished; punctuation-only and skipped lines are excluded from total.
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (0, 4));
+
+    // Edit 3 lines and undo Read -> exactly 3 lines need reading.
+    for (i, text) in [(0, "Một mới."), (1, "Hai mới."), (2, "Ba mới.")] {
+        setup.project.lines[i].vi = text.into();
+        setup.project.lines[i].spoken = None;
+    }
+    setup.project.undo(&[Step::Read]);
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (3, 4));
+
+    // Reverting a line back to its previously cached text drops the count back down.
+    setup.project.lines[2].vi = "Ba.".into();
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (2, 4));
+
+    // Shortened line whose `spoken` changed while `vi` still has a cached reading file on disk must still be counted.
+    setup.project.lines[3].spoken = Some("Bốn ngắn mới.".into());
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (3, 4));
+
+    // Subtitles-only mode needs zero readings.
+    setup.project.adds = crate::dubbing::project::Adds::Subtitles;
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (0, 0));
+}
+
+#[test]
+fn lines_to_read_reflects_read_ahead_cache_and_pronunciation_changes() {
+    let setup = Setup::new(&[(0.0, "Zalo.", "Zalo đây."), (4.0, "Two.", "Hai.")], &[]);
+    // Before reading ahead, both lines need reading.
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (2, 2));
+
+    // After reading ahead, cached readings exist on disk so 0 lines remain to read.
+    setup.run_ahead().unwrap();
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (0, 2));
+
+    // When a pronunciation word changes and Read is not finished, affected lines are counted.
+    let changed = with_word("Zalo", "da lô");
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &changed), (1, 2));
+}
+
+#[test]
+fn lines_to_read_respects_custom_line_voice_emotion_and_finished_read_step() {
+    let mut setup = Setup::new(&[(0.0, "One.", "Một."), (4.0, "Two.", "Hai."), (8.0, "Three.", "Ba.")], &[]);
+    // First cache readings with the default project voice and Usual emotion so those files exist on disk.
+    setup.run().unwrap();
+    // Next cache readings with a custom voice on line 1 and Happy emotion on line 2.
+    setup.project.lines[1].voice = Some("other_voice".into());
+    setup.project.lines[2].emotion = Emotion::Happy;
+    setup.run().unwrap();
+    setup.project.finish(Step::Read);
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (0, 3));
+
+    // Switching to an uncached voice & emotion requires reading those 2 lines once Read is undone.
+    setup.project.lines[1].voice = Some("third_voice".into());
+    setup.project.lines[2].emotion = Emotion::Sad;
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (0, 3), "finished Read step reports 0");
+
+    setup.project.undo(&[Step::Read]);
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (2, 3));
+
+    // Switching back to the already-cached custom voice and Happy emotion drops the count to 0
+    // (proving `lines_to_read` hashes each line's own voice and emotion rather than always using project defaults).
+    setup.project.lines[1].voice = Some("other_voice".into());
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (1, 3));
+    setup.project.lines[2].emotion = Emotion::Happy;
+    assert_eq!(lines_to_read(&setup.folder, &setup.project, &setup.words), (0, 3));
+}

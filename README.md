@@ -62,7 +62,7 @@ Chỉ cần đọc văn bản hoặc chép lời thì bỏ qua bước 3.
 
 ## Làm video đầu tiên
 
-**1. Đưa video vào.** Kéo video vào cửa sổ, chọn **Tiếng Anh**, **Tiếng Trung** hoặc **Tiếng Nhật**, và cho biết video có sẵn phụ đề tiếng đó không. Bấm **Bắt đầu lồng tiếng**.
+**1. Đưa video vào.** Kéo video vào cửa sổ, chọn **Tiếng Anh**, **Tiếng Trung** hoặc **Tiếng Nhật**, rồi chọn **Lấy lời từ đâu** (**Nghe từ video**, **Phụ đề trong video**, **Tệp tiếng gốc** hoặc **Tệp tiếng Việt**). Video sau tự điền sẵn lựa chọn của lần trước. Bấm **Bắt đầu lồng tiếng**.
 
 ![Kéo video vào, chọn tiếng gốc rồi bắt đầu](docs/images/long-tieng-bat-dau.gif)
 

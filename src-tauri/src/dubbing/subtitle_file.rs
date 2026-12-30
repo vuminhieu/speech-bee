@@ -11,7 +11,8 @@ use super::{
 use encoding_rs::{Encoding, GB18030, SHIFT_JIS, WINDOWS_1258};
 use serde::Deserialize;
 use std::{
-    fs,
+    fs::{self, File},
+    io::Read,
     path::{Path, PathBuf},
 };
 
@@ -31,6 +32,12 @@ pub struct SubtitleFile {
 const CLOSE: f64 = 0.35;
 /// Characters a line may get when its parts are joined.
 const LONGEST: usize = 160;
+/// Maximum file size read when automatically inspecting unmarked subtitle files beside a video.
+const MAX_BESIDE_BYTES: u64 = 2 * 1024 * 1024;
+/// Generous upper bound for user-chosen or tagged subtitle files so malformed multi-GB inputs fail cleanly.
+const MAX_CHOSEN_BYTES: u64 = 20 * 1024 * 1024;
+/// Individual lines or entries longer than this are skipped before mark stripping so malformed files cannot stall CPU.
+const MAX_LINE_CHARS: usize = 10_000;
 
 impl SubtitleFile {
     /// The file to use for this video.
@@ -39,14 +46,23 @@ impl SubtitleFile {
             return self.path.clone();
         }
         let marks: &[&str] = if self.vietnamese { &["vi", "vie"] } else { marks(language) };
-        let names = marks.iter().map(|mark| format!("{mark}.")).chain([String::new()]);
-        names.flat_map(|mark| ["srt", "vtt"].map(|kind| video.with_extension(format!("{mark}{kind}")))).find(|path| path.is_file())
+        let marked = marks
+            .iter()
+            .flat_map(|mark| ["srt", "vtt"].map(|kind| video.with_extension(format!("{mark}.{kind}"))))
+            .find(|path| path.is_file());
+        if marked.is_some() {
+            return marked;
+        }
+        ["srt", "vtt"]
+            .map(|kind| video.with_extension(kind))
+            .into_iter()
+            .find(|path| path.is_file() && matches_unmarked_file(path, language, self.vietnamese))
     }
 
     /// Fails when it cannot belong to a video of this length.
     pub fn read(&self, path: &Path, language: Language, video_seconds: f64) -> Result<Vec<Line>, String> {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let bytes = fs::read(path).map_err(|e| format!("Không mở được tệp phụ đề {name}: {e}"))?;
+        let bytes = read_chosen_file(path)?;
         let mut cues = parse(&decode(&bytes, Some(language).filter(|_| !self.vietnamese)));
         let Some(last) = cues.last() else { return Err(format!("Không đọc được câu nào trong tệp phụ đề {name}. Hãy dùng tệp SRT hoặc VTT.")) };
         if last.start > video_seconds {
@@ -122,22 +138,31 @@ fn decode(bytes: &[u8], language: Option<Language>) -> String {
     }
 }
 
+fn is_too_long(line: &str) -> bool {
+    line.len() > MAX_LINE_CHARS && line.chars().count() > MAX_LINE_CHARS
+}
+
 /// SRT and VTT differ in little that matters here: numbers, headers and notes have no times.
 fn parse(text: &str) -> Vec<Cue> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
     let mut found: Vec<(f64, f64, Vec<String>)> = Vec::new();
     let mut lines = text.lines().peekable();
     while let Some(line) = lines.next() {
+        if is_too_long(line) {
+            continue;
+        }
         let Some((start, end)) = times(line) else { continue };
         let mut said = Vec::new();
-        while let Some(line) = lines.next_if(|line| !line.trim().is_empty() && times(line).is_none()) {
-            said.push(line);
+        while let Some(line) = lines.next_if(|line| !line.trim().is_empty() && (is_too_long(line) || times(line).is_none())) {
+            if !is_too_long(line) {
+                said.push(line);
+            }
         }
         // Without an empty line in between, the number of the next one was taken for text.
-        if lines.peek().is_some_and(|line| times(line).is_some()) && said.last().is_some_and(|last| last.trim().parse::<u32>().is_ok()) {
+        if lines.peek().is_some_and(|line| !is_too_long(line) && times(line).is_some()) && said.last().is_some_and(|last| last.trim().parse::<u32>().is_ok()) {
             said.pop();
         }
-        if end > start {
+        if end > start && !said.is_empty() {
             found.push((start, end, said.into_iter().map(plain).collect()));
         }
     }
@@ -177,13 +202,25 @@ fn seconds(time: &str) -> Option<f64> {
 fn plain(text: &str) -> String {
     let mut plain = String::new();
     let mut rest = text;
+    let (mut has_angle, mut has_brace) = (true, true);
     while let Some(at) = rest.find(['<', '{']) {
         let (before, mark) = rest.split_at(at);
         plain.push_str(before);
-        let end = if mark.starts_with('<') { '>' } else { '}' };
+        let is_angle = mark.starts_with('<');
+        let end = if is_angle { '>' } else { '}' };
+        let has_close = if is_angle { &mut has_angle } else { &mut has_brace };
         // "I <3 you" and "5 < 6" are words. Marks start with a letter, a slash, or in VTT with a time.
-        let is_mark = end == '}' || mark[1..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '/');
-        let length = mark.find(end).filter(|&length| is_mark && !(mark[1..].starts_with(|c: char| c.is_ascii_digit()) && seconds(&mark[1..length]).is_none()));
+        let is_mark = !is_angle || mark[1..].starts_with(|c: char| c.is_ascii_alphanumeric() || c == '/');
+        let found_end = if *has_close {
+            let pos = mark.find(end);
+            if pos.is_none() {
+                *has_close = false;
+            }
+            pos
+        } else {
+            None
+        };
+        let length = found_end.filter(|&length| is_mark && !(mark[1..].starts_with(|c: char| c.is_ascii_digit()) && seconds(&mark[1..length]).is_none()));
         let skipped = length.map_or(1, |length| length + 1);
         if length.is_none() {
             plain.push_str(&mark[..1]);
@@ -200,6 +237,9 @@ fn plain(text: &str) -> String {
 fn only_speech(lines: &[String], names_in_capitals: bool) -> String {
     let kept: Vec<_> = lines.iter().map(|line| without_speaker(line, names_in_capitals)).collect();
     let mut text = kept.join(" ");
+    if is_too_long(&text) {
+        return String::new();
+    }
     // A note may go over two rows.
     for (open, close) in [('[', ']'), ('【', '】')] {
         while let Some((start, length)) = text.find(open).and_then(|start| Some((start, text[start..].find(close)?))) {
@@ -239,10 +279,53 @@ fn is_vietnamese(cues: &[Cue]) -> bool {
     text.iter().filter(|&&c| LETTERS.contains(c)).count() * 20 > text.len()
 }
 
+/// Reads at most `max_bytes` from `path`, returning `None` if the file is larger or unreadable.
+fn read_bounded(path: &Path, max_bytes: u64) -> Option<Vec<u8>> {
+    if fs::metadata(path).ok()?.len() > max_bytes {
+        return None;
+    }
+    let file = File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(max_bytes.saturating_add(1)).read_to_end(&mut bytes).ok()?;
+    (bytes.len() as u64 <= max_bytes).then_some(bytes)
+}
+
+/// Checks whether an unmarked subtitle file beside a video matches the requested language or Vietnamese.
+fn matches_unmarked_file(path: &Path, language: Language, vietnamese: bool) -> bool {
+    let Some(bytes) = read_bounded(path, MAX_BESIDE_BYTES) else {
+        return false;
+    };
+    if vietnamese {
+        let cues = parse(&decode(&bytes, None));
+        !cues.is_empty() && is_vietnamese(&cues) && !is_old_cjk(&bytes)
+    } else {
+        is_in(&decode(&bytes, Some(language)), language)
+    }
+}
+
+/// Reads a user-chosen or tagged subtitle file up to `MAX_CHOSEN_BYTES`, returning a clear Vietnamese error if oversized.
+fn read_chosen_file(path: &Path) -> Result<Vec<u8>, String> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let too_big = || format!("Tệp phụ đề {name} quá lớn (trên {} MB). Hãy dùng tệp SRT hoặc VTT thông thường.", MAX_CHOSEN_BYTES / (1024 * 1024));
+    let meta = fs::metadata(path).map_err(|e| format!("Không mở được tệp phụ đề {name}: {e}"))?;
+    if meta.len() > MAX_CHOSEN_BYTES {
+        return Err(too_big());
+    }
+    let file = File::open(path).map_err(|e| format!("Không mở được tệp phụ đề {name}: {e}"))?;
+    let mut bytes = Vec::new();
+    file.take(MAX_CHOSEN_BYTES.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("Không mở được tệp phụ đề {name}: {e}"))?;
+    if bytes.len() as u64 > MAX_CHOSEN_BYTES {
+        return Err(too_big());
+    }
+    Ok(bytes)
+}
+
 /// The same for a file the user chose. Fails when nothing in it can be read.
 pub fn is_vietnamese_file(path: &Path) -> Result<bool, String> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let bytes = fs::read(path).map_err(|e| format!("Không mở được tệp phụ đề {name}: {e}"))?;
+    let bytes = read_chosen_file(path)?;
     let cues = parse(&decode(&bytes, None));
     if cues.is_empty() { Err(format!("Không đọc được câu nào trong tệp phụ đề {name}. Hãy dùng tệp SRT hoặc VTT.")) } else { Ok(is_vietnamese(&cues) && !is_old_cjk(&bytes)) }
 }
@@ -411,14 +494,90 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
         fs::create_dir(&folder).unwrap();
         let video = folder.join("Tập 1.mp4");
-        let beside = |vietnamese| SubtitleFile { vietnamese, ..Default::default() }.find(&video, Language::Chinese);
+        let beside = |vietnamese| SubtitleFile { vietnamese, ..Default::default() }.find(&video, Language::English);
+        assert!(beside(true).is_none() && beside(false).is_none());
+
+        // An unmarked English subtitle file matches source subtitles, never Vietnamese subtitles.
+        fs::write(folder.join("Tập 1.srt"), "1\n00:10:00,000 --> 00:10:01,000\nToo far ahead.\n").unwrap();
+        assert!(beside(false).unwrap().ends_with("Tập 1.srt"));
         assert!(beside(true).is_none());
-        fs::write(folder.join("Tập 1.srt"), "1\n00:10:00,000 --> 00:10:01,000\nXa quá\n").unwrap();
-        assert_eq!(beside(false), beside(true));
+
+        // An explicit language tag (.vi.srt) is always matched without inspecting contents.
         fs::write(folder.join("Tập 1.vi.srt"), "x").unwrap();
         assert!(beside(true).unwrap().ends_with("Tập 1.vi.srt") && beside(false).unwrap().ends_with("Tập 1.srt"));
         let read = |name: &str| SubtitleFile { vietnamese: true, ..Default::default() }.read(&folder.join(name), Language::Chinese, 60.0).unwrap_err();
         assert!(read("Tập 1.srt").contains("dài hơn video") && read("Tập 1.vi.srt").contains("Không đọc được câu nào"));
+
+        // An unmarked Vietnamese subtitle file matches Vietnamese subtitles, never source subtitles.
+        fs::remove_file(folder.join("Tập 1.vi.srt")).unwrap();
+        fs::write(folder.join("Tập 1.srt"), "1\n00:00:01,000 --> 00:00:02,000\nSáng sớm, ong mật rời tổ đi tìm hoa.\n").unwrap();
+        assert!(beside(true).unwrap().ends_with("Tập 1.srt"));
+        assert!(beside(false).is_none());
+
+        // A file chosen directly by the user is returned as-is without content filtering.
+        let picked = folder.join("Tập 1.srt");
+        let manual = SubtitleFile { path: Some(picked.clone()), vietnamese: false, in_video: false };
+        assert_eq!(manual.find(&video, Language::English), Some(picked));
+
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn unmarked_source_subtitle_must_match_requested_language_and_size_limit() {
+        let folder = std::env::temp_dir().join(format!("speech-bee-sub-lang-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&folder).unwrap();
+        let video = folder.join("ep1.mp4");
+        let find_source = |language| SubtitleFile { vietnamese: false, ..Default::default() }.find(&video, language);
+
+        // An unmarked English subtitle file must match English, never Chinese or Japanese.
+        fs::write(folder.join("ep1.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHello there, welcome home.\n").unwrap();
+        assert!(find_source(Language::English).is_some());
+        assert!(find_source(Language::Chinese).is_none());
+        assert!(find_source(Language::Japanese).is_none());
+
+        // An unmarked Chinese subtitle file matches Chinese, not English or Japanese.
+        fs::write(folder.join("ep1.srt"), "1\n00:00:01,000 --> 00:00:02,000\n你去哪里？我不知道他在哪。\n").unwrap();
+        assert!(find_source(Language::Chinese).is_some());
+        assert!(find_source(Language::English).is_none());
+        assert!(find_source(Language::Japanese).is_none());
+
+        // An oversized unmarked file (> 2 MiB) is ignored instead of read into memory.
+        let mut oversized = String::from("1\n00:00:01,000 --> 00:00:02,000\nHello world.\n\n");
+        oversized.push_str(&"x".repeat(2 * 1024 * 1024 + 64));
+        fs::write(folder.join("ep1.srt"), oversized).unwrap();
+        assert!(find_source(Language::English).is_none());
+        assert!(SubtitleFile { vietnamese: true, ..Default::default() }.find(&video, Language::English).is_none());
+
+        fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn malformed_long_lines_are_skipped_quickly_and_oversized_chosen_files_return_vietnamese_error() {
+        let started = std::time::Instant::now();
+        let long_brace = "{".repeat(12_000);
+        let long_angle = "<a".repeat(6_000);
+        let long_brackets = "[]".repeat(6_000);
+        let malformed = format!(
+            "1\n00:00:01,000 --> 00:00:02,000\n{long_brace}\n\n2\n00:00:03,000 --> 00:00:04,000\n{long_angle}\n\n3\n00:00:05,000 --> 00:00:06,000\n{long_brackets}\n\n4\n00:00:07,000 --> 00:00:08,000\nNormal line.\n"
+        );
+        let cues = parse(&malformed);
+        assert!(started.elapsed() < std::time::Duration::from_secs(2), "took {:?}", started.elapsed());
+        assert_eq!(cues.iter().map(|c| c.text.as_str()).collect::<Vec<_>>(), ["Normal line."]);
+
+        // Oversized user-chosen / dropped subtitle file (> 20 MiB) returns a clear Vietnamese error.
+        let folder = std::env::temp_dir().join(format!("speech-bee-sub-big-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&folder).unwrap();
+        let huge = folder.join("huge.srt");
+        {
+            let f = File::create(&huge).unwrap();
+            f.set_len(20 * 1024 * 1024 + 1).unwrap();
+        }
+        let err_read = SubtitleFile { path: Some(huge.clone()), vietnamese: false, in_video: false }
+            .read(&huge, Language::English, 60.0)
+            .unwrap_err();
+        assert!(err_read.contains("quá lớn"), "{err_read}");
+        let err_vi = is_vietnamese_file(&huge).unwrap_err();
+        assert!(err_vi.contains("quá lớn"), "{err_vi}");
         fs::remove_dir_all(folder).unwrap();
     }
 

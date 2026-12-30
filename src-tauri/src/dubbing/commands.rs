@@ -1,7 +1,8 @@
 //! Commands of the dubbing screen.
 
 use super::{
-    edit::{LineChange, Settings},
+    edit::{LineChange, Settings, TextSwap},
+    export_place::{build_plan, check_free_to_replace_with_cancel, check_replace, latest_export_intact, resolve_new, ExportChoice, ExportPlan, FileMark, Place},
     film::InFilm,
     exports::{accept_video, to_recycle_bin, Deleted, FinishedVideos},
     job::Job,
@@ -11,14 +12,15 @@ use super::{
     queue_commands::leave_queue,
     queue_worker::{tell, Queue},
     run::{call_the_user, rest_later, work, DubbingProgress, Run},
-    project::{Adds, Emotion, Language, Project, Step},
+    project::{Adds, BeforeExport, Emotion, Language, PendingExport, Project, Step},
     read_lines::reads_other_words,
     redo::{self, Given, Redo},
-    remake::{is_same_kind, last_video, new_place, same_place, suggested_place},
+    remake::last_video,
     subtitle_file::{is_vietnamese_file, SubtitleFile},
+    subtitles::{cues_for_preview, Cue},
     tools::check_models,
     studio::{Studio, DUBBED, PICTURE},
-    write_video::is_same_file,
+    write_video::long_path,
 };
 use crate::{
     activity::Activity,
@@ -39,7 +41,6 @@ use tauri::{
     ipc::Channel,
     AppHandle, Manager, State,
 };
-use tauri_plugin_dialog::DialogExt;
 
 /// A project as the screen shows it.
 #[derive(Serialize)]
@@ -62,10 +63,10 @@ pub struct Dubbing {
     output_bytes: Option<u64>,
     /// The newest finished video that is still there. `output` may already name the next one.
     last_video: Option<PathBuf>,
-    /// It is of the kind that would be made now, so that the new one may take its place.
-    last_video_fits: bool,
     /// Some lines were read before the user changed how their words are read.
     outdated_words: bool,
+    /// Subtitle cues shown in the preview player, derived from the current project.
+    cues: Vec<Cue>,
 }
 
 #[derive(Serialize)]
@@ -86,7 +87,7 @@ pub struct VideoLook {
 }
 
 pub fn shown(app: &AppHandle, project: Project) -> Dubbing {
-    let video_found = project.video.is_file();
+    let video_found = long_path(&project.video).is_file();
     if video_found {
         // Lets the window play this one file.
         let _ = app.asset_protocol_scope().allow_file(&project.video);
@@ -102,9 +103,10 @@ pub fn shown(app: &AppHandle, project: Project) -> Dubbing {
         let _ = app.asset_protocol_scope().allow_file(&path);
         Sound { path, version: time.duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_millis() }
     });
-    let output = project.output.as_ref().and_then(|path| fs::metadata(path).ok());
+    let output = project.output.as_ref().and_then(|path| fs::metadata(long_path(path)).ok());
     let output_bytes = output.filter(|file| file.is_file()).map(|file| file.len());
     let outdated_words = reads_other_words(&folder, &project, &app.state::<Store>().words());
+    let cues = cues_for_preview(&project);
     Dubbing {
         title: project.title(),
         next_step: project.next_step(),
@@ -115,8 +117,8 @@ pub fn shown(app: &AppHandle, project: Project) -> Dubbing {
         picture,
         output_bytes,
         last_video: last_video(&project).map(Into::into),
-        last_video_fits: is_same_kind(&project),
         outdated_words,
+        cues,
         project,
     }
 }
@@ -167,17 +169,31 @@ pub enum Called<'a> {
     Episode(InFilm),
 }
 
-/// Leaves nothing behind when the video cannot be dubbed.
-pub fn make_project(app: &AppHandle, video: PathBuf, called: Called, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Project, String> {
-    let (studio, projects) = (app.state::<Studio>(), &app.state::<Library>().projects);
+/// Builds a new project with its initial identity, language, words source, and review state.
+fn new_project(
+    video: PathBuf,
+    called: Called,
+    language: Language,
+    settings: &Settings,
+    stop_for_review: bool,
+    subtitles: Option<&SubtitleFile>,
+) -> Result<Project, String> {
     let mut project = Project::new(video, settings.kind, settings.voice.clone());
     match called {
         Called::Name(name) => project.name = project.name_from(name.unwrap_or_default())?,
         Called::Episode(film) => project.film = Some(film),
     }
     project.language = language;
-    project.words_from = redo::words_from(subtitles.as_ref());
+    project.words_from = redo::words_from(subtitles);
+    project.asked_words = Some(redo::asked_words(subtitles));
     project.approved = !stop_for_review;
+    Ok(project)
+}
+
+/// Leaves nothing behind when the video cannot be dubbed.
+pub fn make_project(app: &AppHandle, video: PathBuf, called: Called, language: Language, settings: Settings, stop_for_review: bool, subtitles: Option<SubtitleFile>) -> Result<Project, String> {
+    let (studio, projects) = (app.state::<Studio>(), &app.state::<Library>().projects);
+    let mut project = new_project(video, called, language, &settings, stop_for_review, subtitles.as_ref())?;
     let folder = Project::folder(projects, &project.id)?;
     fs::create_dir_all(&folder).map_err(|e| format!("Không tạo được thư mục {}: {e}", folder.display()))?;
     let made = studio.look_at(&project.video, &folder.join(PICTURE)).and_then(|_| {
@@ -206,6 +222,26 @@ pub async fn change_dubbing_lines(app: AppHandle, id: String, changes: Vec<LineC
     blocking(move || app.state::<Library>().change(&id, |p| p.change_lines(changes)).map(|project| shown(&app, project))).await
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Swapped {
+    dubbing: Dubbing,
+    skipped: Vec<usize>,
+}
+
+#[tauri::command]
+pub async fn swap_dubbing_texts(app: AppHandle, id: String, swaps: Vec<TextSwap>) -> Result<Swapped, String> {
+    blocking(move || {
+        let mut skipped = Vec::new();
+        let project = app.state::<Library>().change(&id, |p| {
+            skipped = p.swap_texts(swaps);
+            Ok(())
+        })?;
+        Ok(Swapped { dubbing: shown(&app, project), skipped })
+    })
+    .await
+}
+
 /// Cuts, joins or moves lines. All lines after it get other numbers.
 #[tauri::command]
 pub async fn edit_dubbing_line(app: AppHandle, id: String, edit: LineEdit) -> Result<Dubbing, String> {
@@ -221,11 +257,10 @@ pub async fn change_dubbing_settings(app: AppHandle, id: String, settings: Setti
     blocking(move || app.state::<Library>().change(&id, change).map(|project| shown(&app, project))).await
 }
 
-/// Takes over other options and forgets what they make necessary again; the next run or `remake_dubbing` does the rest.
-/// Whatever would keep the video from being made is found out before anything is lost. `replace` tells that the video is
-/// going to take the place of the last one.
+/// Takes over other options and forgets what they make necessary again; the next run or `export_dubbing` does the rest.
+/// Whatever would keep the video from being made is found out before anything is lost.
 #[tauri::command]
-pub async fn redo_dubbing(app: AppHandle, id: String, settings: Settings, redo: Redo, stop_for_review: bool, replace: bool) -> Result<Dubbing, String> {
+pub async fn redo_dubbing(app: AppHandle, id: String, settings: Settings, redo: Redo, stop_for_review: bool) -> Result<Dubbing, String> {
     blocking(move || {
         let (library, studio) = (app.state::<Library>(), app.state::<Studio>());
         let given = |project: &Project| match &redo {
@@ -234,6 +269,7 @@ pub async fn redo_dubbing(app: AppHandle, id: String, settings: Settings, redo: 
         };
         let apply = |project: &mut Project| {
             let given = given(project)?;
+            project.pending_export = None;
             redo.apply(project, settings.clone(), stop_for_review, given)
         };
         let mut trial = Project::open(&library.projects, &id)?;
@@ -242,9 +278,6 @@ pub async fn redo_dubbing(app: AppHandle, id: String, settings: Settings, redo: 
         }
         apply(&mut trial)?;
         redo::check(&studio, &trial, &Job::default())?;
-        if replace {
-            same_place(&library.projects, &trial, &studio.probe(&trial.video)?)?;
-        }
         let project = if redo.needs_new_sounds() { library.start_over(&id, apply)? } else { library.change(&id, apply)? };
         Ok(shown(&app, project))
     })
@@ -405,104 +438,291 @@ pub async fn read_dubbing_ahead(app: AppHandle, id: String, on_progress: Channel
     .await
 }
 
-/// Asks where to save, then writes the video. Returns `None` when either is cancelled.
+/// Read-only inspection of where a video will be exported, whether overwriting the last video is safe,
+/// how many lines must be read, and how much disk space is needed.
+#[tauri::command]
+pub async fn export_plan(
+    app: AppHandle,
+    id: String,
+    adds: Adds,
+    burn_subtitles: bool,
+    place: Option<Place>,
+) -> Result<ExportPlan, String> {
+    blocking(move || {
+        let projects = &app.state::<Library>().projects;
+        let project = Project::open(projects, &id)?;
+        project.check_approved()?;
+        let studio = app.state::<Studio>();
+        let video = studio.probe(&project.video)?;
+        let words = app.state::<Store>().words();
+        Ok(build_plan(&studio, projects, &project, &video, &words, adds, burn_subtitles, place.as_ref()))
+    })
+    .await
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Exported {
+    pub dubbing: Dubbing,
+    pub replaced: bool,
+    pub after_stop: bool,
+    /// True when stopped before the file was placed; `old_intact` then reflects a live FileMark check on disk.
+    pub stopped: bool,
+    pub old_intact: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warning: Option<String>,
+}
+
+/// Pure pre-queue check shared by `export_dubbing` and integration tests.
+/// Stops promptly if `job` is cancelled while checking whether an existing file is in use.
+pub(crate) fn precheck_export(
+    projects: &std::path::Path,
+    studio: &Studio,
+    id: &str,
+    choice: &ExportChoice,
+    job: &Job,
+) -> Result<(PathBuf, Option<FileMark>, bool), String> {
+    let project = Project::open(projects, id)?;
+    project.check_approved()?;
+    let video = studio.probe(&project.video)?;
+    let mut trial = project.clone();
+    trial.change_result(choice.adds, choice.burn_subtitles);
+    let (out, replaces, replaced) = match &choice.place {
+        Place::New { at } => (resolve_new(&trial, &video, at.as_ref()).map_err(|r| r.message)?.0, None, false),
+        Place::Replace { path, seen } => {
+            let verified = check_replace(projects, &trial, &video, Some((path, seen))).map_err(|r| r.message)?;
+            check_free_to_replace_with_cancel(&verified, std::time::Duration::from_secs(1), Some(job))
+                .map_err(|r| r.message)?;
+            if job.is_cancelled() {
+                return Ok((verified, Some(seen.clone()), true));
+            }
+            (verified, Some(seen.clone()), true)
+        }
+    };
+    let folder = out.parent().unwrap_or(trial.first_folder());
+    if let (_, _, Some(refusal)) = studio.space_for_export(&trial, folder) {
+        return Err(refusal.message);
+    }
+    Ok((out, replaces, replaced))
+}
+
+/// Re-checks destination right before the write step (reading lines or waiting on the queue may have taken minutes).
+pub(crate) fn look_again_export(
+    projects: &std::path::Path,
+    video: &crate::ffmpeg::Video,
+    choice: &ExportChoice,
+    project: &mut Project,
+) -> Result<(), String> {
+    match &choice.place {
+        Place::New { at } => {
+            if project.output.as_ref().is_none_or(|p| long_path(p).exists()) {
+                let (next, _) = resolve_new(project, video, at.as_ref()).map_err(|r| r.message)?;
+                project.output = Some(next);
+            }
+            project.replaces = None;
+        }
+        Place::Replace { path, seen } => {
+            let verified = check_replace(projects, project, video, Some((path, seen))).map_err(|r| r.message)?;
+            project.output = Some(verified);
+            project.replaces = Some(seen.clone());
+        }
+    }
+    Ok(())
+}
+
+/// Outcome of `finalize_export_result`, decoupled from `AppHandle` so unit and integration tests can exercise it directly.
+#[derive(Debug)]
+pub(crate) struct ExportOutcome {
+    pub project: Project,
+    pub replaced: bool,
+    pub after_stop: bool,
+    pub warning: Option<String>,
+}
+
+/// Interprets the result of an export run using the explicit `job.placed()` milestone flag rather than guessing from file marks.
+pub(crate) fn finalize_export_result(
+    projects: &std::path::Path,
+    id: &str,
+    before: &BeforeExport,
+    replaced: bool,
+    job: &Job,
+    worked: Result<Option<Project>, String>,
+) -> Result<Option<ExportOutcome>, String> {
+    match worked {
+        Ok(Some(project)) => Ok(Some(ExportOutcome {
+            project,
+            replaced,
+            after_stop: job.is_cancelled(),
+            warning: job.warning(),
+        })),
+        Ok(None) => {
+            if let Some(placed_path) = job.placed() {
+                // Rare case: cancelled right after rename AND saving project.json failed so `work` returned Ok(None).
+                let msg = if replaced {
+                    format!("Video mới đã thay bản cũ tại {}, nhưng không lưu được trạng thái dự án.", placed_path.display())
+                } else {
+                    format!("Video mới đã được lưu tại {}, nhưng không lưu được trạng thái dự án.", placed_path.display())
+                };
+                return Err(msg);
+            }
+            restore_before_export(projects, id, before);
+            Ok(None)
+        }
+        Err(e) => {
+            if let Some(placed_path) = job.placed() {
+                let msg = if replaced {
+                    format!("Video mới đã thay bản cũ tại {}, nhưng không lưu được trạng thái dự án: {e}", placed_path.display())
+                } else {
+                    format!("Video mới đã được lưu tại {}, nhưng không lưu được trạng thái dự án: {e}", placed_path.display())
+                };
+                return Err(msg);
+            }
+            restore_before_export(projects, id, before);
+            Err(e)
+        }
+    }
+}
+
+/// Registers the export job with `Library::begin_after` before running `precheck`, so cancelling during precheck
+/// aborts immediately while precheck failures surface without waiting for the queue.
+pub(crate) async fn begin_export_job<'a, Fut>(
+    library: &'a Library,
+    id: &str,
+    precheck: impl FnOnce(Arc<Job>) -> Fut,
+) -> Result<Option<super::library::Running<'a>>, String>
+where
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    library.begin_after(id, precheck).await
+}
+
+/// Validates destination (while already cancellable via `cancel_dubbing`), waits for the queue if needed without prompting
+/// again, and exports the video safely. When stopped before the final rename, returns `stopped: true` together with
+/// `old_intact` verified directly against the latest export's `FileMark` on disk.
 #[tauri::command]
 pub async fn export_dubbing(
     app: AppHandle,
     activity: State<'_, Activity>,
     library: State<'_, Library>,
     id: String,
-    adds: Adds,
-    burn_subtitles: bool,
+    choice: ExportChoice,
     on_progress: Channel<DubbingProgress>,
-) -> Result<Option<Dubbing>, String> {
-    let Some(running) = library.begin(&id).await? else { return Ok(None) };
-    let job = Arc::clone(&running.job);
-    let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
-    blocking(move || {
-        let project = Project::open(&app.state::<Library>().projects, &id)?;
-        project.check_approved()?;
-        let video = app.state::<Studio>().probe(&project.video)?;
-        let earlier = suggested_place(&project, &video, adds);
-        let extension = video.container.extension();
-        let mut dialog = app.dialog().file().add_filter("Video", &[extension]);
-        if let Some(window) = app.get_webview_window("main") {
-            dialog = dialog.set_parent(&window);
-        }
-        if let (Some(folder), Some(name)) = (earlier.parent(), earlier.file_name()) {
-            // The one of a film is only made when its first video is written.
-            let there = folder.ancestors().find(|folder| folder.is_dir()).unwrap_or(folder);
-            dialog = dialog.set_directory(there).set_file_name(name.to_string_lossy());
-        }
-        let Some(chosen) = dialog.blocking_save_file() else { return Ok(None) };
-        let chosen = chosen.into_path().map_err(|e| format!("Đường dẫn không hợp lệ: {e}"))?;
-        let output = chosen.with_extension(extension);
-        if output != chosen && output.exists() {
-            // The dialog only asked about the other name.
-            return Err(format!("Đã có tệp {}. Hãy chọn tên khác.", output.display()));
-        }
-        if is_same_file(&output, &project.video) {
-            return Err("Không ghi đè lên video gốc. Hãy chọn tên khác.".into());
-        }
-        let run = Run { id: &id, last: Step::Write, counts_all: false, job: &job, before_writing: None };
-        work_and_show(&app, run, &on_progress, |project| {
-            project.output = Some(output);
-            project.change_result(adds, burn_subtitles);
-            project.undo(&[Step::Write]);
+) -> Result<Exported, String> {
+    let pre_app = app.clone();
+    let pre_id = id.clone();
+    let pre_choice = choice.clone();
+    let Some(running) = begin_export_job(&library, &id, move |job| async move {
+        blocking(move || {
+            let projects = &pre_app.state::<Library>().projects;
+            let studio = pre_app.state::<Studio>();
+            precheck_export(projects, &studio, &pre_id, &pre_choice, &job).map(drop)
         })
+        .await
+    })
+    .await?
+    else {
+        return blocking(move || stopped_exported(&app, &id)).await;
+    };
+    let job = Arc::clone(&running.job);
+    let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else {
+        return blocking(move || stopped_exported(&app, &id)).await;
+    };
+
+    blocking(move || {
+        let projects = &app.state::<Library>().projects;
+        let studio = app.state::<Studio>();
+        let project = Project::open(projects, &id)?;
+        let before = project.snapshot_before_export();
+        let (output, replaces, replaced) = precheck_export(projects, &studio, &id, &choice, &job)?;
+        if job.is_cancelled() {
+            return stopped_exported(&app, &id);
+        }
+        let video = studio.probe(&project.video)?;
+
+        let look_again = |project: &mut Project| look_again_export(projects, &video, &choice, project);
+
+        let report = |progress| {
+            let _ = on_progress.send(progress);
+        };
+        let run = Run { id: &id, last: Step::Write, counts_all: false, job: &job, before_writing: Some(&look_again) };
+        let initial_out = output.clone();
+        let initial_replaces = replaces.clone();
+        let pending_before = before.clone();
+        let pending_projects = projects.clone();
+        let worked = work(&app, &run, report, move |project| {
+            project.change_result(choice.adds, choice.burn_subtitles);
+            project.undo(&[Step::Write]);
+            project.output = Some(initial_out.clone());
+            project.replaces = initial_replaces;
+            project.pending_export = Some(PendingExport {
+                target: Some(initial_out),
+                part_mark: None,
+                adds: choice.adds,
+                burn_subtitles: choice.burn_subtitles,
+                before: pending_before,
+                recovered: false,
+            });
+            let _ = project.save(&pending_projects);
+        });
+        app.state::<Queue>().look();
+
+        match finalize_export_result(projects, &id, &before, replaced, &job, worked)? {
+            Some(outcome) => Ok(Exported {
+                dubbing: shown(&app, outcome.project),
+                replaced: outcome.replaced,
+                after_stop: outcome.after_stop,
+                stopped: false,
+                old_intact: false,
+                warning: outcome.warning,
+            }),
+            None => stopped_exported(&app, &id),
+        }
     })
     .await
 }
 
-/// Makes the video again with what the user changed, without asking where. With `replace` it takes the place of the last
-/// one, otherwise it gets a name of its own beside it. Returns `None` when cancelled; the last video then stays as it was.
+fn stopped_exported(app: &AppHandle, id: &str) -> Result<Exported, String> {
+    let projects = &app.state::<Library>().projects;
+    let project = Project::open(projects, id)?;
+    let old_intact = latest_export_intact(projects, id);
+    Ok(Exported {
+        dubbing: shown(app, project),
+        replaced: false,
+        after_stop: false,
+        stopped: true,
+        old_intact,
+        warning: None,
+    })
+}
+
+/// Dismisses the recovered interrupted-export notice on a project.
 #[tauri::command]
-pub async fn remake_dubbing(
-    app: AppHandle,
-    activity: State<'_, Activity>,
-    library: State<'_, Library>,
-    id: String,
-    replace: bool,
-    on_progress: Channel<DubbingProgress>,
-) -> Result<Option<Dubbing>, String> {
-    let Some(running) = library.begin(&id).await? else { return Ok(None) };
-    let job = Arc::clone(&running.job);
-    let Ok(_busy) = job.unless_cancelled(async { Ok(activity.begin().await) }).await else { return Ok(None) };
+pub async fn dismiss_pending_export(app: AppHandle, id: String) -> Result<Dubbing, String> {
     blocking(move || {
-        let projects = &app.state::<Library>().projects;
-        let mut project = Project::open(projects, &id)?;
-        project.check_approved()?;
-        let video = app.state::<Studio>().probe(&project.video)?;
-        let output = if replace { same_place(projects, &project, &video)? } else { new_place(&project, &video) };
-        let earlier = last_video(&project).map(PathBuf::from);
-        project.output = Some(output.clone());
-        app.state::<Studio>().check_space(&project, Step::Write)?;
-        // Reading may have taken long, and the user may have saved something under that name meanwhile.
-        let look_again = |project: &mut Project| {
-            // Or the film got another name, and with it the video.
-            if project.output.as_ref().is_none_or(|output| output.exists()) {
-                project.output = Some(if replace { same_place(projects, project, &video)? } else { new_place(project, &video) });
-            }
+        let project = app.state::<Library>().change(&id, |p| {
+            p.pending_export = None;
             Ok(())
-        };
-        let run = Run { id: &id, last: Step::Write, counts_all: false, job: &job, before_writing: Some(&look_again) };
-        let made = work_and_show(&app, run, &on_progress, |project| {
-            project.output = Some(output);
-            project.undo(&[Step::Write]);
-        });
-        if !matches!(made, Ok(Some(_))) {
-            // The new name leads nowhere, and the screen should still find the video that is there.
-            if let Ok(mut project) = Project::open(projects, &id) {
-                if !project.is_finished(Step::Write) && project.output.as_ref().is_none_or(|output| !output.is_file()) {
-                    project.output = earlier;
-                    // Why the work ended is more important than this.
-                    let _ = project.save(projects);
-                }
-            }
-        }
-        made
+        })?;
+        Ok(shown(&app, project))
     })
     .await
+}
+
+fn restore_before_export(projects: &std::path::Path, id: &str, before: &super::project::BeforeExport) {
+    if let Ok(mut project) = Project::open(projects, id) {
+        project.restore_before_export(before);
+        project.pending_export = None;
+        let _ = project.save(projects);
+    }
+}
+
+/// Turns a completed screen run into an error when a post-placement warning (e.g. unwritable `.srt`) was recorded.
+pub(crate) fn finish_work_and_show(worked: Result<Option<Project>, String>, job: &Job) -> Result<Option<Project>, String> {
+    let Some(project) = worked? else { return Ok(None) };
+    if let Some(warning) = job.warning() {
+        return Err(warning);
+    }
+    Ok(Some(project))
 }
 
 /// `work` for what the user asked for on the screen.
@@ -513,7 +733,7 @@ fn work_and_show(app: &AppHandle, run: Run, on_progress: &Channel<DubbingProgres
     let worked = work(app, &run, report, prepare);
     // It may be one of the queue, which can go on with it now.
     app.state::<Queue>().look();
-    let Some(project) = worked? else { return Ok(None) };
+    let Some(project) = finish_work_and_show(worked, run.job)? else { return Ok(None) };
     if project.waits_for_review() {
         call_the_user(app);
     }
@@ -533,10 +753,15 @@ pub async fn draw_subtitle_sample(app: AppHandle, video: PathBuf, look: Look, se
     .await
 }
 
-/// The subtitles beside a video that `create_dubbing` would find.
+fn find_subtitles_beside(videos: &[PathBuf], language: Language, vietnamese: bool) -> Vec<Option<PathBuf>> {
+    let finder = SubtitleFile { vietnamese, ..Default::default() };
+    videos.iter().map(|video| finder.find(video, language)).collect()
+}
+
+/// The subtitles beside each video that `create_dubbing` would find, in the same order.
 #[tauri::command]
-pub async fn subtitles_beside(video: PathBuf, language: Language, vietnamese: bool) -> Result<Option<PathBuf>, String> {
-    blocking(move || Ok(SubtitleFile { vietnamese, ..Default::default() }.find(&video, language))).await
+pub async fn subtitles_beside(videos: Vec<PathBuf>, language: Language, vietnamese: bool) -> Result<Vec<Option<PathBuf>>, String> {
+    blocking(move || Ok(find_subtitles_beside(&videos, language, vietnamese))).await
 }
 
 /// Whether a file of subtitles is in Vietnamese. Fails when it cannot be read.
@@ -581,6 +806,153 @@ pub async fn play_dubbed_video(app: AppHandle, id: String) -> Result<(), String>
 }
 
 fn exported(app: &AppHandle, id: &str) -> Result<PathBuf, String> {
-    let project = Project::open(&app.state::<Library>().projects, id)?;
-    project.output.filter(|path| path.is_file()).ok_or_else(|| "Không còn tệp video này nữa.".into())
+    exported_from(&app.state::<Library>().projects, id)
+}
+
+fn exported_from(projects: &std::path::Path, id: &str) -> Result<PathBuf, String> {
+    let project = Project::open(projects, id)?;
+    let path = project.output.ok_or_else(|| "Không còn tệp video này nữa.".to_owned())?;
+    let allowed = path
+        .extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("mp4") || ext.eq_ignore_ascii_case("mov") || ext.eq_ignore_ascii_case("mkv"));
+    if !allowed {
+        return Err("Chỉ mở được tệp video MP4, MOV hoặc MKV.".into());
+    }
+    if !long_path(&path).is_file() {
+        return Err("Không còn tệp video này nữa.".into());
+    }
+    Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use super::super::project::Kind;
+
+    #[test]
+    fn exported_video_allows_only_supported_video_extensions() {
+        let dir = std::env::temp_dir().join(format!("speech-bee-exported-ext-{}", uuid::Uuid::new_v4()));
+        let projects = dir.join("dubbing");
+        fs::create_dir_all(&projects).unwrap();
+        let original = dir.join("source.mp4");
+        fs::write(&original, "video").unwrap();
+
+        let save_with_output = |output: Option<PathBuf>| {
+            let mut project = Project::new(original.clone(), Kind::Film, "voice".into());
+            project.output = output;
+            project.save(&projects).unwrap();
+            project.id
+        };
+
+        // Allowed extensions (case-insensitive) succeed when file exists.
+        for name in ["out.mp4", "out.mov", "out.mkv", "OUT.MP4", "Clip.Mov", "Film.MKV"] {
+            let path = dir.join(name);
+            fs::write(&path, "video bytes").unwrap();
+            let id = save_with_output(Some(path.clone()));
+            assert_eq!(exported_from(&projects, &id), Ok(path), "{name}");
+        }
+
+        // Unsupported extensions (even when file exists) are rejected with a clear Vietnamese error.
+        for name in ["calc.exe", "run.bat", "script.cmd", "link.lnk", "video.mp4.exe", "sub.srt", "noext"] {
+            let path = dir.join(name);
+            fs::write(&path, "not a video").unwrap();
+            let id = save_with_output(Some(path));
+            let err = exported_from(&projects, &id).unwrap_err();
+            assert!(
+                err.contains("MP4") && err.contains("MOV") && err.contains("MKV"),
+                "expected clear Vietnamese video-extension error for {name}, got: {err}"
+            );
+        }
+
+        // Missing file or unset output still reports missing video.
+        let missing_id = save_with_output(Some(dir.join("missing.mp4")));
+        assert_eq!(exported_from(&projects, &missing_id).unwrap_err(), "Không còn tệp video này nữa.");
+        let none_id = save_with_output(None);
+        assert_eq!(exported_from(&projects, &none_id).unwrap_err(), "Không còn tệp video này nữa.");
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn first_run_surfaces_sidecar_subtitle_warning_after_video_is_saved() {
+        let project = Project::new(PathBuf::from("video.mp4"), Kind::Film, "voice".into());
+        let job = Job::default();
+        assert!(finish_work_and_show(Ok(Some(project.clone())), &job).unwrap().is_some());
+        assert!(finish_work_and_show(Ok(None), &job).unwrap().is_none());
+
+        let warning = "Video đã được lưu nhưng không ghi được tệp phụ đề .srt đi kèm.";
+        job.note_warning(warning);
+        assert_eq!(finish_work_and_show(Ok(Some(project)), &job).unwrap_err(), warning);
+    }
+
+    #[test]
+    fn begin_export_job_cancels_during_precheck_and_fails_without_waiting_for_queue() {
+        let library = Arc::new(Library::new(std::env::temp_dir()));
+        // Hold the queue slot so any call that waits before precheck would block.
+        let _queue_job = library.begin_for_queue("other").expect("queue takes slot");
+
+        // 1. Precheck failure returns immediately without waiting for the busy queue.
+        let err = tauri::async_runtime::block_on(begin_export_job(&library, "p1", |_| async {
+            Err("Tệp cũ đang mở".into())
+        }))
+        .map(|r| r.is_some())
+        .unwrap_err();
+        assert_eq!(err, "Tệp cũ đang mở");
+
+        // 2. Cancelling via `library.cancel()` while inside precheck returns Ok(None) immediately.
+        let lib_cancel = Arc::clone(&library);
+        let outcome = tauri::async_runtime::block_on(begin_export_job(&library, "p1", move |job| async move {
+            lib_cancel.cancel();
+            assert!(job.is_cancelled());
+            Ok(())
+        }))
+        .unwrap();
+        assert!(outcome.is_none());
+    }
+
+    #[test]
+    fn new_project_records_asked_words_for_every_source() {
+        use super::super::project::{AskedWords, Kind, OriginalVoice, WordsFrom};
+        let settings = Settings {
+            kind: Kind::Film,
+            notes: String::new(),
+            names: Vec::new(),
+            voice: "mai_anh".into(),
+            original_voice: OriginalVoice::Quiet,
+            adds: Adds::Both,
+            burn_subtitles: true,
+            look: Look::default(),
+        };
+        let cases = [
+            (None, WordsFrom::Listening, AskedWords::Listen),
+            (Some(SubtitleFile { path: None, vietnamese: false, in_video: true }), WordsFrom::Video, AskedWords::Video),
+            (Some(SubtitleFile { path: Some(PathBuf::from("a.srt")), vietnamese: false, in_video: false }), WordsFrom::Listening, AskedWords::SourceFile),
+            (Some(SubtitleFile { path: Some(PathBuf::from("a.vi.srt")), vietnamese: true, in_video: false }), WordsFrom::Listening, AskedWords::VietnameseFile),
+        ];
+        for (subtitles, want_from, want_asked) in cases {
+            let project = new_project(PathBuf::from("ep1.mp4"), Called::Name(None), Language::Chinese, &settings, true, subtitles.as_ref()).unwrap();
+            assert_eq!(project.words_from, want_from);
+            assert_eq!(project.asked_words, Some(want_asked));
+        }
+    }
+
+    #[test]
+    fn find_subtitles_beside_returns_matches_in_video_order() {
+        let folder = std::env::temp_dir().join(format!("speech-bee-beside-{}", uuid::Uuid::new_v4()));
+        fs::create_dir(&folder).unwrap();
+        let v1 = folder.join("ep1.mp4");
+        let v2 = folder.join("ep2.mp4");
+        let v3 = folder.join("ep3.mp4");
+        fs::write(folder.join("ep1.srt"), "1\n00:00:01,000 --> 00:00:02,000\nHello world.\n").unwrap();
+        // ep2 has no subtitle file.
+        fs::write(folder.join("ep3.en.vtt"), "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHi again.\n").unwrap();
+
+        let found = find_subtitles_beside(&[v1.clone(), v2.clone(), v3.clone()], Language::English, false);
+        assert_eq!(found, vec![Some(folder.join("ep1.srt")), None, Some(folder.join("ep3.en.vtt"))]);
+
+        // Requesting Chinese source ignores unmarked English ep1.srt and .en.vtt.
+        assert_eq!(find_subtitles_beside(&[v1, v2, v3], Language::Chinese, false), vec![None, None, None]);
+        fs::remove_dir_all(folder).unwrap();
+    }
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { addressHits, addressParts, addressWords, changeAddress, undoAddress, type AddressChange } from "./dub-address.ts";
+import type { DoneReplace } from "./dub-find.ts";
 
 const line = (vi: string, more = {}) => ({ start: 0, end: 1, en: "a", vi, oddWord: null, heard: null, onScreen: null, spoken: null, edited: false, skip: false, voice: null, emotion: "usual" as const, placed: null, ...more });
 
@@ -9,7 +10,7 @@ function changed(texts: string[], ...changes: AddressChange[]): string[] {
   const lines = texts.map((text) => line(text));
   const hits = addressHits(lines, new Set(texts.keys()), changes).filter((hit) => hit.likely);
   const done = changeAddress(lines, hits);
-  return lines.map(({ vi }, index) => done.find((change) => change.index === index)?.vi ?? vi);
+  return lines.map(({ vi }, index) => done.find((swap) => swap.index === index)?.next.vi ?? vi);
 }
 
 test("a customer calls the seller by another word", () => {
@@ -51,19 +52,54 @@ test("groups and other people are only changed when the user wants it", () => {
   const lines = [line("Của ông ấy.")];
   const hits = addressHits(lines, new Set([0]), [["ông", "chú"]]);
   assert.deepEqual(hits.map((hit) => hit.likely), [false]);
-  assert.deepEqual(changeAddress(lines, hits), [{ index: 0, vi: "Của chú ấy." }]);
+  assert.equal(changeAddress(lines, hits)[0].next.vi, "Của chú ấy.");
 });
 
-test("only picked lines change, by what is read for them", () => {
-  const lines = [line("Ông đi."), line("Ông ở lại đây nhé.", { spoken: "Ông ở lại." }), line(""), line("Ông thôi.", { skip: true })];
-  const hits = addressHits(lines, new Set([3, 1, 2, 9]), [["ông", "chú"]]);
-  assert.deepEqual(changeAddress(lines, hits), [{ index: 1, vi: "Chú ở lại." }, { index: 3, vi: "Chú thôi." }]);
+test("picked shortened lines update both shortened and full translations without losing full text", () => {
+  const lines = [
+    line("Ông đi."),
+    line("Ông ở lại đây nhé.", { spoken: "Ông ở lại." }),
+    line("Ông về nhà sớm đi nhé.", { spoken: "Về sớm đi." }),
+    line("Về nhà đi.", { spoken: "Ông về đi." }),
+    line(""),
+    line("Ông thôi.", { skip: true }),
+  ];
+  const hits = addressHits(lines, new Set([5, 1, 2, 3, 4, 9]), [["ông", "chú"]]);
+  const swaps = changeAddress(lines, hits);
+  assert.deepEqual(
+    swaps.map((s) => ({ index: s.index, expected: s.expected, next: s.next })),
+    [
+      {
+        index: 1,
+        expected: { vi: "Ông ở lại đây nhé.", spoken: "Ông ở lại.", edited: false },
+        next: { vi: "Chú ở lại đây nhé.", spoken: "Chú ở lại.", edited: true },
+      },
+      {
+        index: 2,
+        expected: { vi: "Ông về nhà sớm đi nhé.", spoken: "Về sớm đi.", edited: false },
+        next: { vi: "Chú về nhà sớm đi nhé.", spoken: "Về sớm đi.", edited: true },
+      },
+      {
+        index: 3,
+        expected: { vi: "Về nhà đi.", spoken: "Ông về đi.", edited: false },
+        next: { vi: "Về nhà đi.", spoken: "Chú về đi.", edited: true },
+      },
+      {
+        index: 5,
+        expected: { vi: "Ông thôi.", spoken: null, edited: false },
+        next: { vi: "Chú thôi.", spoken: null, edited: true },
+      },
+    ],
+  );
 });
 
 test("the words to choose from are counted", () => {
   const lines = [line("Ông ấy bảo ông đưa tôi. Ông nghe chưa?"), line("Anh đi nhé.")];
   assert.deepEqual(addressWords(lines, new Set([0])), [{ word: "ông", count: 2 }, { word: "tôi", count: 1 }]);
   assert.deepEqual(addressWords(lines, new Set()), []);
+  // A shortened line does not double-count pronouns present in both `vi` and `spoken`.
+  const shortened = [line("Ông ở lại đây nhé.", { spoken: "Ông ở lại." })];
+  assert.deepEqual(addressWords(shortened, new Set([0])), [{ word: "ông", count: 1 }]);
 });
 
 test("a line is cut at the words", () => {
@@ -77,12 +113,48 @@ test("a line that changed meanwhile is not touched", () => {
   assert.deepEqual(changeAddress([line("Mời ông đi.")], hits), []);
 });
 
-test("undo keeps what the user wrote since", () => {
-  const before = [line("Ông đi."), line("Ông ở lại đây.", { spoken: "Ông ở lại." })];
-  const done = [{ index: 0, vi: "Chú đi." }, { index: 1, vi: "Chú ở lại." }];
-  assert.deepEqual(undoAddress(before, done, [line("Chú đi."), line("Chú ở lại.")]), [{ index: 0, vi: "Ông đi." }, { index: 1, vi: "Ông ở lại." }]);
-  assert.deepEqual(undoAddress(before, done, [line("Chú đi nhé."), line("Chú ở lại.", { start: 5 })]), []);
-  // A line before them was deleted meanwhile.
+test("undo restores both full and shortened translations and tracks shifted or deleted lines", () => {
   const later = (vi: string, start: number, more = {}) => line(vi, { start, end: start + 1, ...more });
-  assert.deepEqual(undoAddress([later("TikTok", 0), later("Ông đi.", 1)], [{ index: 1, vi: "Chú đi." }], [later("Chú đi.", 1)]), [{ index: 0, vi: "Ông đi." }]);
+  const afterLines = [
+    later("TikTok", 0),
+    later("Chú đi.", 1, { edited: true }),
+    later("Chú ở lại đây.", 2, { spoken: "Chú ở lại.", edited: true }),
+  ];
+  const done: DoneReplace = {
+    lines: afterLines,
+    records: [
+      {
+        index: 1,
+        start: 1,
+        end: 2,
+        before: { vi: "Ông đi.", spoken: null, edited: false },
+        after: { vi: "Chú đi.", spoken: null, edited: true },
+      },
+      {
+        index: 2,
+        start: 2,
+        end: 3,
+        before: { vi: "Ông ở lại đây.", spoken: "Ông ở lại.", edited: false },
+        after: { vi: "Chú ở lại đây.", spoken: "Chú ở lại.", edited: true },
+      },
+    ],
+  };
+
+  // Full undo preserves both `vi`, `spoken`, and original `edited: false`.
+  const exact = undoAddress(done, afterLines);
+  assert.equal(exact.gone, 0);
+  assert.deepEqual(exact.swaps.map((s) => ({ index: s.index, next: s.next })), [
+    { index: 1, next: { vi: "Ông đi.", spoken: null, edited: false } },
+    { index: 2, next: { vi: "Ông ở lại đây.", spoken: "Ông ở lại.", edited: false } },
+  ]);
+
+  // Line 0 was deleted meanwhile -> indices shift down by 1.
+  const shifted = undoAddress(done, [afterLines[1], afterLines[2]]);
+  assert.equal(shifted.gone, 0);
+  assert.deepEqual(shifted.swaps.map((s) => s.index), [0, 1]);
+
+  // Line 2 was deleted -> counted in `gone`.
+  const missing = undoAddress(done, [afterLines[0], afterLines[1]]);
+  assert.equal(missing.gone, 1);
+  assert.equal(missing.swaps.length, 1);
 });

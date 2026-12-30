@@ -1,5 +1,5 @@
 /** What the dubbing table works out about its lines. */
-import type { DubLine, LineChange, VideoAdds } from "@/lib/dubbing-api";
+import type { DubLine, VideoAdds } from "@/lib/dubbing-api";
 import { speechSeconds } from "./speech-estimate.ts";
 
 /** Keep in step with `FASTEST` in `src-tauri/src/dubbing/fit.rs`. */
@@ -68,16 +68,11 @@ export function passes(line: DubLine, filter: LineFilter, tooLong = false): bool
 /** When a line is heard: the reading once there is one, otherwise the original voice. */
 export const timeOf = (line: DubLine) => (line.placed ? { from: line.placed.at, to: line.placed.until } : { from: line.start, to: line.end });
 
-/** The Vietnamese words heard at a time of the video, or null. */
-export function subtitleAt(lines: DubLine[], seconds: number): string | null {
-  // A reading may start a little before its line, or after the next one began.
-  const near = lineAt(lines, seconds);
-  const found = lines.slice(Math.max(0, near - 2), near + 2).find((line) => !line.skip && timeOf(line).from <= seconds && seconds < timeOf(line).to);
-  return found ? readText(found) || null : null;
-}
+/** Seconds added before `lineAt` so browser microsecond truncation of `currentTime` after `seek` does not pick the previous line. */
+export const TIME_EPSILON = 0.001;
 
 /** The line being spoken at a time of the video, -1 before the first one. */
-export function lineAt(lines: DubLine[], seconds: number): number {
+export function lineAt(lines: readonly Pick<DubLine, "start">[], seconds: number): number {
   let [low, high] = [0, lines.length];
   while (low < high) {
     const middle = (low + high) >> 1;
@@ -87,25 +82,14 @@ export function lineAt(lines: DubLine[], seconds: number): number {
   return low - 1;
 }
 
-export interface Replacement {
-  changes: LineChange[];
-  /** How often the text was found. */
-  count: number;
-}
+/** The line at a playback time reported by `<video>`, tolerant of microsecond truncation. */
+export const lineAtTime = (lines: readonly Pick<DubLine, "start">[], seconds: number) => lineAt(lines, seconds + TIME_EPSILON);
 
-/** Replaces text in everything that is read. Accents match however they were typed. */
-export function replaceAll(lines: DubLine[], find: string, replacement: string, matchCase: boolean): Replacement {
-  const wanted = find.normalize("NFC");
-  if (!wanted) return { changes: [], count: 0 };
-  const pattern = new RegExp(wanted.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), matchCase ? "gu" : "giu");
-  let count = 0;
-  const changes = lines.flatMap((line, index) => {
-    const before = readText(line).normalize("NFC");
-    const vi = before.replace(pattern, () => {
-      count++;
-      return replacement.normalize("NFC");
-    });
-    return vi === before ? [] : [{ index, vi }];
-  });
-  return { changes, count };
+/** Which line stays focused when `now` updates from playback; preserves a chosen line sharing the same `start`. */
+export function chosenAfterTime(lines: readonly Pick<DubLine, "start">[], chosenIndex: number, now: number): number {
+  if (now < 0) return chosenIndex;
+  const currentLine = lines[chosenIndex];
+  const nextLine = lines[now];
+  if (currentLine && nextLine && currentLine.start === nextLine.start) return chosenIndex;
+  return now;
 }

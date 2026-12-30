@@ -1,9 +1,10 @@
 use super::*;
 use crate::{
     dubbing::{
+        export_place::check_replace,
         exports::Export,
         project::{Kind, Language},
-        remake::{last_video, new_place, same_place},
+        remake::{last_video, new_place},
     },
     ffmpeg::{Container, Video},
 };
@@ -116,7 +117,7 @@ fn a_new_name_reaches_all_episodes_but_no_file_that_is_there() {
     assert!(again.folder == renamed.folder && out.is_file());
     let first = temp.episode("a", "1");
     assert_eq!(new_place(&first, &video(&first)), renamed.folder.join("Về Nhà - Tập 01 (tiếng Việt).mp4"));
-    assert_eq!(same_place(&temp.library.projects, &first, &video(&first)), Ok(out));
+    assert_eq!(check_replace(&temp.library.projects, &first, &video(&first), None), Ok(out));
     assert_eq!(temp.episode("a", "2").title(), "Về Nhà - Tập 02");
 
     // What cannot be is refused before anything changes.

@@ -33,7 +33,10 @@ Mới dùng lần đầu? Hãy xem [cách cài đặt](../README.md#cài-đặt)
 
 Kéo video vào màn **VietSub và Thuyết Minh**. Ứng dụng nhận MP4, MOV, MKV và WebM, nói tiếng Anh, tiếng Trung hoặc tiếng Nhật.
 
-Hai điều phải trả lời là tiếng gốc của video, và video có sẵn phụ đề tiếng đó không. Các mục còn lại đã có lựa chọn sẵn; mục đang đóng vẫn ghi bạn đang chọn gì. Video sau tự dùng lại các lựa chọn của lần trước, trừ tiếng gốc và ô **Dừng để duyệt bản dịch**.
+Hai điều cần chọn là **tiếng gốc** của video và mục **Lấy lời từ đâu** (**Nghe từ video**, **Phụ đề trong video**, **Tệp tiếng gốc** hoặc **Tệp tiếng Việt**). Các mục còn lại đã có lựa chọn sẵn; mục đang đóng vẫn ghi bạn đang chọn gì.
+
+- **Tự điền sẵn cho lần sau:** sau khi bạn bắt đầu một video hoặc thêm vào hàng đợi, ứng dụng nhớ tiếng gốc, nguồn lời và các tùy chọn khác (trừ ô **Dừng để duyệt bản dịch**). Khi thêm tập vào một phim, ứng dụng ưu tiên điền **Theo phim** (tiếng gốc) và **Như tập gần nhất** (nguồn lời); với video lẻ thì điền **Như lần trước**. Thoát ra mà chưa bắt đầu thì lựa chọn không bị ghi đè.
+- **Kiểm tra nhãn tiếng trong video:** với video lẻ, nếu nhãn luồng tiếng của video khác tiếng gốc lần trước (hoặc các video trong cùng lô có nhãn tiếng khác nhau), ứng dụng sẽ để trống ô tiếng gốc và hiện cảnh báo để bạn chọn lại.
 
 ![Kéo video vào, chọn tiếng gốc rồi bắt đầu](images/long-tieng-bat-dau.gif)
 
@@ -70,11 +73,14 @@ Bình thường vùng che chỉ hiện khi phụ đề gốc hiện ra. Muốn c
 
 ### Dùng phụ đề có sẵn thay vì để máy nghe
 
-Có sẵn phụ đề thì máy không phải nghe, nên không nghe nhầm.
+Có sẵn phụ đề thì máy không phải nghe, nên không nghe nhầm. Ở mục **Lấy lời từ đâu**, bạn chọn một trong bốn cách:
 
-- **Phụ đề nằm trong video:** chọn **Có, dùng luôn**. Máy lấy phụ đề đi kèm tệp hoặc đọc chữ in trong hình, rồi dịch. Không tìm thấy thì máy tự nghe và báo cho bạn khi duyệt. Video tiếng Anh cần tải thêm 31 MB cho việc này.
-- **Tệp `.srt` hoặc `.vtt`:** thả vào cửa sổ. Ứng dụng tự nhận ra tệp là tiếng Việt hay tiếng gốc. Tệp tiếng gốc thì máy chỉ dịch; tệp tiếng Việt thì máy chỉ đọc và ghi video.
-- **Tệp phụ đề cùng tên nằm cạnh video** được tự tìm ra, kể cả khi thêm nhiều tập.
+- **Nghe từ video:** máy tự nghe tiếng gốc trong video rồi dịch sang tiếng Việt.
+- **Phụ đề trong video:** máy lấy phụ đề đi kèm tệp hoặc đọc chữ in trong hình, rồi dịch. Không tìm thấy thì máy tự nghe và báo cho bạn khi duyệt. Video tiếng Anh cần tải thêm 31 MB cho việc này.
+- **Tệp tiếng gốc:** lấy lời từ tệp `.srt` hoặc `.vtt` tiếng gốc để máy chỉ dịch.
+- **Tệp tiếng Việt:** lấy lời từ tệp `.srt` hoặc `.vtt` tiếng Việt để máy chỉ đọc và ghi video, không dịch lại.
+
+Bạn cũng có thể thả thẳng tệp `.srt` hoặc `.vtt` (tối đa 20 MB) vào cửa sổ — ứng dụng tự nhận ra tệp là tiếng Việt hay tiếng gốc và chọn đúng mục. **Tệp phụ đề cùng tên nằm cạnh video** được tự tìm ra, kể cả khi thêm nhiều tập.
 
 Ghi chú như `[tiếng nhạc]` và tên người nói viết hoa như `ANNA:` được bỏ đi. Lời Việt trong tệp của bạn không bị rút ngắn.
 
@@ -93,8 +99,11 @@ Không cần duyệt thì bỏ chọn **Dừng để duyệt bản dịch** trư
 ### Sửa lời
 
 - Bấm vào câu tiếng Việt để sửa. **Enter** lưu và sang câu sau, **Esc** bỏ chữ vừa gõ.
+- **Tự lưu khi đóng hoặc cập nhật ứng dụng:** nếu bạn đang gõ dở trong một ô câu mà đóng cửa sổ hoặc bấm khởi động lại để cập nhật, ứng dụng sẽ tự lưu trước. Nếu lưu lỗi, hộp thoại sẽ hiện ra để bạn chọn **Thử lại**, **Ở lại** hoặc **Vẫn đóng** / **Vẫn cập nhật**. *(Riêng trường hợp tắt Windows hoặc mất điện đột ngột không bảo đảm lưu kịp.)*
 - Máy nghe sai câu gốc thì sửa câu gốc, rồi cho dịch lại một lượt những câu đó.
 - Câu đang chọn hiện cỡ lớn dưới video, để xem lại đoạn đó, nghe thử và đổi giọng tại chỗ.
+- **Xem trước phụ đề trên video:** khi chọn **In vào hình**, khung video hiện phụ đề đúng cỡ, màu, viền/nền, độ cao và vùng che như bản xuất. Nếu có vùng che, nút **Ẩn vùng che** / **Hiện vùng che** giúp tạm ẩn vùng che để soi hình gốc mà không đổi video xuất (nút này tạm khóa kèm chú thích *Đang nghe tiếng gốc* khi bạn chuyển sang nghe tiếng gốc ở chế độ **Cả hai**). Với **Lớp rời**, **Lồng tiếng** đang chờ duyệt hoặc vùng che **Khi có chữ**, dưới thanh điều khiển có dòng ghi chú phần nào chỉ là gần đúng hoặc chỉ hiện để duyệt.
+- Dưới khung video có thanh tua từng 0,1 giây, nút chỉnh âm lượng (có tắt tiếng và được nhớ cho lần mở sau) và tốc độ xem (`1×`, `1,25×`, `1,5×` — chỉ dùng để xem, không đổi tốc độ video xuất).
 - Bấm **⋯** ở mỗi câu để sửa mốc giờ, tách làm hai, gộp với câu sau, hoặc chọn giọng riêng.
 - Câu không cần, ví dụ chữ quảng cáo bị đọc nhầm thành lời, thì bấm thùng rác để xóa. Logo và tên kênh TikTok thì máy tự bỏ. Muốn xóa nhiều câu một lượt, bấm **Chọn câu**, đánh dấu rồi bấm **Xóa**. Câu đã xóa không được đọc và không có phụ đề; lấy lại bằng **Hoàn tác** hoặc ở mục **Đã xóa**.
 - Có thể tìm và thay hàng loạt, giữ tiếng gốc ở câu tùy chọn, hoặc dịch lại theo tên riêng và ghi chú.
@@ -132,7 +141,7 @@ Bạn có thể sang màn khác hoặc thu nhỏ ứng dụng mà vẫn thấy t
 
 ## Sửa video đã làm
 
-Mọi lựa chọn lúc đầu đều đổi lại được. Bấm **Tùy chọn**, đổi, rồi bấm **Tạo lại video**. Cuối cửa sổ ghi rõ máy sẽ làm lại bước nào và mất bao lâu.
+Mọi lựa chọn lúc đầu đều đổi lại được trong **Tùy chọn**, rồi bấm **Xuất video** để lưu bản mới hoặc ghi đè bản cũ. Khi có thay đổi chưa xuất, nút **Xuất video** có chấm báo.
 
 | Bạn đổi | Máy làm lại | Lời bạn đã sửa |
 |---|---|---|
@@ -142,7 +151,7 @@ Mọi lựa chọn lúc đầu đều đổi lại được. Bấm **Tùy chọn
 | Tên riêng, ghi chú ở mục **Bản dịch** | Dịch lại | Câu bạn tự sửa được giữ |
 | Tiếng gốc, nguồn lời ở mục **Nguồn lời** | Làm lại từ đầu | **Mất hết**, ứng dụng hỏi trước |
 
-Mỗi lần tạo lại, bạn chọn **Lưu thành tệp mới** để giữ bản cũ, hoặc **Ghi đè bản cũ**. Bấm **Chỉ lưu** để giữ lựa chọn mà chưa tạo lại.
+Khi bấm **Xuất video**, bạn chọn kiểu video, phụ đề, rồi chọn **Lưu thành tệp mới** (mặc định, đặt sẵn tên không trùng và có **Đổi chỗ lưu…** ngay trong hộp thoại; đường dẫn tối đa 240 ký tự) hoặc **Ghi đè bản cũ** (chỉ mở khi bản cũ đúng loại, chưa bị sửa bên ngoài, không đang mở ở chương trình khác và không phải video gốc của dự án nào). Nút **Xem video** chỉ mở tệp MP4, MOV và MKV. Dịch lại từ **Tùy chọn** luôn lưu thành tệp mới, không ghi đè bản cũ. Bấm **Chỉ lưu** để giữ lựa chọn mà chưa chạy lại.
 
 ## Phim tiếng Trung
 
@@ -278,6 +287,10 @@ Có bản mới thì một khung nhỏ hiện ở góc dưới bên trái. Bấm
 | `Ctrl+1` đến `Ctrl+6` | Chuyển màn: VietSub và Thuyết Minh, Text to Speech, Speech to Text, Quản lý giọng, Dung lượng, Cài đặt |
 | `Ctrl+B` | Thu gọn hoặc mở rộng thanh bên |
 | `Ctrl+Enter` | Đọc văn bản trong Text to Speech |
+| `Space` | Phát hoặc dừng video khi duyệt bản dịch (ngoài ô nhập chữ) |
+| `Ctrl+Space` hoặc `F8` | Phát hoặc dừng video ngay cả khi đang gõ trong ô câu |
+| `←` / `→` | Lùi hoặc tiến 1 giây khi duyệt bản dịch (ngoài ô nhập chữ) |
+| `Shift+←` / `Shift+→` | Lùi hoặc tiến 0,1 giây khi duyệt bản dịch (ngoài ô nhập chữ) |
 
 - Chuyển sang màn khác rồi quay lại thì vẫn ở chỗ đang làm dở. Bấm lại mục đang mở ở thanh bên để về trang đầu của màn đó.
 - Kéo vạch giữa hai khung để đổi bề rộng, bấm đúp để về mặc định.
@@ -291,7 +304,7 @@ Có bản mới thì một khung nhỏ hiện ở góc dưới bên trái. Bấm
 | Bước dịch hoặc tách lời bỗng chậm hẳn | Card đồ họa có thể vừa lỗi và máy chuyển sang chạy bằng CPU. Cập nhật trình điều khiển của card, tắt phần mềm quay màn hình và lớp phủ trò chơi |
 | Báo cần ít nhất 14 GB RAM trống để chạy bằng CPU | Card đồ họa không chạy được bộ dịch. Đóng bớt ứng dụng rồi thử lại, và cập nhật trình điều khiển của card |
 | Đang tải phần lồng tiếng thì mất mạng | Mở lại màn **VietSub và Thuyết Minh**, bấm **Tải tiếp** |
-| Phụ đề gốc vẫn lộ ra một vài chỗ | Chữ quá mờ có thể bị sót. Chọn che **Suốt video** rồi tạo lại |
+| Phụ đề gốc vẫn lộ ra một vài chỗ | Chữ quá mờ có thể bị sót. Chọn che **Suốt video** trong **Tùy chọn** rồi bấm **Xuất video** |
 | Xưng hô sai | Dùng **Đổi xưng hô** khi [duyệt bản dịch](#sửa-xưng-hô-và-chọn-giọng-cho-nhân-vật) |
 | Tên riêng đọc sai | Thêm từ ở **Cài đặt**, phần **Cách đọc** |
 | Lỡ chọn nhầm tiếng gốc | Mở **Tùy chọn**, mục **Nguồn lời** để đổi. Lời đã sửa sẽ mất |

@@ -1,6 +1,6 @@
 //! One video being dubbed, kept on disk so that the work can go on after the app was closed.
 
-use super::{exports::Export, film::InFilm, fit::Placed, look::Look, write_video::is_same_file};
+use super::{export_place::FileMark, exports::Export, film::InFilm, fit::Placed, look::Look, sound_language::SoundLanguage, write_video::is_same_file};
 use crate::ffmpeg::Video;
 use serde::{Deserialize, Serialize};
 use std::{
@@ -54,12 +54,12 @@ impl Language {
 
     /// Films may have a sound track for each language.
     pub fn choose_track(self, video: Video) -> Video {
-        const ENGLISH: &[&str] = &["eng", "en"];
-        match self {
-            Self::English => video.with_speech_in(ENGLISH, &[]),
-            Self::Chinese => video.with_speech_in(&["chi", "zho", "zh", "cmn"], ENGLISH),
-            Self::Japanese => video.with_speech_in(&["jpn", "ja"], ENGLISH),
-        }
+        let wanted = SoundLanguage::of_language(self);
+        let unwanted = match self {
+            Self::English => None,
+            Self::Chinese | Self::Japanese => Some(SoundLanguage::English),
+        };
+        video.with_speech_in(wanted, unwanted)
     }
 }
 
@@ -73,6 +73,16 @@ pub enum WordsFrom {
     Video,
     /// The user wanted those of the video, but none were found, so they were listened for.
     NotInVideo,
+}
+
+/// Which source the user chose for the words of a dubbing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AskedWords {
+    Listen,
+    Video,
+    SourceFile,
+    VietnameseFile,
 }
 
 /// How a line is read. The engine moves the voice a little towards it.
@@ -276,6 +286,9 @@ pub struct Project {
     pub language: Language,
     #[serde(default)]
     pub words_from: WordsFrom,
+    /// What the user chose for where to take words from. `None` on projects saved before this field existed.
+    #[serde(default)]
+    pub asked_words: Option<AskedWords>,
     pub kind: Kind,
     /// What the user tells the translator: who is who, how names are written.
     pub notes: String,
@@ -313,7 +326,44 @@ pub struct Project {
     /// The video everything was made from.
     #[serde(default)]
     pub source: Option<Source>,
+    /// Runtime-only permission to overwrite the file at `output` if its fingerprint still matches. Never saved to disk.
+    #[serde(skip)]
+    pub replaces: Option<FileMark>,
+    /// Present while an export is running, or after startup recovered an interrupted export.
+    #[serde(default)]
+    pub pending_export: Option<PendingExport>,
+    /// Temporary `speech-bee-<8hex>.part` video files recorded across all write paths to clean up on next start.
+    #[serde(default)]
+    pub stale_parts: Vec<PathBuf>,
     finished: Vec<Step>,
+}
+
+/// Snapshot of export-related fields before an export starts, so cancelling or failing before the rename restores them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BeforeExport {
+    pub adds: Adds,
+    pub burn_subtitles: bool,
+    pub output: Option<PathBuf>,
+    pub exported: bool,
+}
+
+/// Records an in-flight export so an abrupt app exit can restore settings and offer to resume.
+/// Overwrite permission is intentionally excluded: resuming always starts on "Lưu thành tệp mới".
+/// Recorded `.part` paths live exclusively in `Project::stale_parts` so dismissing or re-exporting never forgets them.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PendingExport {
+    /// Intended final destination path, paired with `part_mark` right before rename to detect crashes between rename and save.
+    #[serde(default)]
+    pub target: Option<PathBuf>,
+    #[serde(default)]
+    pub part_mark: Option<FileMark>,
+    pub adds: Adds,
+    pub burn_subtitles: bool,
+    pub before: BeforeExport,
+    #[serde(default)]
+    pub recovered: bool,
 }
 
 /// Tells whether a video file is still the same one.
@@ -344,6 +394,7 @@ impl Project {
             film: None,
             language: Language::English,
             words_from: WordsFrom::Listening,
+            asked_words: None,
             kind,
             notes: String::new(),
             names: Vec::new(),
@@ -360,6 +411,9 @@ impl Project {
             approved: true,
             translation_is_old: false,
             source: None,
+            replaces: None,
+            pending_export: None,
+            stale_parts: Vec::new(),
             finished: Vec::new(),
         }
     }
@@ -446,6 +500,23 @@ impl Project {
         line.voice.as_deref().unwrap_or(&self.voice)
     }
 
+    /// The words source the user chose, inferred for older projects that did not record it.
+    pub fn effective_asked_words(&self) -> Option<AskedWords> {
+        if let Some(asked) = self.asked_words {
+            return Some(asked);
+        }
+        match self.words_from {
+            WordsFrom::Video | WordsFrom::NotInVideo => Some(AskedWords::Video),
+            WordsFrom::Listening => {
+                if !self.lines.is_empty() && self.lines.iter().all(|line| line.en.is_empty()) {
+                    Some(AskedWords::VietnameseFile)
+                } else {
+                    None
+                }
+            }
+        }
+    }
+
     /// A video was made of it, maybe before some changes. From then on only the user decides what is made anew.
     pub fn has_video(&self) -> bool {
         !self.exports.is_empty()
@@ -459,6 +530,29 @@ impl Project {
     /// stopped before anything was written there.
     pub fn leave_written_output(&mut self) {
         self.output = self.output.take().filter(|path| !path.exists() && self.exports.iter().all(|export| export.path != *path));
+    }
+
+    /// Captures the export state before a run so stopping or failing before the rename restores it cleanly.
+    pub fn snapshot_before_export(&self) -> BeforeExport {
+        BeforeExport {
+            adds: self.adds,
+            burn_subtitles: self.burn_subtitles,
+            output: self.output.clone(),
+            exported: self.is_finished(Step::Write),
+        }
+    }
+
+    /// Restores the export state captured before a cancelled or failed export, keeping any lines and voices read since.
+    pub fn restore_before_export(&mut self, before: &BeforeExport) {
+        self.adds = before.adds;
+        self.burn_subtitles = before.burn_subtitles;
+        self.output = before.output.clone();
+        if before.exported {
+            self.finish(Step::Write);
+        } else {
+            self.undo(&[Step::Write]);
+        }
+        self.replaces = None;
     }
 
     /// The video is still the file everything was made from.

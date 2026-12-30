@@ -1,5 +1,5 @@
 /** What the user can get from a video, and how long each takes. */
-import type { DubbingLanguage, DubbingStep, DubLine, VideoAdds } from "@/lib/dubbing-api";
+import type { DubbingLanguage, DubbingStep, VideoAdds } from "./dubbing-api.ts";
 
 export const RESULTS: { id: VideoAdds; name: string; about: string }[] = [
   { id: "both", name: "Cả hai", about: "Giọng Việt trên lời gốc nhỏ, kèm phụ đề." },
@@ -43,12 +43,3 @@ export function workSeconds(videoSeconds: number, adds: VideoAdds, burnSubtitles
 
 /** Rough seconds to read a whole video and mix it. */
 export const voiceSeconds = (videoSeconds: number) => workSeconds(videoSeconds, "both", false).all - workSeconds(videoSeconds, "subtitles", false).all;
-
-/** The lines that have to be read before this result can be exported, and their share of all that are read. Null when there are none. */
-export function voiceLeft(project: { finished: readonly DubbingStep[]; lines: readonly Pick<DubLine, "vi" | "skip" | "spoken">[] }, adds: VideoAdds): { lines: number; share: number } | null {
-  if (!hasVoice(adds) || project.finished.includes("read")) return null;
-  const read = project.lines.filter((line) => line.vi && !line.skip);
-  // Another voice or other words take away what was read, but not when it was heard.
-  const missing = read.filter((line) => line.spoken === null).length;
-  return missing === 0 ? null : { lines: missing, share: missing / read.length };
-}

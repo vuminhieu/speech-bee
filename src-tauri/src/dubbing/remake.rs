@@ -1,11 +1,11 @@
 //! Where the video goes and what it is called: the first one, and those that are made after the user changed something.
 
 use super::{
-    exports::finished_videos,
     film::InFilm,
     project::{Adds, Project},
     studio::{free_name, name_for},
     video_names::safe_file_name,
+    write_video::long_path,
 };
 use crate::{ffmpeg::Video, saved::checked_name};
 use std::path::{Path, PathBuf};
@@ -14,12 +14,12 @@ use std::path::{Path, PathBuf};
 pub fn last_video(project: &Project) -> Option<&Path> {
     // The app did not always remember its exports.
     let newest_first = project.exports.iter().rev().map(|export| &export.path).chain(&project.output);
-    newest_first.map(PathBuf::as_path).find(|path| path.is_file())
+    newest_first.map(PathBuf::as_path).find(|path| long_path(path).is_file())
 }
 
 /// The last video, or where it was when only the file is gone.
-fn last_place(project: &Project) -> Option<&Path> {
-    let is_reachable = |path: &&Path| path.parent().is_some_and(Path::is_dir);
+pub(super) fn last_place(project: &Project) -> Option<&Path> {
+    let is_reachable = |path: &&Path| path.parent().is_some_and(|dir| long_path(dir).is_dir());
     last_video(project).or_else(|| project.exports.last().map(|export| export.path.as_path()).filter(is_reachable))
 }
 
@@ -31,15 +31,6 @@ pub fn new_place(project: &Project, video: &Video) -> PathBuf {
         Some(last) => project.newly_named(last, project.adds, extension).unwrap_or_else(|| name_for(&without_number(last, project.adds), project.adds)),
     };
     free_name(&wanted.with_extension(extension))
-}
-
-/// What the window for saving starts with.
-pub fn suggested_place(project: &Project, video: &Video, adds: Adds) -> PathBuf {
-    let extension = video.container.extension();
-    match project.output.as_deref() {
-        None => project.first_place(adds, extension),
-        Some(earlier) => project.newly_named(earlier, adds, extension).unwrap_or_else(|| name_for(earlier, adds)),
-    }
 }
 
 /// The name of a video of any kind, with or without a number, that the app makes from `stem`.
@@ -124,34 +115,8 @@ impl Project {
     }
 }
 
-/// Whether the last video is of the kind that would be made now. One kind must not replace another.
-pub fn is_same_kind(project: &Project) -> bool {
-    last_video(project).is_some_and(|last| name_for(last, project.adds) == last)
-}
-
-/// The last video itself. Refused unless the app wrote it, nobody changed it since, and no dubbing was made from it.
-pub fn same_place(projects: &Path, project: &Project, video: &Video) -> Result<PathBuf, String> {
-    let refused = |reason: &str| format!("Không ghi đè được bản cũ: {reason}. Hãy chọn “Lưu thành tệp mới”.");
-    let last = last_video(project).ok_or_else(|| refused("tệp không còn ở chỗ cũ"))?;
-    let known = finished_videos(projects, project).videos.into_iter().find(|known| known.path == last);
-    if let Some(reason) = known.ok_or_else(|| refused("không chắc tệp này do ứng dụng ghi ra"))?.kept_because {
-        return Err(refused(&reason));
-    }
-    if last.with_extension(video.container.extension()) != last {
-        return Err(refused("video gốc bây giờ là loại tệp khác"));
-    }
-    if !is_same_kind(project) {
-        return Err(refused("đó là loại video khác"));
-    }
-    // Found out now, not after the lines were read.
-    if !can_be_replaced(last) {
-        return Err(refused("tệp đang mở ở chương trình khác"));
-    }
-    Ok(last.to_owned())
-}
-
 /// `film (tiếng Việt 2).mp4` is counted on from `film (tiếng Việt).mp4`. Numbers in other names mean something else.
-fn without_number(path: &Path, adds: Adds) -> PathBuf {
+pub(super) fn without_number(path: &Path, adds: Adds) -> PathBuf {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy();
     let label = adds.label();
     let base = stem.strip_suffix(')').and_then(|stem| stem.rsplit_once(&format!(" ({label} "))).filter(|(_, number)| number.parse::<u32>().is_ok());
@@ -159,19 +124,6 @@ fn without_number(path: &Path, adds: Adds) -> PathBuf {
         Some((base, _)) => path.with_file_name(format!("{base} ({label}).{}", path.extension().unwrap_or_default().to_string_lossy())),
         None => path.to_owned(),
     }
-}
-
-/// Windows does not replace a file that a player holds open.
-#[cfg(windows)]
-fn can_be_replaced(path: &Path) -> bool {
-    use std::os::windows::fs::OpenOptionsExt;
-    const DELETE: u32 = 0x0001_0000;
-    std::fs::OpenOptions::new().access_mode(DELETE).open(path).is_ok()
-}
-
-#[cfg(not(windows))]
-fn can_be_replaced(_: &Path) -> bool {
-    true
 }
 
 #[cfg(test)]

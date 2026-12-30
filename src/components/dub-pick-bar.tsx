@@ -1,9 +1,9 @@
 import { TrashIcon } from "@phosphor-icons/react";
-import { DubAddress } from "@/components/dub-address-dialog";
+import { DubAddress, type SwapRunner } from "@/components/dub-address-dialog";
 import { DubVoiceSelect } from "@/components/dub-voice-select";
 import { Button } from "@/components/ui/button";
 import type { Voice } from "@/lib/api";
-import type { DubLine, LineChange } from "@/lib/dubbing-api";
+import type { DubLine } from "@/lib/dubbing-api";
 
 interface Props {
   lines: DubLine[];
@@ -14,7 +14,7 @@ interface Props {
   voices: Voice[];
   /** Id of the voice of the video. */
   usualVoice: string;
-  onReplace: (changesFor: (lines: DubLine[]) => LineChange[]) => Promise<boolean>;
+  onSwap: SwapRunner;
   /** Null for the voice of the video. */
   onVoice: (voice: string | null) => void;
   onRemove: () => void;
@@ -30,7 +30,7 @@ function sameVoice(picked: ReadonlySet<number>, lines: DubLine[]): string | null
 }
 
 /** What can be done with several lines at once. */
-export function DubPickBar({ lines, picked, hidden, readAloud, voices, usualVoice, onReplace, onVoice, onRemove, onClose }: Props) {
+export function DubPickBar({ lines, picked, hidden, readAloud, voices, usualVoice, onSwap, onVoice, onRemove, onClose }: Props) {
   const isAll = picked.size === lines.length;
   return (
     <div className="bg-accent/50 mb-2 flex flex-wrap items-center gap-2 rounded-lg px-3 py-2 text-sm">
@@ -44,7 +44,7 @@ export function DubPickBar({ lines, picked, hidden, readAloud, voices, usualVoic
           <Button variant="outline" size="sm" disabled={isAll} onClick={onRemove}>
             <TrashIcon /> Xóa {count(picked.size)} câu
           </Button>
-          <DubAddress lines={lines} picked={picked} onReplace={onReplace} />
+          <DubAddress lines={lines} picked={picked} onSwap={onSwap} />
         </>
       )}
       {picked.size > 0 && readAloud && (

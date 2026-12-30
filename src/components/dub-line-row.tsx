@@ -1,6 +1,6 @@
 import { ArrowCounterClockwiseIcon, DotsThreeIcon, PlayIcon, SpeakerHighIcon, SpinnerIcon, StopIcon, SubtitlesSlashIcon, TrashIcon, UserSoundIcon } from "@phosphor-icons/react";
 import { cn } from "cn";
-import { memo } from "react";
+import { memo, useCallback, useRef } from "react";
 import { DubLineField } from "@/components/dub-line-field";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -40,19 +40,31 @@ interface Props {
 
 /** One sentence. Only visible rows are drawn, because a film has more than a thousand. */
 export const DubLineRow = memo(function DubLineRow({ index, line, language, current, reviewing, readAloud, tooLong, preview, voiceName, picked, onPick, onTools, onRemove, onSeek, onChange, onPreview }: Props) {
-  const vietnamese = useSavedText(readText(line), (vi) => onChange({ index, vi }));
+  const number = index + 1;
+  const rowRef = useRef<HTMLLIElement>(null);
+  const viLabel = `Lời Việt câu ${number}`;
+  const enLabel = `Lời gốc câu ${number}`;
+  const isVietnameseFocused = useCallback(() => {
+    const box = rowRef.current?.querySelector(`textarea[aria-label="${viLabel}"]`);
+    return box !== null && document.activeElement === box;
+  }, [viLabel]);
+  const isOriginalFocused = useCallback(() => {
+    const box = rowRef.current?.querySelector(`textarea[aria-label="${enLabel}"]`);
+    return box !== null && document.activeElement === box;
+  }, [enLabel]);
+  const vietnamese = useSavedText(readText(line), (vi) => onChange({ index, vi }), false, number, isVietnameseFocused, "vi");
   const lang = LANGUAGE_CODES[language];
-  const original = useSavedText(line.en, (en) => onChange({ index, en }), true);
+  const original = useSavedText(line.en, (en) => onChange({ index, en }), true, number, isOriginalFocused, "en");
   const { text } = vietnamese;
   const problem = lineProblem(line, readAloud);
   const SkipIcon = readAloud ? UserSoundIcon : SubtitlesSlashIcon;
-  const number = index + 1;
   const own = describeReading(voiceName, line.emotion);
 
   const preserved = readAloud ? "giữ tiếng gốc" : "không có phụ đề";
 
   return (
     <li
+      ref={rowRef}
       id={`dub-line-${index}`}
       className={cn(
         "flex gap-2.5 rounded-xl px-2 py-2.5 [contain-intrinsic-size:auto_6rem] [content-visibility:auto]",
@@ -74,6 +86,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
       <div className={cn("shrink-0", readAloud ? "w-28" : "w-22")}>
         <button
           type="button"
+          data-player-plays=""
           aria-label={`Xem video từ câu ${number}, ${clock(line.start)}`}
           title="Xem đoạn này"
           onClick={() => onSeek(Math.min(line.start, timeOf(line).from))}
@@ -123,7 +136,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
         {/* There are none when the user brought Vietnamese subtitles. */}
         {!line.en ? null : reviewing ? (
           <>
-            <DubLineField label={`Lời gốc câu ${number}`} field={original} lang={lang} quiet className="mb-1.5" />
+            <DubLineField label={`Lời gốc câu ${number}`} field={original} fieldKind="en" lang={lang} quiet className="mb-1.5" />
             {line.heard && (
               <p title="Lời gốc đã được sửa theo phụ đề trong hình" className="text-muted-foreground mb-1.5 flex items-start gap-2 px-2.5 text-[0.8125rem]">
                 <span className="selectable min-w-0 [overflow-wrap:anywhere]">
@@ -143,6 +156,7 @@ export const DubLineRow = memo(function DubLineRow({ index, line, language, curr
         <DubLineField
           label={`Lời Việt câu ${number}`}
           field={vietnamese}
+          fieldKind="vi"
           edited={line.edited}
           placeholder={line.edited || !reviewing ? `Để trống: ${preserved}` : "Tự viết câu tiếng Việt ở đây"}
           className={cn(line.skip && "line-through opacity-60")}

@@ -28,6 +28,7 @@ import type { Film } from "@/lib/film-api";
 import { DUB_COLUMNS } from "@/lib/dub-layout";
 import { queueShare } from "@/lib/dub-queue";
 import { percent } from "@/lib/format";
+import type { LastStart } from "@/lib/dub-start";
 import type { DubbingChoices } from "@/lib/settings";
 
 interface Props {
@@ -40,6 +41,9 @@ interface Props {
   /** What the last new dubbing was started with. */
   usualChoices: DubbingChoices;
   onChoices: (choices: DubbingChoices) => void;
+  /** Source language and words source of the last dubbing that started, or null. */
+  lastStart: LastStart | null;
+  onStart: (start: LastStart) => void;
   /** How far the running work is, 0 to 100, or null when nothing runs. */
   onPercent: (percent: number | null) => void;
   /** Id of the dubbing the running work is for, or null when nothing runs. */
@@ -52,7 +56,7 @@ interface Props {
   changes: number;
 }
 
-export function DubScreen({ active, homePresses, voices, usualVoice, usualChoices, onChoices, onPercent, onRunning, onInstallPercent, onWaiting, changes }: Props) {
+export function DubScreen({ active, homePresses, voices, usualVoice, usualChoices, onChoices, lastStart, onStart, onPercent, onRunning, onInstallPercent, onWaiting, changes }: Props) {
   const dubbing = useDubbing();
   const videoQueue = useDubbingQueue(() => void dubbing.reload());
   const { queue, progress: queueProgress } = videoQueue;
@@ -150,6 +154,8 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
         usualVoice={usualVoice}
         usualChoices={usualChoices}
         onChoices={onChoices}
+        lastStart={lastStart}
+        onStart={onStart}
         stopForReview={stopForReview}
         onStopForReview={setStopForReview}
       />
@@ -195,7 +201,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
       {!running && finished && current && <DubDone project={current} voices={voices.voices} onAccept={() => void dubbing.acceptVideo(current.id)} onEdit={(line) => {
         if (line !== undefined) setGoTo({ line });
         dubbing.edit();
-      }} onExport={(adds, burn) => void dubbing.exportVideo(current.id, adds, burn)} />}
+      }} onExport={(choice) => void dubbing.exportVideo(current.id, choice)} onDismissPending={() => void dubbing.dismissPendingExport(current.id)} />}
       {resting && current && !current.videoFound && (
         <div className="grid gap-2 px-7 pb-4">
           <p className="selectable text-destructive">Không tìm thấy video gốc tại {current.video}. Hãy chỉ lại nơi đang để nó.</p>
@@ -224,7 +230,7 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
             </Button>
             {/* A wrong choice is mostly noticed when nothing was understood. */}
             <div className="border-t pt-4">
-              <DubLanguageSwitch project={current} languageTools={languageTools} onListen={(language) => void dubbing.redo(current.id, current, { from: "words", language, subtitles: null }, true, false)} />
+              <DubLanguageSwitch project={current} languageTools={languageTools} onListen={(language) => void dubbing.redo(current.id, current, { from: "words", language, subtitles: null }, true)} />
             </div>
           </div>
         </div>
