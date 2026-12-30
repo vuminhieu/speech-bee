@@ -54,3 +54,16 @@ test("names, notes and the kind of video only matter to the translator", () => {
   assert.equal(isUpToDate(project, { ...settings, look }, VIDEO), true);
   assert.equal(isUpToDate({ ...project, burnSubtitles: true }, { ...settings, burnSubtitles: true, look }, VIDEO), false);
 });
+
+test("redo estimates apply the translation factor only when translating", () => {
+  const words = { from: "words", language: "english", subtitles: null } as const;
+  assert.ok(Math.abs(redoWork(project, settings, words, false, 2).seconds - workSeconds(1000, "both", false, "english", false, 2).all) < 1e-6);
+
+  // Stopping for review when re-translating only includes the translation step, so factor 2 doubles it.
+  const normalTranslate = redoWork(project, settings, { from: "translation" }, true, 1).seconds;
+  const slowerTranslate = redoWork(project, settings, { from: "translation" }, true, 2).seconds;
+  assert.ok(Math.abs(slowerTranslate - normalTranslate * 2) < 1e-6);
+
+  // Re-making only the video does not translate, so the factor has no effect.
+  assert.equal(redoWork(project, { ...settings, burnSubtitles: true }, VIDEO, false, 2).seconds, redoWork(project, { ...settings, burnSubtitles: true }, VIDEO, false, 1).seconds);
+});

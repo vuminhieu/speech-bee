@@ -1,7 +1,15 @@
 //! Writes the finished video. The picture is copied, never encoded again.
 
-use super::{cover_times::switches, job::Job, look::Look};
-use crate::ffmpeg::{Container, Ffmpeg, Video};
+use super::{
+    cover_times::switches,
+    job::Job,
+    look::Look,
+    video_encoder::{choose, Choice, Encoder},
+};
+use crate::{
+    app_log,
+    ffmpeg::{Container, Ffmpeg, Video},
+};
 use std::{ffi::OsString, path::Path};
 
 pub struct Parts<'a> {
@@ -84,33 +92,57 @@ pub fn draw_sample(ffmpeg: &Ffmpeg, video: &Video, look: &Look, seconds: f64, te
 }
 
 /// Options that encode the picture again, after `filters`.
-fn encode(video: &Video, filters: Vec<String>) -> Vec<OsString> {
+fn encode(video: &Video, encoder: Encoder, filters: Vec<String>) -> Vec<OsString> {
     let filters: Vec<_> = usual_colours(video).into_iter().chain(filters).collect();
     let mut args = Vec::new();
     if !filters.is_empty() {
         args.extend(["-filter:v:0".into(), filters.join(",").into()]);
     }
     // Times as fine as in the original. Rounded to the frame rate, some frames would share one moment.
-    args.extend("-pix_fmt yuv420p -c:v h264_nvenc -preset p7 -cq 18 -b:v 0 -fps_mode passthrough -enc_time_base:v demux".split(' ').map(Into::into));
+    args.extend(
+        ["-pix_fmt", "yuv420p"]
+            .into_iter()
+            .chain(encoder.args().iter().copied())
+            .chain(["-fps_mode", "passthrough", "-enc_time_base:v", "demux"])
+            .map(Into::into),
+    );
     if video.is_hdr {
         args.extend("-colorspace bt709 -color_primaries bt709 -color_trc bt709".split(' ').map(Into::into));
     }
     args
 }
 
-/// Notices that subtitles cannot be drawn on this computer before hours of work go into the video: encodes one frame.
-pub fn check_drawing(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) -> Result<(), String> {
+/// Encodes one frame with `encoder` to verify it works on this video and computer.
+fn try_draw(ffmpeg: &Ffmpeg, video: &Video, encoder: Encoder, folder: &Path, job: &Job) -> Result<(), String> {
     let trial = folder.join(format!("trial-{}", uuid::Uuid::new_v4().simple()));
     let mut args = vec!["-i".into(), video.path.clone().into()];
     args.extend("-map 0:V:0 -frames:v 1".split(' ').map(Into::into));
-    args.extend(encode(video, Vec::new()));
+    args.extend(encode(video, encoder, Vec::new()));
     args.extend(["-f", video.container.format()].map(Into::into));
     let drawn = ffmpeg.run(&args, 0.1, &trial, job, |_| {});
     let _ = std::fs::remove_file(&trial);
-    job.check()?;
-    drawn.map_err(|e| {
-        format!("Máy này không in được phụ đề vào hình của video. Việc này cần card NVIDIA với trình điều khiển mới. Hãy cập nhật trình điều khiển, hoặc chọn phụ đề là “Lớp rời”. ({e})")
-    })
+    drawn
+}
+
+fn choose_encoder(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) -> Result<Choice, String> {
+    choose(job, |encoder| try_draw(ffmpeg, video, encoder, folder, job))
+}
+
+fn note_fallback(choice: &Choice) {
+    if choice.encoder == Encoder::X264 {
+        let reason = choice.skipped.iter().map(|(encoder, error)| format!("{}: {error}", encoder.name())).collect::<Vec<_>>().join("; ");
+        let message = if reason.is_empty() {
+            format!("using {}", choice.encoder.name())
+        } else {
+            format!("using {} ({reason})", choice.encoder.name())
+        };
+        app_log::note("encoder", &message);
+    }
+}
+
+/// Notices that subtitles cannot be drawn on this computer before hours of work go into the video: encodes one frame.
+pub fn check_drawing(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) -> Result<Encoder, String> {
+    choose_encoder(ffmpeg, video, folder, job).map(|choice| choice.encoder)
 }
 
 /// Replaces the sound with the Vietnamese one, which already has the original in it, and adds the Vietnamese subtitles
@@ -119,6 +151,17 @@ pub fn check_drawing(ffmpeg: &Ffmpeg, video: &Video, folder: &Path, job: &Job) -
 /// Beside the Vietnamese sound, the original one must not come along as a second track: Windows Media Player plays that one, whichever is marked as
 /// default, and websites and video editors may do so too.
 pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_share: impl Fn(f64)) -> Result<(), String> {
+    write_video_with(ffmpeg, parts, None, out, job, on_share)
+}
+
+pub(super) fn write_video_with(
+    ffmpeg: &Ffmpeg,
+    parts: &Parts,
+    encoder: Option<Encoder>,
+    out: &Path,
+    job: &Job,
+    on_share: impl Fn(f64),
+) -> Result<(), String> {
     let Parts { video, sound, subtitles, folder, .. } = *parts;
     let burn = subtitles.filter(|_| parts.burn);
     if is_same_file(out, &video.path) {
@@ -162,6 +205,14 @@ pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_sha
         args.extend(["-c:s:0", subtitle_codec, "-disposition:s:0", default, "-metadata:s:s:0", "language=vie", "-metadata:s:s:0", "title=Tiếng Việt"].map(Into::into));
     }
     if let Some(subtitles) = burn {
+        let encoder = match encoder {
+            Some(encoder) => encoder,
+            None => {
+                let choice = choose_encoder(ffmpeg, video, folder, job)?;
+                note_fallback(&choice);
+                choice.encoder
+            }
+        };
         // A bare name, read from the folder ffmpeg runs in: full paths would need three kinds of quoting here.
         let name = subtitles.file_name().unwrap_or_default().to_string_lossy();
         let switched = match parts.look.cover.zip(parts.covered) {
@@ -171,7 +222,7 @@ pub fn write_video(ffmpeg: &Ffmpeg, parts: &Parts, out: &Path, job: &Job, on_sha
             }
             None => None,
         };
-        args.extend(encode(video, parts.look.filters(&name, switched)));
+        args.extend(encode(video, encoder, parts.look.filters(&name, switched)));
     }
     args.extend(["-f", video.container.format()].map(Into::into));
     let written = ffmpeg.run_in(Some(folder), &args, video.seconds, out, job, on_share);

@@ -287,7 +287,9 @@ Có bản mới thì một khung nhỏ hiện ở góc dưới bên trái. Bấm
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Windows cảnh báo khi mở bộ cài | Bộ cài chưa ký số nên SmartScreen có thể cảnh báo. Chỉ chạy tệp tải từ [trang phát hành](https://github.com/vuminhieu/speech-bee/releases) |
-| Báo "Máy này không in được phụ đề vào hình" | Cập nhật trình điều khiển của card NVIDIA, hoặc chọn phụ đề là **Lớp rời** |
+| Báo "Máy này không in được phụ đề vào hình" | Cập nhật trình điều khiển của card đồ họa, hoặc chọn phụ đề là **Lớp rời** |
+| Bước dịch hoặc tách lời bỗng chậm hẳn | Card đồ họa có thể vừa lỗi và máy chuyển sang chạy bằng CPU. Cập nhật trình điều khiển của card, tắt phần mềm quay màn hình và lớp phủ trò chơi |
+| Báo cần ít nhất 14 GB RAM trống để chạy bằng CPU | Card đồ họa không chạy được bộ dịch. Đóng bớt ứng dụng rồi thử lại, và cập nhật trình điều khiển của card |
 | Đang tải phần lồng tiếng thì mất mạng | Mở lại màn **VietSub và Thuyết Minh**, bấm **Tải tiếp** |
 | Phụ đề gốc vẫn lộ ra một vài chỗ | Chữ quá mờ có thể bị sót. Chọn che **Suốt video** rồi tạo lại |
 | Xưng hô sai | Dùng **Đổi xưng hô** khi [duyệt bản dịch](#sửa-xưng-hô-và-chọn-giọng-cho-nhân-vật) |

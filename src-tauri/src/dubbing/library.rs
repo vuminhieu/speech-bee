@@ -442,7 +442,8 @@ pub fn listening_weight(project: &Project) -> f64 {
     }
 }
 
-/// How far the whole of these steps is. Weights are the measured shares of the time.
+/// How far the whole of these steps is. Weights are the measured shares of the time on a 12 GB card;
+/// kept unchanged on smaller cards so overall progress percentages stay simple and predictable.
 pub fn overall(steps: &[Step], listening: f64, draws_subtitles: bool, now: Step, share: f64) -> f64 {
     let weight = |step: Step| match step {
         Step::Listen => listening,

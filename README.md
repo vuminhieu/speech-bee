@@ -26,7 +26,7 @@ Máy cần bao lâu cho một tập 45 phút, chưa tính lúc bạn duyệt:
 | Phim tiếng Trung | khoảng 25 phút | khoảng 40 phút |
 | Phim tiếng Nhật | khoảng 13 phút | khoảng 30 phút |
 
-Đây là ước tính với phụ đề in vào hình, trên máy đủ cấu hình bên dưới. Ứng dụng báo thời gian dự kiến cho từng video trước khi bạn bắt đầu.
+Đây là ước tính với phụ đề in vào hình, trên máy có card NVIDIA 12 GB. Card 6 GB cần thêm khoảng 7 phút cho bước dịch; card AMD chưa được đo. Ứng dụng báo thời gian dự kiến cho từng video trước khi bạn bắt đầu.
 
 ## Điểm nổi bật
 
@@ -46,11 +46,11 @@ Ngoài ra, Speech Bee còn [đọc văn bản thành tiếng](docs/user-guide.md
 | | Vietsub và lồng tiếng | Chỉ đọc văn bản, chép lời |
 |---|---|---|
 | Windows | 10 hoặc 11, bản 64-bit | 10 hoặc 11, bản 64-bit |
-| Card đồ họa | NVIDIA, 12 GB bộ nhớ | Không cần |
+| Card đồ họa | NVIDIA hoặc AMD (thử nghiệm), từ 6 GB bộ nhớ | Không cần |
 | RAM | 32 GB | Không yêu cầu riêng |
 | Ổ đĩa trống | Thêm khoảng 18 GB | Khoảng 1 GB |
 
-Máy yếu hơn vẫn cài được, nhưng làm video có thể rất chậm hoặc không chạy.
+Máy yếu hơn vẫn cài được, nhưng làm video có thể rất chậm hoặc không chạy. Hỗ trợ card AMD đang **thử nghiệm**: chưa được chạy thử trọn vẹn trên máy có card AMD rời.
 
 ### Các bước
 

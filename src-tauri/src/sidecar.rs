@@ -90,6 +90,25 @@ pub struct Launch<'a> {
     pub timeout: Duration,
 }
 
+/// Why starting a sidecar failed, so callers can tell a crashed process from a timeout or missing file.
+#[derive(Debug)]
+pub enum StartError {
+    /// The process started and exited before `/health` answered.
+    Exited(String),
+    /// The process stayed alive but did not answer `/health` before the timeout.
+    TimedOut(String),
+    /// Could not be started (missing binary, log creation failure, spawn error, etc.).
+    Other(String),
+}
+
+impl StartError {
+    pub fn into_message(self) -> String {
+        match self {
+            Self::Exited(message) | Self::TimedOut(message) | Self::Other(message) => message,
+        }
+    }
+}
+
 pub struct Sidecar {
     child: AppChild,
     pub url: String,
@@ -99,11 +118,16 @@ pub struct Sidecar {
 impl Sidecar {
     /// Starts the program and waits until it is ready.
     pub async fn start(http: &Client, launch: Launch<'_>) -> Result<Self, String> {
+        Self::start_checked(http, launch).await.map_err(StartError::into_message)
+    }
+
+    /// Like `start`, but tells callers whether the process exited before becoming ready.
+    pub async fn start_checked(http: &Client, launch: Launch<'_>) -> Result<Self, StartError> {
         let Launch { name, program, log, .. } = launch;
         if !program.is_file() {
-            return Err(format!("Không tìm thấy {name} tại {}.", program.display()));
+            return Err(StartError::Other(format!("Không tìm thấy {name} tại {}.", program.display())));
         }
-        let failed = |e: String| format!("Không chạy được {name}: {e}");
+        let failed = |e: String| StartError::Other(format!("Không chạy được {name}: {e}"));
         let port = TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| failed(e.to_string()))?.port();
         let key = uuid::Uuid::new_v4().simple().to_string();
         let output = File::create(log).map_err(|e| failed(e.to_string()))?;
@@ -117,15 +141,26 @@ impl Sidecar {
         let child = AppChild::spawn(&mut command).map_err(failed)?;
         let mut started = Self { child, url: format!("http://127.0.0.1:{port}"), key };
 
+        let message = || format!("Không khởi động được {name}. Xem chi tiết trong {}.", log.display());
         let deadline = Instant::now() + launch.timeout;
-        while started.is_running() && Instant::now() < deadline {
+        while Instant::now() < deadline {
+            if !started.is_running() {
+                return Err(StartError::Exited(message()));
+            }
             let health = http.get(format!("{}/health", started.url)).timeout(Duration::from_secs(1)).send().await;
             if health.is_ok_and(|r| r.status().is_success()) {
                 return Ok(started);
             }
+            if !started.is_running() {
+                return Err(StartError::Exited(message()));
+            }
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
-        Err(format!("Không khởi động được {name}. Xem chi tiết trong {}.", log.display()))
+        if !started.is_running() {
+            Err(StartError::Exited(message()))
+        } else {
+            Err(StartError::TimedOut(message()))
+        }
     }
 
     pub fn is_running(&mut self) -> bool {
@@ -164,5 +199,59 @@ mod tests {
         assert!(error.contains("chương trình thử") && error.contains(&log.display().to_string()), "{error}");
         assert!(std::fs::read_to_string(&log).unwrap().contains("a_program_that_exits_at_once"));
         std::fs::remove_file(log).unwrap();
+    }
+
+    #[test]
+    fn start_checked_distinguishes_exit_timeout_and_missing_file() {
+        let http = crate::http::client().no_proxy().build().unwrap();
+        let log = std::env::temp_dir().join(format!("speech-bee-{}.log", uuid::Uuid::new_v4()));
+
+        // Exits right away -> StartError::Exited.
+        let exited = block_on(Sidecar::start_checked(
+            &http,
+            Launch {
+                name: "chương trình thử",
+                program: &std::env::current_exe().unwrap(),
+                args: &|_| vec!["--list".into()],
+                key_variable: "TEST_KEY",
+                log: &log,
+                timeout: Duration::from_secs(10),
+            },
+        ));
+        assert!(matches!(exited, Err(StartError::Exited(_))));
+
+        // Missing binary -> StartError::Other.
+        let missing = block_on(Sidecar::start_checked(
+            &http,
+            Launch {
+                name: "chương trình thử",
+                program: Path::new("Z:\\no\\such\\program.exe"),
+                args: &|_| Vec::new(),
+                key_variable: "TEST_KEY",
+                log: &log,
+                timeout: Duration::from_secs(10),
+            },
+        ));
+        assert!(matches!(missing, Err(StartError::Other(_))));
+
+        // Stays alive without answering /health -> StartError::TimedOut.
+        #[cfg(windows)]
+        {
+            let ping = Path::new(r"C:\Windows\System32\PING.EXE");
+            let timed_out = block_on(Sidecar::start_checked(
+                &http,
+                Launch {
+                    name: "chương trình thử",
+                    program: ping,
+                    args: &|_| vec!["-n".into(), "10".into(), "127.0.0.1".into()],
+                    key_variable: "TEST_KEY",
+                    log: &log,
+                    timeout: Duration::from_millis(250),
+                },
+            ));
+            assert!(matches!(timed_out, Err(StartError::TimedOut(_))));
+        }
+
+        let _ = std::fs::remove_file(log);
     }
 }

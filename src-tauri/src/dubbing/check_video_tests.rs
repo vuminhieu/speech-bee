@@ -2,7 +2,13 @@
 
 use super::*;
 use crate::{
-    dubbing::{fit::Placed, look::Look, subtitles, write_video::{write_video, Parts}},
+    dubbing::{
+        fit::Placed,
+        look::Look,
+        subtitles,
+        video_encoder::Encoder,
+        write_video::{check_drawing, write_video_with, Parts},
+    },
     ffmpeg::tests::Setup,
 };
 
@@ -39,12 +45,16 @@ impl Film {
 
     /// As the app writes it.
     fn write(&self, with_sound: bool, burn: bool, look: Look) -> PathBuf {
+        self.write_with(with_sound, burn, look, None)
+    }
+
+    fn write_with(&self, with_sound: bool, burn: bool, look: Look, encoder: Option<Encoder>) -> PathBuf {
         let cues = subtitles::cues(&self.lines);
         let srt = self.setup.folder.join("s.srt");
         fs::write(&srt, subtitles::to_srt(&cues)).unwrap();
         let out = self.setup.folder.join("xong").with_extension(self.original.container.extension());
         let parts = Parts { video: &self.original, sound: with_sound.then_some(&*self.sound), subtitles: Some(&srt), burn, look, covered: None, folder: &self.setup.folder };
-        write_video(&self.setup.tools, &parts, &out, &Job::default(), |_| {}).unwrap();
+        write_video_with(&self.setup.tools, &parts, encoder, &out, &Job::default(), |_| {}).unwrap();
         out
     }
 
@@ -86,12 +96,18 @@ fn good_videos_are_left_alone() {
 }
 
 #[test]
-#[ignore = "needs the downloaded ffmpeg and an NVIDIA card"]
+#[ignore = "needs the downloaded ffmpeg"]
 fn good_videos_with_subtitles_in_the_picture_are_left_alone() {
     let film = Film::new("a.mp4", ENCODE);
-    for look in [Look::default(), covered()] {
-        let out = film.write(true, true, look);
-        assert_eq!(film.check(&out, true, true, look), []);
+    let encoders = match check_drawing(&film.setup.tools, &film.original, &film.setup.folder, &Job::default()) {
+        Ok(Encoder::Nvenc) => vec![Some(Encoder::X264), None],
+        _ => vec![None],
+    };
+    for encoder in encoders {
+        for look in [Look::default(), covered()] {
+            let out = film.write_with(true, true, look, encoder);
+            assert_eq!(film.check(&out, true, true, look), [], "{encoder:?}");
+        }
     }
 }
 

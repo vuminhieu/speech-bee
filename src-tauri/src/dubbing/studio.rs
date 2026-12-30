@@ -120,7 +120,7 @@ impl Studio {
         if last < Step::Write || project.is_finished(Step::Write) || !project.draws_subtitles() {
             return Ok(());
         }
-        check_drawing(&self.ffmpeg, &self.video(project)?, &std::env::temp_dir(), job)
+        check_drawing(&self.ffmpeg, &self.video(project)?, &std::env::temp_dir(), job).map(|_| ())
     }
 
     /// Fails when the drives have too little space for what is left to do.

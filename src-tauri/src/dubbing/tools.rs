@@ -92,13 +92,19 @@ pub struct DubbingTools {
     status: Status,
     /// Why dubbing may not work well on this computer.
     shortcoming: Option<String>,
+    /// True when the best GPU has less than 11 GiB VRAM, so translation takes longer.
+    translates_slowly: bool,
 }
 
 #[tauri::command]
 pub async fn dubbing_tools(app: AppHandle, set: ToolSet) -> Result<DubbingTools, String> {
     blocking(move || {
         let root = app.state::<DataRoot>();
-        Ok(DubbingTools { status: set.tools().status(root.path()), shortcoming: computer::shortcoming() })
+        Ok(DubbingTools {
+            status: set.tools().status(root.path()),
+            shortcoming: computer::shortcoming(),
+            translates_slowly: computer::translates_slowly(),
+        })
     })
     .await
 }

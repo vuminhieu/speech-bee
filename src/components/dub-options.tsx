@@ -25,7 +25,7 @@ import { Dialog, DialogContent, DialogDescription } from "@/components/ui/dialog
 import { type DubbingToolsState, lacksToolsFor, type LanguageTools } from "@/hooks/use-dubbing-tools";
 import type { Voice } from "@/lib/api";
 import { asksForTranslation, canTranslateAgain, describeWork, isSame, isUpToDate, type Redo, redoWork } from "@/lib/dub-redo";
-import { hasSubtitles, hasVoice, RESULTS } from "@/lib/dub-result";
+import { hasSubtitles, hasVoice, RESULTS, translateFactor } from "@/lib/dub-result";
 import { describeTranslation, describeVoiceChoice } from "@/lib/dub-summary";
 import { canRemake } from "@/lib/dub-state";
 import { type Dubbing, type DubbingLanguage, type DubbingSettings, IN_VIDEO, LANGUAGES, languageName, type SubtitleSource } from "@/lib/dubbing-api";
@@ -57,6 +57,7 @@ interface Props {
   voices: Voice[];
   languageTools: LanguageTools;
   screenTools: DubbingToolsState;
+  translatesSlowly: boolean;
   /** What the user chose for new videos. */
   stopForReview: boolean;
   /** Closed without making anything. */
@@ -65,7 +66,7 @@ interface Props {
 }
 
 /** Everything that was decided when the video was new, and a button that makes it again with other choices. Give it a new key each time it opens. */
-export function DubOptions({ open, project, voices, languageTools, screenTools, stopForReview, onClose, onRedo }: Props) {
+export function DubOptions({ open, project, voices, languageTools, screenTools, translatesSlowly, stopForReview, onClose, onRedo }: Props) {
   const { kind, notes, names, voice, originalVoice, adds, burnSubtitles, look, waitsForReview: reviewing } = project;
   const [settings, setSettings] = useState<DubbingSettings>({ kind, notes, names, voice, originalVoice, adds, burnSubtitles, look });
   const [language, setLanguage] = useState<DubbingLanguage>(project.language);
@@ -89,7 +90,7 @@ export function DubOptions({ open, project, voices, languageTools, screenTools, 
 
   const isRemake = canRemake({ ...project, waitsForReview: false });
   const stops = stop && redo.from !== "video";
-  const work = redoWork(project, settings, redo, stop);
+  const work = redoWork(project, settings, redo, stop, translateFactor(translatesSlowly));
   const readAloud = hasVoice(settings.adds);
   const isKnown = (id: string) => voices.some((voice) => voice.id === id);
   const noVoice = readAloud && (!isKnown(settings.voice) || (redo.from !== "words" && project.lines.some((line) => line.voice !== null && !line.skip && !isKnown(line.voice))));
