@@ -2,6 +2,18 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.17.0
+
+- Xuất video gọn trong một cửa sổ: chọn kiểu video, chỗ lưu, rồi lưu thành tệp mới hoặc ghi đè bản cũ. Chỉ ghi đè được khi bản cũ chưa bị ai sửa.
+- Ứng dụng bị tắt khi đang xuất thì lần mở sau có nút Làm tiếp.
+- Tìm và thay cho xem trước từng chỗ, tìm được cả trong lời gốc, và có Hoàn tác.
+- Khung xem video có thanh tua, âm lượng, tốc độ và phím tắt. Phụ đề in vào hình được xem trước đúng cỡ, màu và vị trí.
+- Chọn tiếng gốc và nơi lấy lời ở cùng một chỗ. Ứng dụng điền sẵn lựa chọn của lần trước.
+- Đóng hoặc cập nhật ứng dụng khi đang sửa câu thì chữ được lưu trước. Không lưu được thì ứng dụng hỏi bạn.
+- Đã sửa: đổi giọng hoặc cảm xúc không còn bị mất ở lần đầu; Tìm và Thay và Đổi xưng hô không còn làm mất bản dịch đầy đủ của câu đã rút gọn; dán chữ rất dài vào ô Tìm không còn làm trắng cửa sổ.
+- Lỗi đã biết, rất hiếm: nếu một câu lưu lỗi ở ô này, bạn sửa lại câu đó ở ô kia rồi đóng ứng dụng ngay lúc đang lưu, chữ cũ có thể còn lại. Bản sau sẽ sửa.
+- Quay về 0.16.0 vẫn mở được video đã làm. Nếu lần xuất cuối bị ngắt giữa chừng thì bản 0.16.0 không có nút Làm tiếp.
+
 ## 0.16.0
 
 - Làm vietsub và lồng tiếng được trên máy có card AMD. Phần này còn thử nghiệm: chưa được chạy thử trọn vẹn trên máy có card AMD rời.
