@@ -1,10 +1,11 @@
-// Installs the packaged app like a user would and looks whether it works: once on a clean computer, and once as an
-// update of the version before, with saved data. Replaces an installed Speech Bee and its data, so it only runs on GitHub.
+// Installs the packaged app like a user would and looks whether it works: on a clean computer, as an update of the
+// version before, with saved data, and by going through the pages of the complete installer over an installed version. Replaces an installed Speech Bee and its data, so it only runs on GitHub.
 // Usage: node scripts/test-installer.mjs <old setup.exe>
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 import { root } from "./ai-components.mjs";
 import { readVersions } from "./release-checks.mjs";
@@ -45,7 +46,23 @@ function registered(name) {
 
 function install(file, ...options) {
   console.log(`Cài ${file} ${options.join(" ")}`);
-  execFileSync(file, ["/S", ...options], { timeout: 300_000 });
+  const silent = options.includes("/P") ? [] : ["/S"];
+  execFileSync(file, [...silent, ...options], { timeout: 300_000 });
+}
+
+/** Goes through the pages like a user who only presses Next. Silent installers skip these pages and what they decide. */
+async function clickThrough(file, options = [], onStep = () => {}) {
+  console.log(`Bấm Next qua các trang của ${file}`);
+  const script = join(root, "scripts", "drive-installer.ps1");
+  const args = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script, "-Exe", file, "-Untick", "-Seconds", "300", ...options];
+  const steps = [];
+  for await (const line of createInterface({ input: spawn("powershell", args, { stdio: ["ignore", "pipe", "inherit"] }).stdout })) {
+    console.log(line);
+    steps.push(JSON.parse(line));
+    onStep(steps.at(-1));
+  }
+  assert.equal(steps.at(-1)?.exit, 0, "bộ cài không xong");
+  return steps;
 }
 
 async function uninstall() {
@@ -152,8 +169,53 @@ async function updateFromBefore() {
   console.log(`Đạt: nâng từ ${before} lên ${version}, dữ liệu còn đủ.`);
 }
 
+/** Installing over an installed version keeps the many gigabytes that the app downloaded. */
+async function setupOverInstalled() {
+  rmSync(data, { recursive: true, force: true });
+  install(oldSetup);
+  const folder = registered("InstallLocation");
+  // Everything the uninstaller deletes must survive. Small files stand for the downloads.
+  const hooks = readFileSync(join(root, "src-tauri", "installer-hooks.nsh"), "utf8");
+  const markers = [...hooks.matchAll(/RMDir \/r "\$INSTDIR\\(.+)"/g)].map(([, path]) => join(folder, path, "marker.bin"));
+  assert.ok(markers.length > 10, "không đọc được danh sách thư mục từ installer-hooks.nsh");
+  for (const marker of markers) {
+    mkdirSync(dirname(marker), { recursive: true });
+    writeFileSync(marker, "download");
+  }
+  const check = (how) => {
+    assert.deepEqual(markers.filter((marker) => !existsSync(marker)), [], `${how}: đã xóa phần ứng dụng tải về`);
+    assert.deepEqual([registered("DisplayVersion"), registered("InstallLocation")], [version, folder], how);
+  };
+  for (const how of ["cài đè bản đang phát hành", "cài lại đúng bản này"]) {
+    const pages = (await clickThrough(setup)).filter((step) => step.press);
+    // The last page has the ticks to start the app and for a shortcut.
+    const asked = pages.slice(0, -1).filter(({ page, choices }) => choices.length || page.includes("folder="));
+    assert.deepEqual(asked, [], `${how}: bộ cài hỏi gỡ bản cũ hoặc đổi thư mục`);
+    check(how);
+  }
+  install(setup, "/P");
+  check("cài lại ở chế độ /P");
+  // The installer waits until the user has closed the app, and does not end it.
+  let over;
+  await withApp(async (app) => {
+    await readsAloud(app);
+    await new Promise((asked, failed) => {
+      over = clickThrough(setup, ["-Answer", "4"], (step) => step.box?.includes("đang mở") && asked());
+      over.then(() => failed(new Error("bộ cài không hỏi đóng ứng dụng")), failed);
+    });
+    assert.ok(isRunning(), "bộ cài tự tắt ứng dụng");
+  });
+  await over;
+  check("cài khi ứng dụng đang mở");
+  await withApp(readsAloud);
+  await uninstall();
+  console.log("Đạt: cài đè giữ phần đã tải, gỡ hẳn thì dọn.");
+}
+
 // Opens the page to this script. GitHub runs everything as administrator, where WebView2 ignores the environment variable for it.
 const policy = "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
 execFileSync("reg", ["add", policy, "/v", PROGRAM, "/t", "REG_SZ", "/d", `--remote-debugging-port=${PORT} --remote-allow-origins=*`, "/f"]);
 await cleanInstall();
 await updateFromBefore();
+await uninstall();
+await setupOverInstalled();

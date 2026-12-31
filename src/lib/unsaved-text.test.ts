@@ -26,6 +26,7 @@ import {
   saveBeforeClose,
   saveBeforeCloseWithTimeout,
   saveTyped,
+  saveTypedInOrder,
 } from "./unsaved-text.ts";
 
 function deferred<T>() {
@@ -1033,3 +1034,63 @@ test("nextEditOrder returns strictly increasing numbers across calls", () => {
   assert.ok(second > first);
   assert.ok(third > second);
 });
+
+for (const place of ["still open", "already closed"] as const) {
+  test(`the newer text of a line stays last when its save still runs at closing and its field is ${place}`, async () => {
+    const written: string[] = [];
+    // Writes one after the other, like the project does.
+    let running: Promise<unknown> = Promise.resolve();
+    const write = (text: string, until?: Promise<void>) => {
+      const next = running.then(async () => {
+        await until;
+        written.push(text);
+        return true;
+      });
+      running = next;
+      return next;
+    };
+
+    // The older text could not be saved before, so its field still holds it.
+    let older: string | null = "older";
+    let savingOlder = false;
+    const offOlder = registerTyped({
+      line: 1,
+      field: "vi",
+      fieldKey: "line:0:vi",
+      lastEditOrder: () => 1,
+      needsSave: () => older !== null,
+      onSiblingSaved: () => {
+        if (!savingOlder) older = null;
+      },
+      save: async () => {
+        if (older === null) return true;
+        savingOlder = true;
+        const stored = await write(older);
+        savingOlder = false;
+        older = null;
+        return stored;
+      },
+    });
+
+    const disk = deferred<void>();
+    // Tells the other field a moment after the write itself ended, like `useSavedText`.
+    const newer = Promise.resolve()
+      .then(() => write("newer", disk.promise))
+      .then((stored) => {
+        notifyFieldSaved("line:0:vi", "newer", undefined, 2);
+        return stored;
+      });
+    await Promise.resolve();
+    const offNewer = place === "still open" ? registerTyped({ line: 1, field: "vi", fieldKey: "line:0:vi", lastEditOrder: () => 2, save: () => newer }) : () => {};
+
+    try {
+      const closing = saveTypedInOrder(() => running);
+      setTimeout(disk.resolve, 20);
+      assert.deepEqual(await closing, { ok: true });
+      assert.deepEqual(written, ["newer"]);
+    } finally {
+      offOlder();
+      offNewer();
+    }
+  });
+}

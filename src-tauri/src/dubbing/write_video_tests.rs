@@ -363,10 +363,28 @@ fn captions_that_mp4_cannot_hold_are_left_out() {
     assert!(!setup.tracks(&out).contains("eia_608"));
 }
 
-/// Every packet of all sound tracks, with its time.
+/// The packets of each sound track, without their times.
 fn sounds(setup: &Setup, file: &Path) -> String {
-    let hash = setup.ask("ffmpeg", "-i", file, "-map 0:a -c copy -f streamhash -hash md5 -");
-    hash + &setup.ask("ffprobe", "-select_streams a -show_entries packet=stream_index,pts_time -of csv=p=0", file, "")
+    setup.ask("ffmpeg", "-i", file, "-map 0:a -c copy -f streamhash -hash md5 -")
+}
+
+/// Track and time of every packet of sound.
+fn sound_times(setup: &Setup, file: &Path) -> Vec<(String, f64)> {
+    let times = setup.ask("ffprobe", "-select_streams a -show_entries packet=stream_index,pts_time -of csv=p=0", file, "");
+    let packet = |line: &str| {
+        let (track, time) = line.split_once(',').unwrap();
+        (track.to_owned(), time.trim_end_matches(',').parse().unwrap())
+    };
+    times.lines().map(str::trim).filter(|line| !line.is_empty()).map(packet).collect()
+}
+
+/// MP4 stores where a track starts in units of its own, so everything may move by less than a thousandth of a second.
+fn assert_same_sounds(setup: &Setup, film: &Path, out: &Path) {
+    assert_eq!(sounds(setup, out), sounds(setup, film), "{}", film.display());
+    let (got, want) = (sound_times(setup, out), sound_times(setup, film));
+    assert_eq!(got.len(), want.len(), "{}", film.display());
+    let moved = got.iter().zip(&want).find(|(got, want)| got.0 != want.0 || (got.1 - want.1).abs() > 0.001);
+    assert!(moved.is_none(), "{}: {moved:?}", film.display());
 }
 
 fn hello(setup: &Setup) -> PathBuf {
@@ -395,7 +413,7 @@ fn with_subtitles_only_picture_and_sound_are_the_original_ones() {
         let out = setup.folder.join(format!("out-{name}")).with_extension(video.container.extension());
         write_video(&setup.tools, &Parts { video: &video, sound: None, subtitles: Some(&subtitles), burn: false, look: Look::default(), covered: None, folder: &setup.folder }, &out, &Job::default(), |_| {}).unwrap();
         setup.assert_same_picture(&film, &out);
-        assert_eq!(sounds(&setup, &out), sounds(&setup, &film), "{name}");
+        assert_same_sounds(&setup, &film, &out);
         let tracks = setup.tracks(&out);
         let of = |kind: &str| tracks.lines().filter(|line| line.contains(kind)).map(str::to_owned).collect::<Vec<_>>();
         assert!(of("audio")[0].ends_with("1,eng") && of("audio")[1].ends_with("0,fra"), "{name}: {tracks}");

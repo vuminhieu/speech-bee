@@ -125,7 +125,8 @@ export function DubScreen({ active, homePresses, voices, usualVoice, usualChoice
   const lacksReader = current?.wordsFrom === "video" && current.nextStep === "listen" && screenTools.needed;
   const lacksModels = current?.nextStep === "listen" && (toolsFor(languageTools, current.language)?.needed ?? false);
 
-  if (tools.needed) return <DubTools tools={tools} />;
+  // Also while that is not known yet: an older ffmpeg may still be there.
+  if (tools.needed || (!tools.status && !tools.error)) return <DubTools tools={tools} />;
 
   const preparing = current === null && running === null;
   const notice = error && !running && (

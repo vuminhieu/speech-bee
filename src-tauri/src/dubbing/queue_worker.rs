@@ -9,7 +9,7 @@ use super::{
     queue::{next_task, state_of, State, Task},
     run::{call_the_user, rest_later, work, Run},
     studio::{Studio, PICTURE},
-    tools::check_models,
+    tools::{check_ffmpeg, check_models},
 };
 use crate::{activity::Activity, paths::DataRoot, saved::{dubbing_queue::Place, Store}, stay_awake::StayAwake, tts::TtsEngine};
 use serde::Serialize;
@@ -339,12 +339,17 @@ pub(crate) fn finish_queue_step(worked: Result<Option<Project>, String>, step: S
     Ok(Some(done))
 }
 
+/// What is missing for this video is missing for the next one too, so no video is blamed for it.
+fn check_tools(root: &DataRoot, project: &Project) -> Result<(), Trouble> {
+    check_ffmpeg(root).and_then(|()| check_models(root, project.language, project.words_from == WordsFrom::Video)).map_err(Trouble::Everything)
+}
+
 fn do_step(app: &AppHandle, id: &str, job: &Job) -> Result<(), Trouble> {
     let (library, queue, studio) = (app.state::<Library>(), app.state::<Queue>(), app.state::<Studio>());
     let project = Project::open(&library.projects, id).map_err(Trouble::Video)?;
     // It may have been changed since it was chosen.
     let Some(step) = project.next_step().filter(|&step| step <= project.last_allowed(Step::Write)) else { return Ok(()) };
-    check_models(&app.state::<DataRoot>(), project.language, project.words_from == WordsFrom::Video).map_err(Trouble::Everything)?;
+    check_tools(&app.state::<DataRoot>(), &project)?;
     studio.check_space(&project, step).map_err(Trouble::Everything)?;
     let run = Run { id, last: step, counts_all: true, job, before_writing: None };
     let report = |progress: super::run::DubbingProgress| {
@@ -403,7 +408,16 @@ fn leave_out(app: &AppHandle, id: &str, error: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::super::project::Kind;
+    use super::super::{project::Kind, tools::tests::RootWithFfmpeg};
+
+    #[test]
+    fn an_older_ffmpeg_stops_the_queue_and_blames_no_video() {
+        let project = Project::new(PathBuf::from("video.mp4"), Kind::Film, "voice".into());
+        let root = RootWithFfmpeg::older();
+        assert!(matches!(check_tools(&root.data(), &project), Err(Trouble::Everything(e)) if e.contains("bộ xử lý video bản mới")));
+        let root = RootWithFfmpeg::pinned();
+        assert_eq!(check_tools(&root.data(), &project), Ok(()));
+    }
 
     #[test]
     fn queue_step_marks_only_that_video_when_sidecar_subtitle_warning_occurs() {

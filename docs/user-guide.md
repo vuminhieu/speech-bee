@@ -279,6 +279,7 @@ Có bản mới thì một khung nhỏ hiện ở góc dưới bên trái. Bấm
 
 - Ứng dụng chỉ tải và cài khi bạn đồng ý, và chỉ tải phần thay đổi. Giọng và dữ liệu của bạn được giữ nguyên.
 - Muốn xem ngay có bản mới không, bấm **Kiểm tra cập nhật** ở thanh bên. Việc tự kiểm tra tắt được trong **Cài đặt**, phần **Cập nhật**.
+- Cài đè bằng bộ cài đầy đủ không còn hỏi gỡ bản cũ, giữ nguyên công cụ và mô hình đã tải, và dùng lại thư mục cài cũ. Nếu cần lùi về bản cũ bằng bộ cài của bản trước, hãy chọn **Không gỡ cài đặt**.
 
 ## Di chuyển trong ứng dụng và phím tắt
 
@@ -300,7 +301,8 @@ Có bản mới thì một khung nhỏ hiện ở góc dưới bên trái. Bấm
 | Hiện tượng | Cách xử lý |
 |---|---|
 | Windows cảnh báo khi mở bộ cài | Bộ cài chưa ký số nên SmartScreen có thể cảnh báo. Chỉ chạy tệp tải từ [trang phát hành](https://github.com/vuminhieu/speech-bee/releases) |
-| Báo "Máy này không in được phụ đề vào hình" | Cập nhật trình điều khiển của card đồ họa, hoặc chọn phụ đề là **Lớp rời** |
+| Bộ cài báo lỗi khi mở tập tin để ghi | Chờ vài giây rồi bấm **Thử lại**, đừng bấm **Bỏ qua** |
+| Báo "Máy này không in được phụ đề vào hình" | Cập nhật trình điều khiển của card đồ họa (card NVIDIA cần từ bản 610 trở lên để in phụ đề bằng card; GTX 900 và GTX 10 sẽ nén bằng CPU nên chậm hơn), hoặc chọn phụ đề là **Lớp rời** |
 | Bước dịch hoặc tách lời bỗng chậm hẳn | Card đồ họa có thể vừa lỗi và máy chuyển sang chạy bằng CPU. Cập nhật trình điều khiển của card, tắt phần mềm quay màn hình và lớp phủ trò chơi |
 | Báo cần ít nhất 14 GB RAM trống để chạy bằng CPU | Card đồ họa không chạy được bộ dịch. Đóng bớt ứng dụng rồi thử lại, và cập nhật trình điều khiển của card |
 | Đang tải phần lồng tiếng thì mất mạng | Mở lại màn **VietSub và Thuyết Minh**, bấm **Tải tiếp** |

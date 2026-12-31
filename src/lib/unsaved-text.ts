@@ -447,6 +447,19 @@ export function saveTyped(): Promise<SaveResult> {
 }
 
 /**
+ * Like `saveTyped`, but in order with the saves that already run: `running` returns the last of them.
+ * One that is still running has to tell the other field of its line first, or that field would write its older text last.
+ */
+export async function saveTypedInOrder(running: () => Promise<unknown>): Promise<SaveResult> {
+  await running();
+  // The other field is told right after the save ends.
+  await new Promise((resolve) => setTimeout(resolve));
+  const result = await saveTyped();
+  await running();
+  return result;
+}
+
+/**
  * Registers a before-close saver (such as `useDubbing`'s `saveAll`).
  * Returns an unregister function for effect cleanup.
  */
