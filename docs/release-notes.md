@@ -2,6 +2,15 @@
 
 Người dùng đọc mục của phiên bản mới trong **Cài đặt**, phần **Cập nhật**, nên viết ngắn và không dùng định dạng Markdown bên trong mục.
 
+## 0.17.1
+
+- Sửa lỗi hiếm có thể làm mất chữ khi đóng ứng dụng đúng lúc đang lưu. Lưu xong câu đang sửa rồi mới bấm cập nhật.
+- Nâng cấp bộ xử lý video (ffmpeg) để vá một số lỗ hổng bảo mật. Sau khi cập nhật, màn VietSub và Thuyết Minh cần tải khoảng 252 MB rồi mới mở; video đang làm và các mô hình đã tải vẫn còn nguyên.
+- Máy dùng card NVIDIA cần cập nhật trình điều khiển (driver) từ bản 610 trở lên để in phụ đề vào hình bằng card; card GTX 900 và GTX 10 sẽ nén bằng CPU nên in phụ đề chậm hơn. Màu video HDR khi in phụ đề có thể hơi khác trước.
+- Cài đè bằng bộ cài đầy đủ không còn hỏi gỡ bản cũ, giữ nguyên công cụ và mô hình đã tải, và dùng luôn thư mục cài cũ (không đổi được thư mục khi cài đè).
+- Nếu bộ cài báo lỗi khi mở tập tin để ghi, hãy chờ vài giây rồi bấm Thử lại, đừng bấm Bỏ qua.
+- Nếu cần lùi về bản cũ bằng bộ cài của bản trước, hãy chọn Không gỡ cài đặt để không bị xóa công cụ và mô hình đã tải.
+
 ## 0.17.0
 
 - Xuất video gọn trong một cửa sổ: chọn kiểu video, chỗ lưu, rồi lưu thành tệp mới hoặc ghi đè bản cũ. Chỉ ghi đè được khi bản cũ chưa bị ai sửa.
