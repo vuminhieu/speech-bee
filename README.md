@@ -50,7 +50,7 @@ Ngoài ra, Speech Bee còn [đọc văn bản thành tiếng](docs/user-guide.md
 | RAM | 32 GB | Không yêu cầu riêng |
 | Ổ đĩa trống | Thêm khoảng 18 GB | Khoảng 1 GB |
 
-Máy yếu hơn vẫn cài được, nhưng làm video có thể rất chậm hoặc không chạy. Hỗ trợ card AMD đang **thử nghiệm**: chưa được chạy thử trọn vẹn trên máy có card AMD rời.
+Máy yếu hơn vẫn cài được, nhưng làm video có thể rất chậm hoặc không chạy. Card NVIDIA cần trình điều khiển từ bản 610 trở lên để in phụ đề vào hình bằng card; card GTX 900 và GTX 10 sẽ nén bằng CPU nên chậm hơn. Hỗ trợ card AMD đang **thử nghiệm**: chưa được chạy thử trọn vẹn trên máy có card AMD rời.
 
 ### Các bước
 
@@ -58,7 +58,7 @@ Máy yếu hơn vẫn cài được, nhưng làm video có thể rất chậm ho
 2. Chạy tệp đó, không cần quyền quản trị. Windows có thể cảnh báo vì bộ cài chưa ký số.
 3. Mở **Speech Bee**, vào màn **VietSub và Thuyết Minh**, bấm **Tải và cài**. Phần này khoảng 14 GB và chỉ phải tải một lần. Mất mạng hay tắt máy giữa chừng thì lần sau bấm **Tải tiếp**.
 
-Chỉ cần đọc văn bản hoặc chép lời thì bỏ qua bước 3.
+Chỉ cần đọc văn bản hoặc chép lời thì bỏ qua bước 3. Cài đè lên bản đang có sẽ giữ nguyên công cụ, mô hình và thư mục cài cũ (muốn đổi thư mục thì gỡ rồi cài lại).
 
 ## Làm video đầu tiên
 

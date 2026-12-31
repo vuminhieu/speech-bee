@@ -32,6 +32,8 @@ npm run tauri dev
 
 Làm phần lồng tiếng thì chạy thêm `npm run download-dubbing`, khoảng 14 GB. Hai script tải bỏ qua những tệp đã có, nên chạy lại được nếu đứt mạng.
 
+Đổi bản ghim ffmpeg trong `dubbing-components.json` xong phải chạy lại `npm run download-dubbing`. App chỉ nhận đúng bản đã ghim (`check_ffmpeg`), nên còn bản cũ thì màn VietSub và Thuyết Minh cùng các test `studio` cần ffmpeg từ chối chạy.
+
 Lần build Rust đầu tiên mất vài phút. Sau đó sửa giao diện là thấy ngay.
 
 ## Lệnh thường dùng
@@ -65,6 +67,7 @@ GitHub Actions (`.github/workflows/test.yml`) chạy các test không cần mô 
 
 - Cài mới bộ cài đầy đủ, mở app, đọc một câu, gỡ app.
 - Cài bản đang phát hành, tạo dữ liệu, nâng lên bản mới, xem dữ liệu còn đủ và app vẫn đọc được.
+- Bấm qua các trang của bộ cài đầy đủ trên máy đã có app (`scripts/drive-installer.ps1`), xem công cụ và mô hình đã tải còn đủ. Cài khi app đang mở thì bộ cài phải chờ người dùng đóng app.
 
 Workflow này chạy ở mỗi lần đẩy lên `main` và ở pull request có sửa phần đóng gói hoặc kho dữ liệu. Nó không thử nút cập nhật trong app, chép lời và lồng tiếng.
 
@@ -263,7 +266,7 @@ src-tauri/src/          Phần Rust
   - `StayAwake` giữ máy không tự ngủ khi `run::work` hoặc đọc sẵn của hàng đang chạy. Nó thuộc về luồng tạo ra nó.
   - **Đọc sẵn** (`Studio::read_ahead`) chạy bước đọc trên một bản sao khi bản dịch chờ duyệt. Nó chỉ để lại tệp đặt tên theo nội dung: giọng trong `readings/`, câu viết gọn trong `answers/`, và `background.wav`. Không được ghi `project.json` hay `voice.wav`. Mọi việc khác dừng được nó; việc nào xóa tệp của video thì dùng `change_files`.
   - Đổi mô hình dịch hoặc thông số của nó thì tăng `ANSWER_VERSION` trong `remembered_answers.rs`, nếu không câu viết gọn cũ vẫn được dùng.
-  - In phụ đề dùng NVENC, không có thì `libx264` trên CPU (`video_encoder.rs`). `check_drawing` nén thử một khung khi tạo bản lồng tiếng và trước mỗi lần chạy, để máy không nén được bị báo sớm. Video HDR vẫn cần Vulkan cho `libplacebo`.
+  - In phụ đề dùng NVENC, không có thì `libx264` trên CPU (`video_encoder.rs`). NVENC của ffmpeg 9.1 cần driver NVIDIA từ 610.00; card không có driver này, như GTX 900 và GTX 10, thì nén bằng CPU. `check_drawing` nén thử một khung khi tạo bản lồng tiếng và trước mỗi lần chạy, để máy không nén được bị báo sớm. Video HDR vẫn cần Vulkan cho `libplacebo`.
   - **Kiểu phụ đề** (`look.rs`, `src/lib/dub-look.ts`): cỡ và độ cao tính theo 1/288 chiều cao hình, như ffmpeg làm với SRT. Kiểu mặc định phải cho đúng bộ lọc cũ. `draw_sample` dùng chung bộ lọc với bước ghi video, nên hình xem trước luôn đúng. `LookPreview` là hình, `LookChoices` là các lựa chọn; màn chuẩn bị (`dub-setup.tsx`) và cửa sổ Tùy chọn dùng chung.
   - **Logo TikTok** (`screen_logos.rs`) đổi chỗ vài giây một lần nên `fixed` không bắt được. Nó được đọc thành hai khối riêng, cách khối phụ đề, nên bỏ theo từng khối trong một hình: `@tên` luôn bỏ; “TikTok” bỏ khi nằm lệch một bên hoặc cùng hình có `@tên`, còn đứng một mình ở giữa thì có thể là lời nói. Đo trên một video; logo của nền tảng khác chưa làm. `screen-text.json` cũ chỉ được đọc lại khi trong đó có thể có logo.
   - **Che khi có chữ** (`cover_times.rs`, `dub-cover.tsx`): `screen-text.json` trong thư mục dự án giữ chỗ và giờ có chữ. Bước nghe tạo tệp này khi đọc hình; chưa có thì bước ghi video tự đọc. Giờ che dài thêm 0,5 giây mỗi đầu, đưa cho ffmpeg qua tệp của bộ lọc `sendcmd` vì ghi thẳng vào lệnh thì quá dài cho Windows. Không rõ giờ thì che suốt và ghi `alwaysCovered`. Chữ đứng yên chỉ được bỏ qua khi giống hệt nhau, không xét theo chỗ: các câu hát dài bằng nhau từng bị nhầm thành logo.
@@ -276,7 +279,7 @@ src-tauri/src/          Phần Rust
   - **Tệp phụ đề có sẵn** (`subtitle_file.rs`): tệp tiếng Việt cho những câu có `en` rỗng. Câu như vậy không bao giờ được dịch lại.
   - **Tách, gộp, dời câu** (`line_edit.rs`) đổi số thứ tự của mọi câu sau nó, nên giao diện bỏ các câu đang đánh dấu. Giọng riêng nằm ở `Line::voice`; luôn hỏi `Project::voice_of`, đừng dùng thẳng `project.voice`. Cảm xúc nằm ở `Line::emotion` và trong tên tệp của `readings/`; `Usual` giữ tên cũ và không gửi gì cho bộ đọc, nên câu thường nghe y như trước.
   - **Xóa câu** (`line_edit.rs`) chuyển câu sang `Project::removed`; không bước nào đọc danh sách đó, nên chỗ ấy phát tiếng gốc như chỗ không có lời. Hai câu được đọc cách nhau dưới 0,6 giây (`JOIN` trong `mix.rs`) thì khoảng giữa vẫn bị tách lời, khác với câu giữ tiếng gốc. Số trên màn hình có thể đã cũ khi yêu cầu tới lượt chạy, nên giao diện đối chiếu cả danh sách đang hiện với bản mới nhất (`placesOf`) trước khi xóa hay sửa; tìm riêng một câu thì hai câu cùng mốc giờ dễ bị nhầm nhau. `Removed::before` giữ thứ tự của những câu như vậy khi lấy lại. Dịch lại không đụng tới câu đã xóa, lấy lại lời từ đầu thì bỏ hết.
-  - Video HDR (`smpte2084`, `arib-std-b67`) được `libplacebo` đổi về BT.709 trước khi in phụ đề. Đừng bỏ `gamut_mode` và `tonemapping`: để mặc định thì màu đỏ ngả cam. Chưa thử Dolby Vision.
+  - Video HDR (`smpte2084`, `arib-std-b67`) được `libplacebo` đổi về BT.709 trước khi in phụ đề. Đừng bỏ `gamut_mode` và `tonemapping`: để mặc định thì màu đỏ ngả cam. Cũng đừng bỏ `peak_detect` và `tonemapping_param`: từ ffmpeg 9.1, thiếu chúng thì hình tối hẳn. Chưa thử Dolby Vision.
   - Câu không vừa giờ được đọc sớm tối đa 0,3 giây khi trước nó không có ai nói, viết gọn lại (trừ câu từ 5 chữ trở xuống), tăng tốc tối đa 1,35 lần, rồi lấn sang khoảng lặng. Không bao giờ làm chậm hình.
   - Bản đọc được giữ theo nội dung câu nên sửa một câu chỉ đọc lại câu đó. Đổi thông số giọng trong `read_steadily` thì tăng `READING_VERSION`.
   - Tách lời chạy bằng chính tệp `.exe` của app với tham số `remove-voice`. Nó cần ONNX Runtime DirectML 1.24.4, mà bản này làm đổi dấu câu của VietNote, và một tiến trình chỉ nạp được một bản. Card lỗi khi nạp hoặc chạy mô hình thì làm lại một lần bằng CPU, với tham số thứ năm `processor`; lỗi đọc ghi tệp thì báo ngay. Tiến trình phụ cho biết loại lỗi qua `failed model` hoặc `failed io` ở đầu ra chuẩn.
@@ -331,6 +334,9 @@ src-tauri/src/          Phần Rust
 - Kèm 4 thư viện Visual C++ lấy từ Visual Studio Build Tools của máy đóng gói.
 - Trước khi đóng gói, `scripts/windows-libraries.mjs` soi app, bộ đọc và các công cụ lồng tiếng đã tải. Cần một DLL không được kèm theo thì việc đóng gói dừng lại và nêu tên. DLL có sẵn trong mọi Windows 10 và 11 thì thêm vào danh sách `WINDOWS` ở tệp đó. Phần này không thấy được DLL mà chương trình tự nạp lúc đang chạy.
 - Máy đích cần WebView2. Windows 11 và Windows 10 cập nhật đã có; nếu thiếu, bộ cài tải từ mạng.
+- Cài đè lên bản đang có thì thay app và giữ mọi thứ khác. Bộ cài bỏ qua trang hỏi gỡ bản cũ và trang chọn thư mục của Tauri; cách làm nằm ở `src-tauri/installer-hooks.nsh`. Muốn đổi thư mục thì phải gỡ rồi cài lại, và công cụ lồng tiếng phải tải lại.
+- App đang mở thì bộ cài yêu cầu người dùng tự đóng, để chữ đang sửa được lưu. Bộ cài mà tự tắt app thì app không kịp lưu.
+- **Khi nâng `@tauri-apps/cli`:** phần bỏ qua hai trang dựa vào biến `$UpdateMode`, `$PassiveMode` và hook `NSIS_HOOK_PREFINISHPAGE` của mẫu bộ cài. Mẫu bỏ hoặc đổi tên chúng thì đóng gói báo lỗi; đổi cách dùng thì workflow `installer.yml` không đạt.
 - Gỡ app vẫn để lại thư mục `engines/vieneu/voices` nếu có giọng đã tạo.
 - Engine và mô hình đi kèm được liệt kê ở `src-tauri/tauri.models.conf.json`; phần chung của hai bộ cài ở `src-tauri/tauri.package.conf.json`.
 
@@ -357,7 +363,7 @@ Mỗi lần phát hành:
 
 1. Ngừng phát bản lỗi: `gh release edit v<bản tốt trước đó> --latest`. Máy chưa cập nhật sẽ không thấy bản lỗi nữa.
 2. Máy đã cập nhật không tự lùi được. Sửa lỗi rồi phát hành số phiên bản cao hơn.
-3. Máy nào phải quay về bản cũ ngay: đóng app, chuyển `speech-bee.db` cùng tệp `-wal` và `-shm` (nếu có) trong `%LOCALAPPDATA%\vn.speechbee.desktop\` sang chỗ khác. Đổi tên `speech-bee.version-<số>.db` thành `speech-bee.db`, rồi cài bộ cài đầy đủ của bản cũ. Những gì lưu sau lần nâng cấp không có trong bản sao này. Bản sao chỉ có khi bản mới đã đổi kho dữ liệu; không có thì bỏ qua bước chuyển tệp.
+3. Máy nào phải quay về bản cũ ngay: đóng app, chuyển `speech-bee.db` cùng tệp `-wal` và `-shm` (nếu có) trong `%LOCALAPPDATA%\vn.speechbee.desktop\` sang chỗ khác. Đổi tên `speech-bee.version-<số>.db` thành `speech-bee.db`, rồi cài bộ cài đầy đủ của bản cũ. **Bộ cài 0.17.0 trở về trước hỏi gỡ bản đang có: phải chọn "Không gỡ cài đặt".** Lựa chọn chọn sẵn xóa hết công cụ và mô hình đã tải, phải tải lại khoảng 14 GB. Từ 0.17.1 bộ cài không hỏi nữa và cũng không báo máy đang có bản mới hơn. Những gì lưu sau lần nâng cấp không có trong bản sao này. Bản sao chỉ có khi bản mới đã đổi kho dữ liệu; không có thì bỏ qua bước chuyển tệp.
 
 Mô hình VietNote trong bộ cài đầy đủ có giấy phép CC BY-NC-SA 4.0: chỉ chia sẻ phi thương mại và phải ghi nguồn.
 

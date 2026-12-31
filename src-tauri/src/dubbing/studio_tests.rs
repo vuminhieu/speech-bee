@@ -3,6 +3,7 @@ use crate::dubbing::{
     export_place::FileMark,
     fit::{Placed, FASTEST},
     project::{Name, Kind, Line},
+    tools::tests::RootWithFfmpeg,
 };
 use std::{cell::{Cell, RefCell}, time::Instant};
 
@@ -10,6 +11,43 @@ fn test_home() -> PathBuf {
     std::env::var_os("SPEECH_BEE_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf())
+}
+
+#[test]
+fn an_older_ffmpeg_opens_no_video() {
+    let folder = std::env::temp_dir().join(format!("speech-bee-{}", uuid::Uuid::new_v4()));
+    fs::create_dir(&folder).unwrap();
+    let (video, out) = (folder.join("a.mp4"), folder.join("a.jpg"));
+    fs::write(&video, "").unwrap();
+    // One that was begun with the app before, and has only its video left to write.
+    let mut project = Project::new(video.clone(), Kind::Film, String::new());
+    (project.adds, project.burn_subtitles, project.approved) = (Adds::Subtitles, true, true);
+    project.lines = vec![Line { vi: "Câu thử.".into(), ..Line::new(0.2, 1.2, "Test.".into()) }];
+    [Step::Listen, Step::Translate].into_iter().for_each(|step| project.finish(step));
+    let tts = TtsEngine::new(DataRoot::at(&folder), folder.join("tts.log"));
+    let errors = |root: &RootWithFfmpeg| {
+        let studio = Studio::new(root.data(), folder.join("projects"), &folder, PathBuf::new());
+        let mut project = project.clone();
+        [
+            studio.probe(&video).map(drop),
+            studio.look_at(&video, &out).map(drop),
+            studio.draw_sample(&video, &project.look, 0.0, "Câu thử.", &out),
+            studio.check_drawing(&project, Step::Write, &Job::default()),
+            studio.check_video(&project),
+            studio.check_source(&mut project),
+            studio.work(&mut project, Step::Write, &tts, &Words::default(), &Job::default(), |_, _| {}, |_| {}),
+        ]
+        .map(Result::unwrap_err)
+    };
+    let refused = "Chưa tải bộ xử lý video bản mới";
+    for error in errors(&RootWithFfmpeg::older()) {
+        assert!(error.starts_with(refused), "{error}");
+    }
+    // The pinned one is started. It is not a real program here.
+    for error in errors(&RootWithFfmpeg::pinned()) {
+        assert!(error.starts_with("Không chạy được ffmpeg"), "{error}");
+    }
+    fs::remove_dir_all(folder).unwrap();
 }
 
 #[test]
@@ -761,7 +799,7 @@ fn studio_write_persists_export_before_post_write_check_and_records_part_before_
     let id = project.id.clone();
     studio
         .work(&mut project, Step::Write, &tts, &Words::default(), &Job::default(), |step, share| {
-            if step == Step::Write && share > 0.0 && share < 0.3 && !saw_part_on_disk.get() {
+            if step == Step::Write && share > 0.0 && share <= 0.3 && !saw_part_on_disk.get() {
                 let on_disk = Project::open(projects_ref, &id).unwrap();
                 let has_short_part = on_disk.stale_parts.iter().any(|p| crate::ffmpeg::is_app_temp_part(p));
                 if has_short_part && on_disk.pending_export.as_ref().is_some_and(|p| !p.recovered) {

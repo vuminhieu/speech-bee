@@ -67,9 +67,10 @@ pub fn check_copy(ffmpeg: &Ffmpeg, video: &Video, folder: &Path) -> Result<(), S
 
 /// Turns HDR colours into the ones every screen and website shows. White letters would otherwise be as bright as HDR
 /// allows, and the picture would lose the fine steps HDR needs: the encoder below only writes 8 bits.
-/// The last two options keep red from turning orange, which the ones ffmpeg chooses itself do.
+/// `gamut_mode` and `tonemapping` keep red from turning orange, which the ones ffmpeg chooses itself do. The last two
+/// options keep pictures with very bright spots from becoming much too dark.
 const TO_USUAL_COLOURS: &str =
-    "libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p:gamut_mode=relative:tonemapping=bt.2390";
+    "libplacebo=colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:format=yuv420p:gamut_mode=relative:tonemapping=bt.2390:peak_detect=0:tonemapping_param=0.5";
 
 fn usual_colours(video: &Video) -> Option<String> {
     video.is_hdr.then(|| TO_USUAL_COLOURS.to_owned())

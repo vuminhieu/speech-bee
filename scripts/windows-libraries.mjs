@@ -9,7 +9,7 @@ export const VISUAL_CPP = ["msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll",
 /** Part of every Windows 10 and 11. Not looked up in System32, where other installers put their libraries too. */
 const WINDOWS = new Set(
   `advapi32 avicap32 avrt bcrypt bcryptprimitives cfgmgr32 combase comctl32 crypt32 d2d1 d3d12 dbghelp dwmapi dwrite dxgi
-  gdi32 imm32 iphlpapi kernel32 msimg32 msvcrt ncrypt ntdll ole32 oleaut32 psapi setupapi shell32 shlwapi user32 winmm ws2_32`
+  gdi32 imm32 iphlpapi kernel32 msimg32 msvcrt ncrypt ntdll ole32 oleaut32 psapi secur32 setupapi shell32 shlwapi user32 winmm wldap32 ws2_32`
     .split(/\s+/)
     .map((name) => `${name}.dll`),
 );

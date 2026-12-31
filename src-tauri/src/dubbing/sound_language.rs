@@ -1,6 +1,6 @@
 //! Maps audio track language tags from ffprobe and reads them for a batch of videos.
 
-use super::project::Language;
+use super::{project::Language, tools::check_ffmpeg};
 use crate::{
     ffmpeg::{Ffmpeg, PROBE_TIMEOUT},
     paths::DataRoot,
@@ -100,7 +100,12 @@ where
 /// `None` for a video that cannot be read or exceeds the probe timeout.
 #[tauri::command]
 pub async fn sound_languages(app: AppHandle, videos: Vec<PathBuf>) -> Result<Vec<Option<Vec<SoundLanguage>>>, String> {
-    let ffmpeg = Arc::new(Ffmpeg::in_root(&app.state::<DataRoot>()));
+    languages_in(&app.state::<DataRoot>(), videos).await
+}
+
+async fn languages_in(root: &DataRoot, videos: Vec<PathBuf>) -> Result<Vec<Option<Vec<SoundLanguage>>>, String> {
+    check_ffmpeg(root)?;
+    let ffmpeg = Arc::new(Ffmpeg::in_root(root));
     probe_batch(videos, move |video| {
         let probed = ffmpeg.probe_with_timeout(video, PROBE_TIMEOUT)?;
         Some(probed.sounds.iter().map(|sound| SoundLanguage::of(&sound.language)).collect())
@@ -111,7 +116,15 @@ pub async fn sound_languages(app: AppHandle, videos: Vec<PathBuf>) -> Result<Vec
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dubbing::tools::tests::RootWithFfmpeg;
     use std::time::Duration;
+
+    #[test]
+    fn an_older_ffmpeg_opens_no_video() {
+        let ask = |root: RootWithFfmpeg| tauri::async_runtime::block_on(languages_in(&root.data(), vec!["nowhere.mp4".into()]));
+        assert!(ask(RootWithFfmpeg::older()).unwrap_err().contains("bộ xử lý video bản mới"));
+        assert_eq!(ask(RootWithFfmpeg::pinned()), Ok(vec![None]));
+    }
 
     #[test]
     fn maps_english_tags() {

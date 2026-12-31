@@ -37,14 +37,14 @@
     "name": "Bộ xử lý video ffmpeg",
     "source": "github-release",
     "repo": "GyanD/codexffmpeg",
-    "version": "8.0.1",
+    "version": "9.1",
     "license": "GPL-3.0",
     "files": [
       {
-        "path": "ffmpeg-8.0.1-full_build.zip",
-        "to": "engines/downloads/ffmpeg-8.0.1-full_build.zip",
-        "sha256": "467cde100a47ed4b03a897988aeb4a296890c1e2b2d2864204657d002bc5fb90",
-        "size": 234481599,
+        "path": "ffmpeg-9.1-full_build.zip",
+        "to": "engines/downloads/ffmpeg-9.1-full_build.zip",
+        "sha256": "f9a83be8f97b8989a223a15e4af234accd0842bacf7c126af5a3aae759785e48",
+        "size": 264268459,
         "unpack": { "to": "engines/ffmpeg", "strip": 2, "only": ["*/bin/ffmpeg.exe", "*/bin/ffprobe.exe"], "needs": ["ffmpeg.exe", "ffprobe.exe"] }
       }
     ]

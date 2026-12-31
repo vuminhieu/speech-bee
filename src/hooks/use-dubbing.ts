@@ -50,7 +50,7 @@ import {
   onBeforeClose,
   onFieldDiscarded,
   type SaveResult,
-  saveTyped,
+  saveTypedInOrder,
 } from "@/lib/unsaved-text";
 
 export interface RunningDubbing {
@@ -268,8 +268,7 @@ export function useDubbing() {
 
   /** Flushes dirty line fields and pending saves before closing or updating the app, without showing the retry toast. */
   const saveAll = useCallback(async (): Promise<SaveResult> => {
-    const typedResult = await saveTyped();
-    await saving.current;
+    const typedResult = await saveTypedInOrder(() => saving.current);
     return finalizeSaveAll(typedResult, failedChanges.current);
   }, []);
 

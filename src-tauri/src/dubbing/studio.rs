@@ -20,7 +20,7 @@ use super::{
     subtitles,
     transcribe::{transcribe, ENGLISH, JAPANESE},
     transcribe_chinese::transcribe_chinese,
-    tools::{check_models, check_reader},
+    tools::{check_ffmpeg, check_models, check_reader},
     translate::translate,
     video_subtitles::words_in_video,
     write_video::{check_copy, check_drawing, draw_sample, long_path, write_video_to, Parts},
@@ -84,6 +84,8 @@ impl Studio {
         if !long_path(video).is_file() {
             return Err(format!("Không tìm thấy video {}.", video.display()));
         }
+        // All work with a video starts here.
+        check_ffmpeg(&self.root)?;
         self.ffmpeg.probe(video)
     }
 
